@@ -1,0 +1,23 @@
+import type { AccountRow, Allocation, BoardState, Job, Settings } from '../shared/types.ts';
+
+export interface RangeData { from: string; to: string; jobs: Job[]; allocations: Allocation[]; settings: Settings; rows: AccountRow[] }
+
+async function call<T>(path: string, body?: unknown): Promise<T> {
+  const res = await fetch('/api/' + path, body === undefined ? { cache: 'no-store' } : {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  });
+  const j = await res.json().catch(() => ({ error: `The server answered ${res.status}` }));
+  if (!res.ok || j.error) throw new Error(j.error || `The server answered ${res.status}`);
+  return j as T;
+}
+
+export const api = {
+  board: () => call<BoardState>('board'),
+  sync: () => call<BoardState>('sync', {}),
+  save: (a: Partial<Allocation>) => call<BoardState>('alloc', a),
+  remove: (id: string) => call<BoardState>('alloc/delete', { id }),
+  time: (key: string, time: string | null) => call<BoardState>('time', { key, time }),
+  settings: (s: Record<string, unknown>) => call<BoardState>('settings', s),
+  range: (from: string, to: string) => call<RangeData>(`range?from=${from}&to=${to}`),
+  voucher: (ids: string[], voucher: string, from: string, to: string) => call<RangeData>('voucher', { ids, voucher, from, to }),
+};

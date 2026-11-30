@@ -1,0 +1,166 @@
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { whatsapp } from '../shared/accounts.ts';
+import { AMMAR_PRICES, DRIVERS, PROGRAMS, VEHICLES, type VehicleId } from '../shared/catalog.ts';
+import type { BoardState } from '../shared/types.ts';
+import { useT, type Lang } from './i18n.ts';
+import { Icon } from './icons.tsx';
+import { cx, dayMonth, fmt, weekday } from './util.ts';
+
+/* ---------------- the arabesque band (the desk's ornament, in maroon) ---------------- */
+
+export function Band({ className, height = 22 }: { className?: string; height?: number }) {
+  const id = `scroll-${height}`;
+  const k = height / 28;
+  const m = 'var(--maroon)';
+  return (
+    <div className={cx('band', className)} style={{ height }} aria-hidden="true">
+      <svg width="100%" height={height}>
+        <defs>
+          <pattern id={id} width="72" height="28" patternUnits="userSpaceOnUse" patternTransform={`scale(${k})`}>
+            <rect width="72" height="28" fill="var(--band-ground)" />
+            <rect width="72" height="3.4" fill={m} />
+            <rect y="24.6" width="72" height="3.4" fill={m} />
+            <path d="M0 14 C 9 3.5, 27 3.5, 36 14 S 63 24.5, 72 14" fill="none" stroke={m} strokeWidth="3" />
+            <path d="M24 7.2 C 30 10, 29.5 18.5, 23 18.5 C 18.6 18.5, 17.6 14.2, 20.8 13.1" fill="none" stroke={m} strokeWidth="2.4" strokeLinecap="round" />
+            <path d="M5 22.5 C 4.6 17.2, 10 14.6, 14.6 16.4 C 12.6 19.4, 10 21.8, 5 22.5 Z" fill={m} />
+            <path d="M12.6 9.2 C 11 7, 12 5.6, 14.4 5.4" fill="none" stroke={m} strokeWidth="2" strokeLinecap="round" />
+            <path d="M48 20.8 C 42 18, 42.5 9.5, 49 9.5 C 53.4 9.5, 54.4 13.8, 51.2 14.9" fill="none" stroke={m} strokeWidth="2.4" strokeLinecap="round" />
+            <path d="M67 5.5 C 67.4 10.8, 62 13.4, 57.4 11.6 C 59.4 8.6, 62 6.2, 67 5.5 Z" fill={m} />
+            <path d="M59.4 18.8 C 61 21, 60 22.4, 57.6 22.6" fill="none" stroke={m} strokeWidth="2" strokeLinecap="round" />
+          </pattern>
+        </defs>
+        <rect width="100%" height="100%" fill={`url(#${id})`} />
+      </svg>
+    </div>
+  );
+}
+
+/* ---------------- a side sheet ---------------- */
+
+function Sheet({ title, onClose, children, wide }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
+  const { t } = useT();
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const prev = document.activeElement as HTMLElement | null;
+    ref.current?.querySelector<HTMLElement>('button, select, input, textarea')?.focus();
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', key);
+    return () => { window.removeEventListener('keydown', key); prev?.focus?.(); };
+  }, [onClose]);
+  return (
+    <div className="sheet-wrap" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className={cx('sheet', wide && 'wide')} role="dialog" aria-modal="true" aria-label={title} ref={ref}>
+        <div className="sheet-head">
+          <h2>{title}</h2>
+          <button type="button" className="btn btn-ghost icon-btn" onClick={onClose} aria-label={t.close}><Icon name="x" /></button>
+        </div>
+        <Band className="band-thin" height={14} />
+        <div className="sheet-body">{children}</div>
+      </div>
+    </div>
+  );
+}
+
+/* ---------------- WhatsApp order ---------------- */
+
+export function WhatsAppPanel({ board, date, onClose, flash }: { board: BoardState; date: string; onClose: () => void; flash: (s: string) => void }) {
+  const { t, lang } = useT();
+  const [msgLang, setMsgLang] = useState<Lang>(lang);
+  const [only, setOnly] = useState<string | undefined>(undefined);
+  const drivers = useMemo(() => DRIVERS.filter((d) => board.allocations.some((a) => a.date === date && a.driver === d.id)), [board, date]);
+  const text = useMemo(() => whatsapp(date, board.jobs, board.allocations, board.settings, msgLang, only), [board, date, msgLang, only]);
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(text); flash(t.copied); }
+    catch { const ta = document.querySelector<HTMLTextAreaElement>('.wa-text'); ta?.select(); document.execCommand('copy'); flash(t.copied); }
+  };
+  return (
+    <Sheet title={`${t.whatsapp} · ${weekday(date, lang)} ${dayMonth(date, lang)}`} onClose={onClose}>
+      <div className="wa-controls">
+        <div className="field">
+          <span>{t.orderFor}</span>
+          <div className="chips">
+            <button type="button" className={cx('chip', !only && 'on')} onClick={() => setOnly(undefined)}><span>{t.everyone}</span></button>
+            {drivers.map((d) => (
+              <button type="button" key={d.id} className={cx('chip', only === d.id && 'on')} onClick={() => setOnly(d.id)}><span>{d.ar}</span></button>
+            ))}
+          </div>
+        </div>
+        <div className="field">
+          <span>{t.messageLang}</span>
+          <div className="seg">
+            <button type="button" className={cx(msgLang === 'ar' && 'on')} onClick={() => setMsgLang('ar')}>عربي</button>
+            <button type="button" className={cx(msgLang === 'en' && 'on')} onClick={() => setMsgLang('en')}>English</button>
+          </div>
+        </div>
+      </div>
+      <div className="wa-bubble" dir={msgLang === 'ar' ? 'rtl' : 'ltr'}>
+        <textarea className="wa-text" readOnly value={text} rows={Math.min(28, text.split('\n').length + 1)} />
+      </div>
+      <div className="sheet-foot">
+        <button type="button" className="btn" onClick={copy}><Icon name="copy" size={16} /> {t.copy}</button>
+        <a className="btn btn-wa" href={`https://wa.me/?text=${encodeURIComponent(text)}`} target="_blank" rel="noreferrer">
+          <Icon name="whatsapp" size={18} /> {t.openWhatsApp}
+        </a>
+      </div>
+    </Sheet>
+  );
+}
+
+/* ---------------- Haji Ammar's prices ---------------- */
+
+const PRICED: VehicleId[] = ['bus', 'coaster28', 'coaster', 'hiace', 'staria', 'carnival', 'tucson'];
+
+export function PricesPanel({ board, onClose, save }: { board: BoardState; onClose: () => void; save: (s: Record<string, unknown>) => Promise<boolean> }) {
+  const { t, lang } = useT();
+  const [grid, setGrid] = useState(() => structuredClone(board.settings.prices));
+  const [nida, setNida] = useState(() => ({ ...board.settings.nida }));
+  const [busy, setBusy] = useState(false);
+  const dirty = JSON.stringify(grid) !== JSON.stringify(board.settings.prices) || JSON.stringify(nida) !== JSON.stringify(board.settings.nida);
+  return (
+    <Sheet title={`${t.prices} · حجي عمار`} onClose={onClose} wide>
+      <p className="help">{t.pricesHelp}</p>
+      <div className="table-scroll">
+        <table className="prices">
+          <thead>
+            <tr>
+              <th />
+              {PRICED.map((v) => { const veh = VEHICLES.find((x) => x.id === v)!; return <th key={v}>{lang === 'ar' ? veh.ar : veh.en}<small>{veh.seats}</small></th>; })}
+            </tr>
+          </thead>
+          <tbody>
+            {PROGRAMS.map((p) => (
+              <tr key={p.id}>
+                <th scope="row">{p.ar}{lang === 'en' && <small>{p.en}</small>}</th>
+                {PRICED.map((v) => {
+                  const val = grid[p.id]?.[v];
+                  const changed = val !== AMMAR_PRICES[p.id][v];
+                  return (
+                    <td key={v}>
+                      <input inputMode="numeric" className={cx(changed && 'changed')} value={val ?? ''} aria-label={`${p.en} ${v}`}
+                        onChange={(e) => { const n = Number(e.target.value.replace(/\D/g, '')); setGrid((g) => ({ ...g, [p.id]: { ...g[p.id], [v]: n || 0 } })); }} />
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div className="field nida-rates">
+        <span>{t.nidaRates}</span>
+        <div className="f-row">
+          {(['bus', 'coaster28', 'coaster'] as VehicleId[]).map((v) => (
+            <label className="field" key={v}>
+              <span>{lang === 'ar' ? VEHICLES.find((x) => x.id === v)!.ar : VEHICLES.find((x) => x.id === v)!.en}</span>
+              <input inputMode="numeric" value={fmt(nida[v] ?? 0)} onChange={(e) => setNida((n) => ({ ...n, [v]: Number(e.target.value.replace(/\D/g, '')) || 0 }))} />
+            </label>
+          ))}
+        </div>
+      </div>
+      <div className="sheet-foot">
+        <button type="button" className="btn btn-ghost" disabled={busy} onClick={async () => { setBusy(true); if (await save({ reset: true })) { setGrid(structuredClone(AMMAR_PRICES)); onClose(); } setBusy(false); }}>{t.resetPrices}</button>
+        <button type="button" className="btn btn-primary" disabled={busy || !dirty} onClick={async () => { setBusy(true); if (await save({ prices: grid, nida })) onClose(); setBusy(false); }}>{busy ? t.saving : t.save}</button>
+      </div>
+    </Sheet>
+  );
+}

@@ -1,0 +1,56 @@
+# Karbala Transport
+
+One place for the Karbala transport desk: every arrival, departure, Atraf, Najaf ↔ Karbala run and private
+booking, the vehicles and drivers booked for each, Haji Ammar's prices, the WhatsApp vehicle order, and the
+accounts sheet with voucher numbers, printed as a PDF. It replaces the NKERP screens and the KARBALA DAILY
+BARNAMAJ sheet for this work.
+
+**App:** https://karbala-transport.tmoosabhoy6.workers.dev
+**Accounts sheet:** [Karbala Transport Accounts](https://docs.google.com/spreadsheets/d/1-HHW4iLVIX55a8f3SDUAV5uNMCE2hSlmuXT1wqbAr8I/edit)
+
+## What runs every minute
+
+1. **NKERP** (read only): Transport → Arrivals, Departures and Sub-venue transfers for the Karbala sub-venue.
+   Today to two days ahead every minute, the rest of the next 10 days every 4–15 minutes, the past week every 6 hours.
+2. **KRB - 25** (NEW Karbala Ziyarat Sheet, read only): each day's Atraf (column J Total) and Baghdad
+   (column O Total) pax, with the tours listed under them.
+3. **Accounts sheet**: the `Accounts` tab (DATE, GROUP, TOUR ID, ROUTE, VEHICLE, PAX, QTY, PRICE, AMOUNT, NIDA,
+   VOUCHER NO., IQD, USD) and the `Bookings` tab are rewritten whenever a booking changes.
+
+Nothing is ever written to NKERP or to the ziyarat sheet.
+
+## Scheduling rules (from the Barnamaj Transformer)
+
+- Group names: Faiz-e-Husaini offices → `FH <PLACE>`; `Al …` keeps two words; everyone else the first word.
+- Arrivals and departures are consolidated per flight (and airport): groups and tour IDs joined with `/`, pax summed.
+- Tours on one flight with different NKERP times → **needs a flight time**: the row offers a Google search for that
+  flight and date, and the time typed in is used from then on.
+- Departures leave Karbala **7 hours** before a Baghdad flight and **5 hours** before a Najaf flight, and sit on the
+  day they leave Karbala (a 04:20 flight on the 2nd is a 21:20 departure on the 1st).
+- Sub-venue: Karbala → Najaf and Najaf → Karbala pax, Transport = Yes only.
+- Safwan rows are kept as their own trips (`K-SF`).
+
+## Prices
+
+Haji Ammar's list (thousands of IQD per vehicle) fills the price for him; every other driver is priced on the
+booking. The list is editable in the app (sliders icon). Nida is 200,000 per bus and 180,000 per coaster, on by
+default for buses and coasters on Baghdad airport trips and switchable on any line.
+
+## Code
+
+- `shared/`: catalog (vehicles, drivers, programs, prices), the Barnamaj logic, accounts rows and the WhatsApp order.
+- `worker/`: Cloudflare Worker + Durable Object (SQLite state, the cron, the API), NKERP client, KRB - 25 reader,
+  Google Sheets client and the accounts sheet writer.
+- `src/`: the React web app (English / Arabic), built into one HTML file the Worker serves.
+
+## Deploy
+
+```bash
+npm install
+npm test
+npm run deploy
+```
+
+Secrets live on the Worker only: `NKERP_LOGIN_ID`, `NKERP_PASSWORD`, `GOOGLE_SERVICE_ACCOUNT_JSON` (that service
+account must be an editor of the accounts sheet and a reader of the NEW Karbala Ziyarat Sheet). Change one with
+`node scripts/deploy.mjs secret put NKERP_PASSWORD`.

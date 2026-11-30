@@ -1,0 +1,106 @@
+import { createContext, useContext } from 'react';
+import { driver, program, vehicle } from '../shared/catalog.ts';
+
+export type Lang = 'en' | 'ar';
+
+const en = {
+  app: 'Karbala Transport',
+  tabs: { today: 'Day plan', airport: 'Arrivals & departures', atraf: 'Atraf', subvenue: 'Sub-venue', private: 'Private', accounts: 'Accounts' },
+  short: { today: 'Day', airport: 'Airport', atraf: 'Atraf', subvenue: 'Sub-venue', private: 'Private', accounts: 'Accounts' },
+  arrivals: 'Arrivals', departures: 'Departures', arrival: 'Arrival', departure: 'Departure',
+  atrafK: 'Karbala Atraf', atrafB: 'Baghdad Atraf', musayyab: 'Musayyab', kn: 'Karbala → Najaf', nk: 'Najaf → Karbala',
+  privateBooking: 'Private booking',
+  ports: { BA: 'Baghdad airport', NA: 'Najaf airport', SF: 'Safwan', OT: 'Other' } as Record<string, string>,
+  pax: 'pax', vehicles: 'vehicles', today: 'Today', tomorrow: 'Tomorrow', yesterday: 'Yesterday',
+  synced: 'Synced', syncing: 'Syncing…', syncNow: 'Sync now', lastSync: (s: string) => `NKERP ${s}`, syncProblem: 'Sync problem',
+  justNow: 'just now', ago: (n: number, u: string) => `${n} ${u} ago`, min: 'min', h: 'h',
+  addVehicle: 'Add vehicle', addAnother: 'Add another vehicle', save: 'Save', saving: 'Saving…', saved: 'Saved', cancel: 'Cancel', remove: 'Remove',
+  edit: 'Edit', booked: 'Booked', open: 'Needs vehicles', needsTime: 'Needs a flight time',
+  vehicle: 'Vehicle', qty: 'How many', driver: 'Driver', programLabel: 'Price row', price: 'Price per vehicle', listPrice: 'List price',
+  typePrice: 'Type the price', nida: 'Nida', nidaPer: 'Nida per vehicle', carries: 'Carries', allTours: 'All tours', note: 'Note',
+  notePh: 'Optional, goes on the order', amount: 'Amount', total: 'Total', dayTotal: 'Booked today',
+  flight: 'Flight', flightAt: 'Flight', leaves: 'Leaves Karbala', lands: 'Lands', nkerpTimes: 'NKERP has',
+  searchGoogle: 'Search Google', setTime: 'Set time', timePh: 'e.g. 6:25 am', clearTime: 'Use NKERP time', typedTime: 'typed',
+  needsTimeHelp: 'The tours on this flight have different times in NKERP. Check the flight on Google and type the real time.',
+  noFlight: 'No flight', tours: 'Tours', group: 'Group', tourIds: 'Tour IDs', route: 'Route', time: 'Time', notes: 'Notes',
+  fromKrb: 'Pax from KRB - 25', fromNkerp: 'From NKERP', typed: 'Typed in the app',
+  whatsapp: 'WhatsApp order', copy: 'Copy', copied: 'Copied', openWhatsApp: 'Open WhatsApp', everyone: 'Everyone',
+  orderFor: 'Order for', messageLang: 'Message in',
+  nothingDay: 'Nothing scheduled for this day.', nothingDayHelp: 'NKERP and KRB - 25 have no movements on this date. Private bookings and Musayyab can still be added.',
+  nothingSection: 'Nothing here on this day.',
+  stillOpen: (n: number) => `${n} still need vehicles`, allBooked: 'Everything is booked',
+  musayyabHelp: 'Musayyab is typed by hand: enter the pax and the vehicles.',
+  addMusayyab: 'Add Musayyab trip', paxCount: 'Pax',
+  newPrivate: 'New private booking', privateHelp: 'Car, people, driver and price. Tour ID is optional.', namePh: 'Who or which group',
+  tourIdPh: 'Optional', routePh: 'e.g. K-N-K', create: 'Add booking',
+  accountsTitle: 'Accounts', accountsHelp: 'Every booked vehicle in the accounts sheet format. Type the voucher numbers, then print.',
+  from: 'From', to: 'To', print: 'Print PDF', voucherPh: 'Voucher', voucherAll: 'Voucher for the whole day', apply: 'Apply',
+  missingPrices: (n: number) => `${n} line${n === 1 ? '' : 's'} still need a price`, noRows: 'No vehicles booked in these dates.',
+  rows: 'lines', grandTotal: 'Total IQD', loading: 'Loading…',
+  prices: 'Prices', pricesHelp: "Haji Ammar's list, thousands of IQD per vehicle. Other drivers are priced on each booking.",
+  resetPrices: 'Restore the printed list', nidaRates: 'Nida per vehicle (IQD)', close: 'Close',
+  errorSave: 'Could not save: ', offline: 'Cannot reach the server. Changes are not saved until it answers.',
+  log: 'Activity', sheet: 'Accounts sheet', dayView: 'Open day plan',
+  section: { airport: 'Airport', atraf: 'Atraf', subvenue: 'Sub-venue', private: 'Private' } as Record<string, string>,
+  stampBooked: 'BOOKED',
+  priceMissing: 'price needed',
+  splitHelp: 'Untick tours that ride in another vehicle.',
+};
+
+type Strings = typeof en;
+
+const ar: Strings = {
+  app: 'نقل كربلاء',
+  tabs: { today: 'برنامج اليوم', airport: 'الوصول والمغادرة', atraf: 'اطراف', subvenue: 'نجف ↔ كربلاء', private: 'حجز خاص', accounts: 'الحسابات' },
+  short: { today: 'اليوم', airport: 'المطار', atraf: 'اطراف', subvenue: 'نجف', private: 'خاص', accounts: 'الحسابات' },
+  arrivals: 'الوصول', departures: 'المغادرة', arrival: 'وصول', departure: 'مغادرة',
+  atrafK: 'اطراف كربلاء', atrafB: 'برنامج بغداد', musayyab: 'أولاد مسلم', kn: 'كربلاء ← النجف', nk: 'النجف ← كربلاء',
+  privateBooking: 'حجز خاص',
+  ports: { BA: 'مطار بغداد', NA: 'مطار النجف', SF: 'سفوان', OT: 'أخرى' },
+  pax: 'زائر', vehicles: 'مركبات', today: 'اليوم', tomorrow: 'غداً', yesterday: 'أمس',
+  synced: 'متزامن', syncing: 'جارٍ التحديث…', syncNow: 'تحديث الآن', lastSync: (s) => `NKERP ${s}`, syncProblem: 'مشكلة في التحديث',
+  justNow: 'الآن', ago: (n, u) => `قبل ${n} ${u}`, min: 'د', h: 'س',
+  addVehicle: 'إضافة مركبة', addAnother: 'إضافة مركبة أخرى', save: 'حفظ', saving: 'جارٍ الحفظ…', saved: 'تم الحفظ', cancel: 'إلغاء', remove: 'حذف',
+  edit: 'تعديل', booked: 'محجوز', open: 'بحاجة إلى مركبات', needsTime: 'بحاجة إلى وقت الرحلة',
+  vehicle: 'المركبة', qty: 'العدد', driver: 'السائق', programLabel: 'البرنامج', price: 'السعر للمركبة', listPrice: 'سعر القائمة',
+  typePrice: 'اكتب السعر', nida: 'نداء', nidaPer: 'نداء للمركبة', carries: 'الركاب', allTours: 'كل المجموعات', note: 'ملاحظة',
+  notePh: 'اختياري، يظهر في الطلب', amount: 'المبلغ', total: 'المجموع', dayTotal: 'محجوز اليوم',
+  flight: 'الرحلة', flightAt: 'الرحلة', leaves: 'الخروج من كربلاء', lands: 'الهبوط', nkerpTimes: 'في NKERP',
+  searchGoogle: 'بحث في Google', setTime: 'تثبيت الوقت', timePh: 'مثال 6:25 am', clearTime: 'وقت NKERP', typedTime: 'مكتوب',
+  needsTimeHelp: 'أوقات المجموعات على هذه الرحلة مختلفة في NKERP. ابحث عن الرحلة في Google واكتب الوقت الصحيح.',
+  noFlight: 'بدون رحلة', tours: 'المجموعات', group: 'المجموعة', tourIds: 'أرقام الجولات', route: 'المسار', time: 'الوقت', notes: 'ملاحظات',
+  fromKrb: 'العدد من KRB - 25', fromNkerp: 'من NKERP', typed: 'مكتوب في التطبيق',
+  whatsapp: 'طلب واتساب', copy: 'نسخ', copied: 'تم النسخ', openWhatsApp: 'فتح واتساب', everyone: 'الكل',
+  orderFor: 'الطلب إلى', messageLang: 'لغة الرسالة',
+  nothingDay: 'لا يوجد برنامج لهذا اليوم.', nothingDayHelp: 'لا توجد حركات في NKERP أو KRB - 25 لهذا التاريخ. يمكن إضافة حجز خاص أو أولاد مسلم.',
+  nothingSection: 'لا يوجد شيء هنا في هذا اليوم.',
+  stillOpen: (n) => `${n} بحاجة إلى مركبات`, allBooked: 'كل شيء محجوز',
+  musayyabHelp: 'أولاد مسلم يُكتب يدوياً: أدخل العدد والمركبات.',
+  addMusayyab: 'إضافة رحلة أولاد مسلم', paxCount: 'العدد',
+  newPrivate: 'حجز خاص جديد', privateHelp: 'المركبة والعدد والسائق والسعر. رقم الجولة اختياري.', namePh: 'الاسم أو المجموعة',
+  tourIdPh: 'اختياري', routePh: 'مثال K-N-K', create: 'إضافة الحجز',
+  accountsTitle: 'الحسابات', accountsHelp: 'كل المركبات المحجوزة بصيغة ورقة الحسابات. اكتب أرقام الوصولات ثم اطبع.',
+  from: 'من', to: 'إلى', print: 'طباعة PDF', voucherPh: 'الوصل', voucherAll: 'وصل لكل اليوم', apply: 'تطبيق',
+  missingPrices: (n) => `${n} بحاجة إلى سعر`, noRows: 'لا توجد مركبات محجوزة في هذه التواريخ.',
+  rows: 'سطر', grandTotal: 'المجموع بالدينار', loading: 'جارٍ التحميل…',
+  prices: 'الأسعار', pricesHelp: 'قائمة حجي عمار بالألف دينار للمركبة. باقي السائقين يُسعَّرون في كل حجز.',
+  resetPrices: 'استعادة القائمة المطبوعة', nidaRates: 'النداء للمركبة (دينار)', close: 'إغلاق',
+  errorSave: 'تعذّر الحفظ: ', offline: 'لا يمكن الوصول إلى الخادم. لن تُحفظ التغييرات حتى يعود.',
+  log: 'النشاط', sheet: 'ورقة الحسابات', dayView: 'برنامج اليوم',
+  section: { airport: 'المطار', atraf: 'اطراف', subvenue: 'نجف ↔ كربلاء', private: 'خاص' },
+  stampBooked: 'محجوز',
+  priceMissing: 'بحاجة إلى سعر',
+  splitHelp: 'أزل العلامة عن المجموعات التي تركب مركبة أخرى.',
+};
+
+export const STRINGS = { en, ar };
+export type T = Strings;
+
+export const LangCtx = createContext<{ lang: Lang; t: T }>({ lang: 'en', t: en });
+export const useT = () => useContext(LangCtx);
+
+export const vName = (id: string, lang: Lang) => (lang === 'ar' ? vehicle(id).ar : vehicle(id).en);
+export const pName = (id: string, lang: Lang) => (lang === 'ar' ? program(id).ar : program(id).en);
+/** Drivers are always shown in Arabic (how the desk knows them); English is added beside it in English mode. */
+export const dName = (id: string) => driver(id).ar;
+export const dNameEn = (id: string) => driver(id).en;

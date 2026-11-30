@@ -1,0 +1,385 @@
+/// <reference types="@cloudflare/workers-types" />
+/**
+ * Karbala Transport Worker: serves the web app and its API, and runs the once-a-minute sync:
+ * NKERP (Karbala arrivals, departures, sub-venue transfers) + KRB - 25 (Atraf and Baghdad totals) → jobs,
+ * and the booked vehicles → the accounts Google Sheet. All state lives in one SQLite-backed Durable Object.
+ */
+import { DurableObject } from 'cloudflare:workers';
+import { accountRows } from '../shared/accounts.ts';
+import { addDays, buildJobs, DEFAULT_SETTINGS, lineView, type Lists } from '../shared/barnamaj.ts';
+import { DRIVERS, PROGRAMS, VEHICLES } from '../shared/catalog.ts';
+import type { Allocation, BoardState, KrbDay, Settings, SyncEvent, SyncStatus } from '../shared/types.ts';
+import { Sheets } from './google.ts';
+import { headingRows, KRB_TAB, parseKrb } from './krb.ts';
+import { LIST_NAMES, Nkerp, rowsFromList, type ListName } from './nkerp.ts';
+import { EMPTY_SHEET, ensureLayout, writeAll, type SheetMemory } from './sheet.ts';
+// @ts-expect-error: a Text module (wrangler rule), the built web app
+import APP from '../dist/app.html';
+
+interface Env {
+  TRANSPORT: DurableObjectNamespace<Transport>;
+  NKERP_LOGIN_ID: string;
+  NKERP_PASSWORD: string;
+  GOOGLE_SERVICE_ACCOUNT_JSON: string;
+  SHEET_ID: string;
+  KRB_SHEET_ID: string;
+}
+
+interface ListCache { rows: Partial<Lists>; at: number }
+
+const localNow = (t = Date.now()) => new Date(t + 3 * 3600_000).toISOString().slice(0, 16);
+const today = (t = Date.now()) => localNow(t).slice(0, 10);
+const range = (from: string, to: string) => { const out: string[] = []; for (let d = from; d <= to; d = addDays(d, 1)) out.push(d); return out; };
+const isDate = (s: unknown): s is string => typeof s === 'string' && /^\d{4}-\d\d-\d\d$/.test(s);
+const PAST_DAYS = 7;
+
+async function pool<T>(items: T[], n: number, fn: (x: T) => Promise<void>) {
+  let i = 0;
+  await Promise.all(Array.from({ length: Math.min(n, items.length) }, async () => { while (i < items.length) await fn(items[i++]); }));
+}
+
+export class Transport extends DurableObject<Env> {
+  private sql: SqlStorage;
+  private cache = new Map<string, unknown>();
+  private nkerp: Nkerp;
+  private sheets: Sheets | null = null;
+  private krbSheets: Sheets | null = null;
+  private running: Promise<unknown> | null = null;
+  private sheetLock: Promise<unknown> = Promise.resolve();
+
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env);
+    this.sql = ctx.storage.sql;
+    this.sql.exec('CREATE TABLE IF NOT EXISTS kv (key TEXT NOT NULL, part INTEGER NOT NULL, value TEXT NOT NULL, PRIMARY KEY (key, part))');
+    this.nkerp = new Nkerp(() => ({ id: env.NKERP_LOGIN_ID, password: env.NKERP_PASSWORD }));
+  }
+
+  /* ---------- storage (JSON values, chunked under SQLite's row limit) ---------- */
+
+  private get<T>(key: string, fallback: T): T {
+    if (this.cache.has(key)) return this.cache.get(key) as T;
+    const parts = this.sql.exec<{ value: string }>('SELECT value FROM kv WHERE key = ? ORDER BY part', key).toArray();
+    const v = parts.length ? JSON.parse(parts.map((p) => p.value).join('')) : fallback;
+    this.cache.set(key, v);
+    return v as T;
+  }
+
+  private put(key: string, value: unknown) {
+    this.cache.set(key, value);
+    const s = JSON.stringify(value);
+    this.ctx.storage.transactionSync(() => {
+      this.sql.exec('DELETE FROM kv WHERE key = ?', key);
+      for (let i = 0; i * 500_000 < s.length; i++) this.sql.exec('INSERT INTO kv (key, part, value) VALUES (?, ?, ?)', key, i, s.slice(i * 500_000, (i + 1) * 500_000));
+    });
+  }
+
+  private log(level: SyncEvent['level'], text: string) {
+    const log = this.get<SyncEvent[]>('log', []);
+    log.unshift({ at: Date.now(), level, text });
+    this.put('log', log.slice(0, 200));
+  }
+
+  private settings(): Settings {
+    const s = this.get<Partial<Settings>>('settings', {});
+    const prices = { ...DEFAULT_SETTINGS.prices };
+    for (const [k, v] of Object.entries(s.prices ?? {})) prices[k as keyof typeof prices] = { ...prices[k as keyof typeof prices], ...v };
+    return { ...DEFAULT_SETTINGS, ...s, prices, nida: { ...DEFAULT_SETTINGS.nida, ...(s.nida ?? {}) } };
+  }
+
+  private allocs() { return this.get<Allocation[]>('allocs', []); }
+
+  /* ---------- jobs ---------- */
+
+  private lists(from: string, to: string): Lists {
+    const lists = this.get<Record<string, ListCache>>('lists', {});
+    const out: Lists = { arrival: [], departure: [], transfer: [] };
+    // departures a day later can leave Karbala on the last day of the window
+    for (const [k, v] of Object.entries(lists)) {
+      const date = k.split('/')[0];
+      if (date < from || date > addDays(to, 1)) continue;
+      out.arrival.push(...(v.rows.arrival ?? []));
+      out.departure.push(...(v.rows.departure ?? []));
+      out.transfer.push(...(v.rows.transfer ?? []));
+    }
+    return out;
+  }
+
+  jobs(from: string, to: string) {
+    const krbAll = this.get<Record<string, KrbDay>>('krb', {});
+    const krb: Record<string, KrbDay> = {};
+    for (const [d, v] of Object.entries(krbAll)) if (d >= from && d <= to) krb[d] = v;
+    return buildJobs(this.lists(addDays(from, -1), to), krb, this.get('times', {}), this.allocs(), from, to);
+  }
+
+  /** Keep each booked line's labels (groups, tour IDs, pax, route) so the accounts stay right after NKERP forgets a day. */
+  private snapshot() {
+    const allocs = this.allocs();
+    if (!allocs.length) return;
+    const dates = allocs.map((a) => a.date).sort();
+    const jobs = this.jobs(dates[0] < addDays(today(), -40) ? addDays(today(), -40) : dates[0], dates[dates.length - 1]);
+    const byKey = new Map(jobs.map((j) => [j.key, j]));
+    const s = this.settings();
+    let changed = false;
+    for (const a of allocs) {
+      const job = byKey.get(a.job);
+      if (!job) continue;
+      const v = lineView(a, job, s);
+      const snap = { groups: v.groups, codes: v.codes, pax: v.pax, route: v.route, time: v.time };
+      if (JSON.stringify(snap) !== JSON.stringify(a.snap)) { a.snap = snap; changed = true; }
+    }
+    if (changed) this.put('allocs', allocs);
+  }
+
+  board(from?: string, to?: string): BoardState {
+    const s = this.settings();
+    const t = today();
+    const f = from ?? addDays(t, -PAST_DAYS), e = to ?? addDays(t, s.daysAhead);
+    const krbAll = this.get<Record<string, KrbDay>>('krb', {});
+    const krb: Record<string, KrbDay> = {};
+    for (const [d, v] of Object.entries(krbAll)) if (d >= f && d <= e) krb[d] = v;
+    return {
+      now: Date.now(), today: t, from: f, to: e, jobs: this.jobs(f, e),
+      allocations: this.allocs().filter((a) => a.date >= f && a.date <= e),
+      times: this.get('times', {}), krb, settings: s,
+      sync: { ...this.get<SyncStatus>('sync', {}), running: Boolean(this.running), sheetUrl: this.env.SHEET_ID ? `https://docs.google.com/spreadsheets/d/${this.env.SHEET_ID}/edit` : undefined },
+      log: this.get<SyncEvent[]>('log', []).slice(0, 60),
+    };
+  }
+
+  /* ---------- sync ---------- */
+
+  tick(force = false) {
+    if (this.running) return this.running;
+    this.running = this.sync(force).finally(() => { this.running = null; });
+    return this.running;
+  }
+
+  private async sync(force: boolean) {
+    const started = Date.now();
+    const status = this.get<SyncStatus>('sync', {});
+    status.lastRun = started;
+    const problems: string[] = [];
+    await Promise.all([
+      this.pullNkerp(force).then(() => { status.nkerpOk = Date.now(); }, (e) => problems.push(`NKERP: ${(e as Error).message}`)),
+      this.pullKrb().then(() => { status.krbOk = Date.now(); }, (e) => problems.push(`KRB - 25: ${(e as Error).message}`)),
+    ]);
+    try { this.snapshot(); } catch (e) { problems.push(`Labels: ${(e as Error).message}`); }
+    try { await this.syncSheet(force); status.sheetOk = Date.now(); } catch (e) { problems.push(`Sheet: ${(e as Error).message}`); }
+    status.error = problems.join(' · ') || undefined;
+    if (!problems.length) status.lastOk = Date.now();
+    status.ms = Date.now() - started;
+    this.put('sync', status);
+    const lastErr = this.get<string>('lastError', '');
+    if (problems.length && problems.join() !== lastErr) this.log('error', problems.join(' · '));
+    if (!problems.length && lastErr) this.log('info', 'Sync recovered');
+    this.put('lastError', problems.join());
+  }
+
+  private async pullNkerp(force: boolean) {
+    const s = this.settings();
+    const t = today();
+    const lists = this.get<Record<string, ListCache>>('lists', {});
+    const now = Date.now();
+    type Job = { date: string; list: ListName; due: number; hot: boolean };
+    const jobs: Job[] = [];
+    for (const date of range(addDays(t, -1), addDays(t, s.daysAhead + 1))) for (const list of LIST_NAMES) {
+      const age = now - (lists[`${date}/${list}`]?.at ?? 0);
+      const hot = date >= t && date <= addDays(t, 2);
+      const every = hot ? 0 : date <= addDays(t, 4) ? 4 * 60_000 : 15 * 60_000;
+      if (force || age >= every) jobs.push({ date, list, due: age - every, hot });
+    }
+    for (const date of range(addDays(t, -PAST_DAYS), addDays(t, -2))) for (const list of LIST_NAMES) {
+      const age = now - (lists[`${date}/${list}`]?.at ?? 0);
+      if (age >= 6 * 3600_000) jobs.push({ date, list, due: age - 1e12, hot: false });
+    }
+    jobs.sort((a, b) => Number(b.hot) - Number(a.hot) || b.due - a.due);
+    const picked = jobs.slice(0, force ? 70 : 24);
+    const before = new Set<string>();
+    for (const [k, v] of Object.entries(lists)) if (k.split('/')[0] >= t && k.split('/')[0] <= addDays(t, 1)) for (const r of [...(v.rows.arrival ?? []), ...(v.rows.departure ?? [])]) before.add(`${r.code}|${k}`);
+    let failed: Error | null = null;
+    await pool(picked, 6, async (j) => {
+      try {
+        const rows = await this.nkerp.list(j.list, j.date);
+        lists[`${j.date}/${j.list}`] = { rows: rowsFromList(j.list, j.date, rows), at: Date.now() };
+      } catch (e) { failed ??= e as Error; }
+    });
+    for (const k of Object.keys(lists)) if (k.split('/')[0] < addDays(t, -120)) delete lists[k];
+    this.put('lists', lists);
+    // new tours on today's and tomorrow's arrivals and departures
+    if (before.size) {
+      const fresh: string[] = [];
+      for (const [k, v] of Object.entries(lists)) {
+        const d = k.split('/')[0];
+        if (d < t || d > addDays(t, 1)) continue;
+        for (const r of [...(v.rows.arrival ?? []), ...(v.rows.departure ?? [])]) if (!before.has(`${r.code}|${k}`)) fresh.push(`${r.code} ${r.group} (${k.split('/')[1]} ${r.flight}, ${r.pax} pax)`);
+      }
+      if (fresh.length) this.log('info', `New in NKERP: ${fresh.slice(0, 8).join(', ')}${fresh.length > 8 ? ` and ${fresh.length - 8} more` : ''}`);
+    }
+    if (failed && picked.length) throw failed;
+  }
+
+  /** KRB - 25: find the date headings (cached 10 minutes), then read the window's blocks. */
+  private async pullKrb() {
+    if (!this.env.KRB_SHEET_ID || !this.env.GOOGLE_SERVICE_ACCOUNT_JSON) throw new Error('KRB - 25 is not configured');
+    this.krbSheets ??= new Sheets(JSON.parse(this.env.GOOGLE_SERVICE_ACCOUNT_JSON), this.env.KRB_SHEET_ID);
+    let heads = this.get<{ at: number; rows: { row: number; date: string }[] }>('krbHeads', { at: 0, rows: [] });
+    if (Date.now() - heads.at > 10 * 60_000 || !heads.rows.length) {
+      const [colA] = await this.krbSheets.read([`'${KRB_TAB}'!A1:A`]);
+      heads = { at: Date.now(), rows: headingRows(colA) };
+      this.put('krbHeads', heads);
+    }
+    const t = today(), s = this.settings();
+    const want = heads.rows.filter((h) => h.date >= addDays(t, -PAST_DAYS) && h.date <= addDays(t, s.daysAhead + 2));
+    if (!want.length) throw new Error('no date blocks found for the coming days; the tab layout may have changed');
+    const next = heads.rows.find((h) => h.row > want[want.length - 1].row);
+    const first = want[0].row, last = (next?.row ?? want[want.length - 1].row + 120) - 1;
+    const [grid] = await this.krbSheets.read([`'${KRB_TAB}'!A${first}:T${last}`]);
+    const parsed = parseKrb(grid, first, want);
+    const krb = this.get<Record<string, KrbDay>>('krb', {});
+    const was = { ...krb };
+    Object.assign(krb, parsed);
+    for (const d of Object.keys(krb)) if (d < addDays(t, -120)) delete krb[d];
+    // say when the ziyarat team changes today's or tomorrow's totals
+    for (const d of [t, addDays(t, 1)]) {
+      const o = was[d], n = krb[d];
+      if (!o || !n) continue;
+      if (o.atraf !== n.atraf) this.log('info', `KRB - 25 Atraf ${d === t ? 'today' : 'tomorrow'}: ${o.atraf} → ${n.atraf} pax`);
+      if (o.baghdad !== n.baghdad) this.log('info', `KRB - 25 Baghdad ${d === t ? 'today' : 'tomorrow'}: ${o.baghdad} → ${n.baghdad} pax`);
+    }
+    this.put('krb', krb);
+  }
+
+  private sheetClient() {
+    if (!this.sheets && this.env.GOOGLE_SERVICE_ACCOUNT_JSON && this.env.SHEET_ID) this.sheets = new Sheets(JSON.parse(this.env.GOOGLE_SERVICE_ACCOUNT_JSON), this.env.SHEET_ID);
+    return this.sheets;
+  }
+
+  private syncSheet(force: boolean) {
+    const sheets = this.sheetClient();
+    if (!sheets) return Promise.reject(new Error('Accounts sheet is not configured'));
+    const job = this.sheetLock.then(async () => {
+      const mem = this.get<SheetMemory>('sheet', EMPTY_SHEET);
+      if (!mem.ready) { await ensureLayout(sheets, mem); force = true; this.log('info', 'Accounts sheet tabs created'); }
+      const allocs = this.allocs();
+      const dates = allocs.map((a) => a.date).sort();
+      const jobs = dates.length ? this.jobs(dates[0], dates[dates.length - 1]) : [];
+      await writeAll(sheets, mem, allocs, jobs, this.settings(), force);
+      this.put('sheet', mem);
+      const st = this.get<SyncStatus>('sync', {});
+      st.sheetOk = Date.now();
+      this.put('sync', st);
+    });
+    this.sheetLock = job.catch(() => undefined);
+    return job;
+  }
+
+  /* ---------- API ---------- */
+
+  async fetch(req: Request): Promise<Response> {
+    const url = new URL(req.url);
+    const path = url.pathname.replace(/^\/api\//, '');
+    const body = req.method === 'POST' ? await req.json().catch(() => ({})) as any : {};
+    const reply = () => json(this.board());
+    const after = () => this.ctx.waitUntil(this.syncSheet(false).catch((e) => this.log('error', `Sheet: ${(e as Error).message}`)));
+
+    if (path === 'board' && req.method === 'GET') {
+      if (!this.get<SyncStatus>('sync', {}).lastRun) this.ctx.waitUntil(this.tick(true));
+      return reply();
+    }
+    if (path === 'range' && req.method === 'GET') {
+      const from = url.searchParams.get('from'), to = url.searchParams.get('to');
+      if (!isDate(from) || !isDate(to) || from > to) return json({ error: 'Pick a start and end date' }, 400);
+      const s = this.settings();
+      const jobs = this.jobs(from, to);
+      const allocations = this.allocs().filter((a) => a.date >= from && a.date <= to);
+      return json({ from, to, jobs, allocations, settings: s, rows: accountRows(allocations, jobs, s, from, to) });
+    }
+    if (path === 'sync' && req.method === 'POST') { await this.tick(true); return reply(); }
+
+    if (path === 'alloc' && req.method === 'POST') {
+      const allocs = this.allocs();
+      const a = body as Partial<Allocation>;
+      if (!a.job || !isDate(a.date)) return json({ error: 'The booking needs a job and a date' }, 400);
+      if (a.vehicle && !VEHICLES.some((v) => v.id === a.vehicle)) return json({ error: 'Unknown vehicle' }, 400);
+      if (a.driver && !DRIVERS.some((d) => d.id === a.driver)) return json({ error: 'Unknown driver' }, 400);
+      if (a.program && !PROGRAMS.some((p) => p.id === a.program)) return json({ error: 'Unknown program' }, 400);
+      const i = a.id ? allocs.findIndex((x) => x.id === a.id) : -1;
+      const now = Date.now();
+      if (i >= 0) allocs[i] = { ...allocs[i], ...a, id: allocs[i].id, createdAt: allocs[i].createdAt, updatedAt: now } as Allocation;
+      else {
+        const id = a.id || `L${now.toString(36).toUpperCase()}${Math.random().toString(36).slice(2, 5).toUpperCase()}`;
+        allocs.push({ vehicle: 'coaster', qty: 1, driver: 'ammar', program: 'internal', price: null, nida: false, ...a, id,
+          job: a.job === 'private|new' ? `private|${id}` : a.job, createdAt: now, updatedAt: now } as Allocation);
+      }
+      this.put('allocs', allocs);
+      this.snapshot();
+      after();
+      return reply();
+    }
+    if (path === 'alloc/delete' && req.method === 'POST') {
+      this.put('allocs', this.allocs().filter((a) => a.id !== body.id));
+      after();
+      return reply();
+    }
+    if (path === 'voucher' && req.method === 'POST') {
+      const ids: string[] = Array.isArray(body.ids) ? body.ids : [];
+      const voucher = String(body.voucher ?? '').trim().slice(0, 40);
+      const allocs = this.allocs();
+      for (const id of ids) {
+        const [aid, nida] = id.split('#');
+        const a = allocs.find((x) => x.id === aid);
+        if (!a) continue;
+        if (nida) a.nidaVoucher = voucher; else a.voucher = voucher;
+        a.updatedAt = Date.now();
+      }
+      this.put('allocs', allocs);
+      after();
+      const from = isDate(body.from) ? body.from : undefined, to = isDate(body.to) ? body.to : undefined;
+      if (from && to) {
+        const s = this.settings(); const jobs = this.jobs(from, to);
+        const allocations = allocs.filter((a) => a.date >= from && a.date <= to);
+        return json({ from, to, jobs, allocations, settings: s, rows: accountRows(allocations, jobs, s, from, to) });
+      }
+      return reply();
+    }
+    if (path === 'time' && req.method === 'POST') {
+      const times = this.get<Record<string, string>>('times', {});
+      if (body.time && /^\d\d:\d\d$/.test(body.time)) times[body.key] = body.time; else delete times[body.key];
+      this.put('times', times);
+      this.snapshot();
+      after();
+      return reply();
+    }
+    if (path === 'settings' && req.method === 'POST') {
+      const cur = this.get<Partial<Settings>>('settings', {});
+      if (body.prices) cur.prices = { ...(cur.prices ?? {}), ...body.prices };
+      if (body.nida) cur.nida = { ...(cur.nida ?? {}), ...body.nida };
+      if (body.reset) { delete cur.prices; delete cur.nida; }
+      this.put('settings', cur);
+      after();
+      return reply();
+    }
+    if (path === 'health') return json({ sync: this.get('sync', {}), running: Boolean(this.running), allocs: this.allocs().length });
+    return json({ error: 'Not found' }, 404);
+  }
+}
+
+const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), {
+  status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
+});
+
+export default {
+  async fetch(req: Request, env: Env): Promise<Response> {
+    const url = new URL(req.url);
+    if (url.pathname.startsWith('/api/')) {
+      const origin = req.headers.get('origin');
+      if (req.method !== 'GET' && origin && origin !== url.origin) return json({ error: 'Invalid origin' }, 403);
+      return env.TRANSPORT.getByName('karbala').fetch(req);
+    }
+    if (url.pathname === '/favicon.ico') return new Response(null, { status: 204 });
+    return new Response(APP as string, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' } });
+  },
+  async scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext) {
+    ctx.waitUntil(env.TRANSPORT.getByName('karbala').tick());
+  },
+};

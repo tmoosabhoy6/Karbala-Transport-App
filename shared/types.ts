@@ -1,0 +1,129 @@
+import type { DriverId, ProgramId, VehicleId } from './catalog.ts';
+
+/** BA Baghdad airport, NA Najaf airport, SF Safwan border, OT anything else NKERP names. */
+export type Port = 'BA' | 'NA' | 'SF' | 'OT';
+
+/** One NKERP row for Karbala (arrival, departure or sub-venue transfer). Times are Iraq local "HH:MM". */
+export interface TourRow {
+  tourId: number;
+  code: string;        // "3879" from NKERP/TOUR/2026/3879
+  ref: string;
+  office: string;
+  group: string;       // Barnamaj group name: "FH MUMBAI", "Hakimi", "Al Husain"
+  leader: string;
+  pax: number;
+  date: string;        // YYYY-MM-DD of the movement
+  time: string;        // HH:MM
+  flight: string;      // "G9 371", "NA" for no flight
+  port: Port;
+  transport: boolean;
+}
+
+export type JobType = 'arrival' | 'departure' | 'atrafK' | 'atrafB' | 'musayyab' | 'kn' | 'nk' | 'private';
+export type Section = 'airport' | 'atraf' | 'subvenue' | 'private';
+
+/** Something that needs vehicles on a day: a consolidated flight, an Atraf, a sub-venue run, a private booking. */
+export interface Job {
+  key: string;
+  type: JobType;
+  section: Section;
+  date: string;          // the day the vehicles work (departures: the day they leave Karbala)
+  time?: string;         // HH:MM the vehicles work at (arrivals: landing, departures: leaving Karbala)
+  groups: string;        // "FH MUMBAI/Hakimi/Maimoon"
+  codes: string;         // "2914/3126/3554"
+  pax: number;
+  tours: TourRow[];
+  route: string;         // accounting route code: K-BA-K, K-NA, K, BAGHDAD, K-N …
+  program: ProgramId;    // default price row
+  vehicle: VehicleId;    // default vehicle for a new line
+  port?: Port;
+  flight?: string;
+  flightDate?: string;   // departures: the flight's own date
+  flightTime?: string;   // effective flight time (NKERP, or typed when it needed resolving)
+  nkerpTimes?: string[]; // distinct NKERP times when they disagree
+  needsTime?: boolean;   // Barnamaj "Please check exact flight times online"
+  timeTyped?: boolean;   // the flight time was typed in the app
+  source?: string;       // where the pax came from ("NKERP", "KRB - 25")
+}
+
+/** A line of vehicles booked for a job. Price null = list price (Haji Ammar) or still to be typed. */
+export interface Allocation {
+  id: string;
+  job: string;
+  date: string;
+  vehicle: VehicleId;
+  qty: number;
+  driver: DriverId;
+  program: ProgramId;
+  price: number | null;
+  nida: boolean;
+  nidaRate?: number | null;
+  tours?: string[];      // tour codes this line carries; absent = the whole job
+  pax?: number | null;   // typed pax (Musayyab, private, or a split by hand)
+  group?: string;        // private / Musayyab label
+  tourText?: string;     // private: optional tour IDs typed
+  route?: string;        // typed route (private)
+  time?: string;         // private: pickup time
+  voucher?: string;
+  nidaVoucher?: string;
+  note?: string;
+  snap?: { groups: string; codes: string; pax: number; route: string; time?: string };
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface Settings {
+  prices: Record<string, Partial<Record<VehicleId, number>>>;
+  nida: Partial<Record<VehicleId, number>>;
+  daysAhead: number;
+}
+
+export interface SyncEvent { at: number; level: 'info' | 'warn' | 'error'; text: string }
+
+export interface SyncStatus {
+  lastRun?: number; lastOk?: number; nkerpOk?: number; krbOk?: number; sheetOk?: number; error?: string; ms?: number;
+  running?: boolean; sheetUrl?: string;
+}
+
+/** Totals from KRB - 25 for one day. */
+export interface KrbDay {
+  date: string;
+  atraf: number;
+  baghdad: number;
+  atrafTours: { code: string; group: string; leader: string; pax: number }[];
+  baghdadTours: { code: string; group: string; leader: string; pax: number }[];
+}
+
+/** One line of the accounting sheet (same columns as the accounts workbook). */
+export interface AccountRow {
+  id: string;            // allocation id, or allocation id + "#nida"
+  alloc: string;
+  nida: boolean;
+  date: string;
+  group: string;
+  tourIds: string;
+  route: string;
+  vehicle: string;
+  pax: number | null;
+  qty: number;
+  price: number | null;
+  amount: number;
+  nidaText: string;
+  voucher: string;
+  iqd: number;
+  missingPrice: boolean;
+}
+
+export interface BoardState {
+  now: number;
+  today: string;
+  from: string;
+  to: string;
+  jobs: Job[];
+  allocations: Allocation[];
+  times: Record<string, string>;
+  krb: Record<string, KrbDay>;
+  settings: Settings;
+  sync: SyncStatus;
+  log: SyncEvent[];
+}

@@ -1,0 +1,22 @@
+{
+  // Karbala Transport: the web app (Vite build in dist/) + the API and the once-a-minute NKERP / KRB - 25 sync.
+  // Secrets (set with `node scripts/deploy.mjs secret put NAME`, never committed):
+  //   NKERP_LOGIN_ID, NKERP_PASSWORD, GOOGLE_SERVICE_ACCOUNT_JSON
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "karbala-transport",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-11-17",
+  // The web app is built into one self-contained HTML file (scripts/inline.mjs) and served by the Worker.
+  "rules": [{ "type": "Text", "globs": ["**/*.html"], "fallthrough": false }],
+  "durable_objects": { "bindings": [{ "name": "TRANSPORT", "class_name": "Transport" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Transport"] }],
+  "triggers": { "crons": ["* * * * *"] },
+  "limits": { "cpu_ms": 120000 },
+  "vars": {
+    // Karbala Transport Accounts (this app writes the Accounts and Bookings tabs)
+    "SHEET_ID": "1-HHW4iLVIX55a8f3SDUAV5uNMCE2hSlmuXT1wqbAr8I",
+    // NEW Karbala Ziyarat Sheet, tab KRB - 25: Atraf and Baghdad totals, read only
+    "KRB_SHEET_ID": "12JRDK0EmTyO7d07FsOEtp1VHvZg2WGO2HrVLcENEWUE"
+  },
+  "observability": { "enabled": true }
+}
