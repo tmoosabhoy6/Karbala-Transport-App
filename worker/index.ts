@@ -150,6 +150,8 @@ export class Transport extends DurableObject<Env> {
 
   tick(force = false) {
     if (this.running) return this.running;
+    // the alarm and the cron both call this; one run a minute is enough
+    if (!force && Date.now() - (this.get<SyncStatus>('sync', {}).lastRun ?? 0) < 45_000) return Promise.resolve();
     this.running = this.sync(force).finally(() => { this.running = null; });
     return this.running;
   }
@@ -273,6 +275,21 @@ export class Transport extends DurableObject<Env> {
     return job;
   }
 
+  /** A once-a-minute alarm keeps the sync going on its own, whether or not the cron fires. */
+  private async ensureAlarm(reset = false) {
+    if (reset || !(await this.ctx.storage.getAlarm())) await this.ctx.storage.setAlarm(Date.now() + 60_000);
+  }
+
+  async alarm() {
+    try { await this.tick(); } finally { await this.ensureAlarm(true); }
+  }
+
+  /** Called by the cron. */
+  async heartbeat() {
+    await this.ensureAlarm();
+    await this.tick();
+  }
+
   /* ---------- API ---------- */
 
   async fetch(req: Request): Promise<Response> {
@@ -281,6 +298,7 @@ export class Transport extends DurableObject<Env> {
     const body = req.method === 'POST' ? await req.json().catch(() => ({})) as any : {};
     const reply = () => json(this.board());
     const after = () => this.ctx.waitUntil(this.syncSheet(false).catch((e) => this.log('error', `Sheet: ${(e as Error).message}`)));
+    this.ctx.waitUntil(this.ensureAlarm());
 
     if (path === 'board' && req.method === 'GET') {
       if (!this.get<SyncStatus>('sync', {}).lastRun) this.ctx.waitUntil(this.tick(true));
@@ -380,6 +398,6 @@ export default {
     return new Response(APP as string, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' } });
   },
   async scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext) {
-    ctx.waitUntil(env.TRANSPORT.getByName('karbala').tick());
+    ctx.waitUntil(env.TRANSPORT.getByName('karbala').heartbeat());
   },
 };

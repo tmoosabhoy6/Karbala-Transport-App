@@ -19,7 +19,7 @@ export interface TourRow {
   transport: boolean;
 }
 
-export type JobType = 'arrival' | 'departure' | 'atrafK' | 'atrafB' | 'musayyab' | 'kn' | 'nk' | 'private';
+export type JobType = 'arrival' | 'departure' | 'atrafK' | 'atrafB' | 'musayyab' | 'kn' | 'private';
 export type Section = 'airport' | 'atraf' | 'subvenue' | 'private';
 
 /** Something that needs vehicles on a day: a consolidated flight, an Atraf, a sub-venue run, a private booking. */

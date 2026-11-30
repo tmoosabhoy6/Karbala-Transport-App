@@ -42,6 +42,7 @@ test('flights consolidate; departures leave 7h (Baghdad) / 5h (Najaf) before, on
     transfer: [
       { ...row({ code: '2217', pax: 50, time: '08:00', flight: '' }), from: 'KARBALA', to: 'NAJAF' },
       { ...row({ code: '4105', pax: 4, time: '08:00', flight: '', transport: false }), from: 'KARBALA', to: 'NAJAF' },
+      { ...row({ code: '2937', pax: 10, time: '11:00', flight: '' }), from: 'NAJAF', to: 'KARBALA' },
     ],
   }, { '2026-12-01': { date: '2026-12-01', atraf: 265, baghdad: 0, atrafTours: [], baghdadTours: [] } }, {}, [], '2026-11-30', '2026-12-02');
 
@@ -63,6 +64,7 @@ test('flights consolidate; departures leave 7h (Baghdad) / 5h (Najaf) before, on
 
   const kn = jobs.find((j) => j.type === 'kn')!;
   assert.equal(kn.pax, 50, 'Transport = No is left out of sub-venue pax');
+  assert.equal(jobs.some((j) => j.type === ('nk' as string)), false, 'Najaf → Karbala is not part of this app');
   assert.equal(jobs.find((j) => j.type === 'atrafK')!.pax, 265);
   assert.equal(jobs.some((j) => j.type === 'atrafB'), false);
 

@@ -3,7 +3,7 @@ import { DRIVERS, driver, vehicle } from './catalog.ts';
 import { ampm, lineView } from './barnamaj.ts';
 import type { AccountRow, Allocation, Job, Settings } from './types.ts';
 
-const ORDER: Record<string, number> = { arrival: 0, departure: 1, kn: 2, nk: 3, atrafK: 4, atrafB: 5, musayyab: 6, private: 7 };
+const ORDER: Record<string, number> = { arrival: 0, departure: 1, kn: 2, atrafK: 4, atrafB: 5, musayyab: 6, private: 7 };
 
 export const iqd = (n: number) => n.toLocaleString('en-US');
 
@@ -48,12 +48,12 @@ export type Lang = 'en' | 'ar';
 const W = {
   en: {
     title: 'Karbala transport', arrival: 'Arrivals', departure: 'Departures (leave Karbala)', kn: 'Karbala → Najaf',
-    nk: 'Najaf → Karbala', atrafK: 'Atraf Karbala', atrafB: 'Atraf Baghdad', musayyab: 'Musayyab', private: 'Private',
+    atrafK: 'Atraf Karbala', atrafB: 'Atraf Baghdad', musayyab: 'Musayyab', private: 'Private',
     pax: 'pax', flight: 'flight', BA: 'Baghdad airport', NA: 'Najaf airport', SF: 'Safwan', OT: '', none: 'Nothing booked for this day yet.',
   },
   ar: {
     title: 'نقل كربلاء', arrival: 'الوصول', departure: 'المغادرة (الخروج من كربلاء)', kn: 'كربلاء ← النجف',
-    nk: 'النجف ← كربلاء', atrafK: 'اطراف كربلاء', atrafB: 'برنامج بغداد', musayyab: 'أولاد مسلم', private: 'حجز خاص',
+    atrafK: 'اطراف كربلاء', atrafB: 'برنامج بغداد', musayyab: 'أولاد مسلم', private: 'حجز خاص',
     pax: 'زائر', flight: 'الرحلة', BA: 'مطار بغداد', NA: 'مطار النجف', SF: 'سفوان', OT: '', none: 'لا يوجد حجز لهذا اليوم بعد.',
   },
 } as const;
@@ -86,7 +86,7 @@ export function whatsapp(date: string, jobs: Job[], allocs: Allocation[], s: Set
     } else if (type === 'private') {
       parts.push(`• *${time || '—'}* · ${v.groups}${v.route ? ` · ${v.route}` : ''} · ${v.pax} ${w.pax}`);
     } else {
-      parts.push(`• ${time ? `*${time}* · ` : ''}${v.pax} ${w.pax}${type === 'kn' || type === 'nk' ? ` · ${v.groups}` : ''}`);
+      parts.push(`• ${time ? `*${time}* · ` : ''}${v.pax} ${w.pax}${type === 'kn' ? ` · ${v.groups}` : ''}`);
     }
     parts.push(`  ${veh}${drv}${a.note ? ` · ${a.note}` : ''}`);
     (sections.get(head) ?? sections.set(head, []).get(head)!).push(parts.join('\n'));

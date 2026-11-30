@@ -144,10 +144,6 @@ export function SubvenueView({ board: b, date, actions }: ViewProps) {
         <h2 className="sec-h tone-sub"><Icon name="swap" size={18} /> {t.kn}</h2>
         <List jobs={jobs.filter((j) => j.type === 'kn')} b={b} actions={actions} />
       </section>
-      <section>
-        <h2 className="sec-h tone-sub"><Icon name="swap" size={18} /> {t.nk}</h2>
-        <List jobs={jobs.filter((j) => j.type === 'nk')} b={b} actions={actions} />
-      </section>
     </div>
   );
 }

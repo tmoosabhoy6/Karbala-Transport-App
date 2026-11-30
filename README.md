@@ -27,7 +27,7 @@ Nothing is ever written to NKERP or to the ziyarat sheet.
   flight and date, and the time typed in is used from then on.
 - Departures leave Karbala **7 hours** before a Baghdad flight and **5 hours** before a Najaf flight, and sit on the
   day they leave Karbala (a 04:20 flight on the 2nd is a 21:20 departure on the 1st).
-- Sub-venue: Karbala → Najaf and Najaf → Karbala pax, Transport = Yes only.
+- Sub-venue: Karbala → Najaf pax only (Transport = Yes). Najaf → Karbala is not part of this app.
 - Safwan rows are kept as their own trips (`K-SF`).
 
 ## Prices

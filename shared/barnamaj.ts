@@ -1,6 +1,6 @@
 /**
  * The Karbala Daily Barnamaj logic (from the Barnamaj Transformer), applied to live NKERP rows:
- * group names, flight consolidation, conflicting times, departure out timing and sub-venue totals.
+ * group names, flight consolidation, conflicting times, departure out timing and Karbala → Najaf sub-venue totals.
  * Changes from the Transformer, as the desk asked: Najaf departures leave 5 hours before the flight (was 6),
  * Safwan rows are kept as their own trips instead of dropped, and a departure sits on the day it leaves Karbala.
  */
@@ -91,12 +91,12 @@ export const leadHours = (port: Port) => (port === 'BA' ? 7 : port === 'NA' ? 5 
 export const ROUTE: Record<string, string> = {
   'arrival:BA': 'K-BA-K', 'arrival:NA': 'K-NA-K', 'arrival:SF': 'K-SF-K', 'arrival:OT': 'K',
   'departure:BA': 'K-BA', 'departure:NA': 'K-NA', 'departure:SF': 'K-SF', 'departure:OT': 'K',
-  kn: 'K-N', nk: 'K-N-K', atrafK: 'K', atrafB: 'BAGHDAD', musayyab: 'MUSAYYAB', private: '',
+  kn: 'K-N', atrafK: 'K', atrafB: 'BAGHDAD', musayyab: 'MUSAYYAB', private: '',
 };
 
 export function defaultProgram(type: JobType, port?: Port): ProgramId {
   if (type === 'arrival' || type === 'departure') return port === 'BA' ? 'baghdadAirport' : port === 'SF' ? 'safwan' : 'najafDrop';
-  if (type === 'kn' || type === 'nk') return 'najafDrop';
+  if (type === 'kn') return 'najafDrop';
   if (type === 'atrafK') return 'atraf';
   if (type === 'atrafB') return 'baghdadProgram';
   if (type === 'musayyab') return 'musayyab';
@@ -106,7 +106,7 @@ export function defaultProgram(type: JobType, port?: Port): ProgramId {
 /** Only a starting point for the form: vehicles are always chosen by hand. */
 export function defaultVehicle(type: JobType, pax: number): VehicleId {
   if (type === 'atrafB') return 'bus';
-  if (type === 'atrafK' || type === 'kn' || type === 'nk' || type === 'musayyab') return 'coaster';
+  if (type === 'atrafK' || type === 'kn' || type === 'musayyab') return 'coaster';
   if (pax > 28) return 'bus';
   if (pax > 14) return 'coaster';
   if (pax > 6) return 'hiace';
@@ -166,8 +166,9 @@ function subvenue(rows: Lists['transfer']): Job[] {
   const map = new Map<string, Lists['transfer']>();
   for (const r of rows) {
     if (!r.transport || r.pax <= 0) continue;
-    const dir = /KARBALA/i.test(r.from) && /NAJAF/i.test(r.to) ? 'kn' : /NAJAF/i.test(r.from) && /KARBALA/i.test(r.to) ? 'nk' : null;
-    if (!dir) continue;
+    // only Karbala → Najaf: Najaf → Karbala is not part of this app
+    if (!(/KARBALA/i.test(r.from) && /NAJAF/i.test(r.to))) continue;
+    const dir = 'kn';
     const k = `${dir}|${r.date}`;
     (map.get(k) ?? map.set(k, []).get(k)!).push(r);
   }

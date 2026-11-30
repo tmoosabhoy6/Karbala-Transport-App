@@ -13,10 +13,10 @@ export interface Actions {
 }
 
 export const ICON: Record<string, IconName> = {
-  arrival: 'land', departure: 'takeoff', atrafK: 'dome', atrafB: 'dome', musayyab: 'dome', kn: 'swap', nk: 'swap', private: 'car',
+  arrival: 'land', departure: 'takeoff', atrafK: 'dome', atrafB: 'dome', musayyab: 'dome', kn: 'swap', private: 'car',
 };
 export const TONE: Record<string, string> = {
-  arrival: 'arr', departure: 'dep', atrafK: 'atr', atrafB: 'atr', musayyab: 'atr', kn: 'sub', nk: 'sub', private: 'pri',
+  arrival: 'arr', departure: 'dep', atrafK: 'atr', atrafB: 'atr', musayyab: 'atr', kn: 'sub', private: 'pri',
 };
 
 export function jobTitle(job: Job, t: ReturnType<typeof useT>['t']) {
