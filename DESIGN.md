@@ -24,13 +24,25 @@ both drawn in maroon on white.
 Readex Pro (Google Fonts) for everything, Arabic and Latin, 300–700. Numerals are tabular. Day title 28px/600,
 row titles 15.5px/600, body 15px, labels 12.5px/500. Times are set large (21px/600) with a small AM/PM.
 
+## Layout
+
+The app fills the whole window; nothing on a wide screen is left empty.
+
+- **Rail** (deep maroon `#47131a`, 252px): the white seal, the sections with a white marker that glides to the
+  active one, the NKERP / KRB - 25 sync card, the activity feed, language and price tools.
+- **Day header** (maroon `#7e2a33`): the day in large type, live counts (jobs, needing vehicles, pax, booked IQD),
+  the WhatsApp order, the date ribbon with a gliding white marker, a strip with one segment per job in time order
+  (white booked, faint open, amber needs a flight time), and the band drifting underneath.
+- **Board**: full-height lanes that scroll on their own (Day plan: arrivals, departures, Atraf/sub-venue/private;
+  each section tab has its own lanes, including tours tables and "coming days").
+- **Inspector** (27vw, 380–520px): the selected job (facts, time fix, tours, vehicles, editor), or the day summary
+  with what still needs vehicles, drivers and a live WhatsApp preview. Under 1360px it becomes a drawer; under 640px
+  a bottom sheet. Under 1080px the rail becomes a top bar and a bottom tab bar, and lanes stack.
+
 ## Shape and motion
 
-Radii 8 / 11 / 16. Lists are one bordered surface with hairline rows, never a stack of cards. Motion only answers
-an action: rows open (0.3s ease-out), sheets slide in, the date moves, and a booked job gets the maroon seal
-stamped on (0.7s). Reduced motion turns all of it off.
-
-## Ornament
-
-`Band` in `src/Panels.tsx` is the arabesque scroll redrawn as an SVG pattern (72×28 tile, scaled to the band's
-height): under the header, at the top of side sheets and on the printed accounts sheet.
+Radii 10 / 12 / 15 (cards) / 18 (lanes). Cards lift on hover with a tone wash from the corner; the selected card
+gets a maroon ring. Motion: the date slides in from the direction you moved (with blur), counters roll, lanes and
+cards arrive in a short stagger, the inspector blurs in, strip segments grow in, tab changes use a view
+transition, and a booked job gets the maroon seal stamped on (0.7s). Reduced motion removes movement and delays and
+keeps state changes.

@@ -44,16 +44,28 @@ export function Stamp({ fresh }: { fresh: boolean }) {
   );
 }
 
-/* ---------------- a job row ---------------- */
+/* ---------------- a job on the board ---------------- */
 
-export function JobRow({ job, allocs, settings, actions, showDate }: {
-  job: Job; allocs: Allocation[]; settings: Settings; actions: Actions; showDate?: boolean;
+export function jobSub(job: Job, t: ReturnType<typeof useT>['t']) {
+  if (job.type === 'atrafK' || job.type === 'atrafB') return `${t.fromKrb} · ${job.tours.length} ${t.tours.toLowerCase()}`;
+  if (job.type === 'musayyab') return t.typed;
+  if (job.type === 'private') return [job.route, job.codes].filter(Boolean).join(' · ') || t.typed;
+  return job.groups;
+}
+
+/** Booked lines of a job, worked out. */
+export function jobMoney(job: Job, allocs: Allocation[], settings: Settings) {
+  const mine = allocs.filter((a) => a.job === job.key);
+  let amount = 0, missing = false;
+  for (const a of mine) { const v = lineView(a, job, settings); amount += v.amount + v.nidaAmount; if (v.price == null) missing = true; }
+  return { mine, amount, missing, vehicles: mine.reduce((s, a) => s + a.qty, 0) };
+}
+
+export function JobCard({ job, allocs, settings, selected, onSelect, index = 0, wide, dated }: {
+  job: Job; allocs: Allocation[]; settings: Settings; selected: boolean; onSelect: () => void; index?: number; wide?: boolean; dated?: boolean;
 }) {
   const { t, lang } = useT();
-  const mine = allocs.filter((a) => a.job === job.key);
-  const [open, setOpen] = useState(false);
-  const [adding, setAdding] = useState(false);
-  const [editing, setEditing] = useState<string | null>(null);
+  const { mine, amount, missing } = jobMoney(job, allocs, settings);
   const booked = mine.length > 0;
   const wasBooked = useRef(booked);
   const [fresh, setFresh] = useState(false);
@@ -61,81 +73,100 @@ export function JobRow({ job, allocs, settings, actions, showDate }: {
     if (booked && !wasBooked.current) { setFresh(true); const h = setTimeout(() => setFresh(false), 900); wasBooked.current = booked; return () => clearTimeout(h); }
     wasBooked.current = booked;
   }, [booked]);
-
   const c = clock(job.time);
-  const vehicles = mine.reduce((s, a) => s + a.qty, 0);
-  const amount = mine.reduce((s, a) => { const v = lineView(a, job, settings); return s + v.amount + v.nidaAmount; }, 0);
-  const missing = mine.some((a) => lineView(a, job, settings).price == null);
-  const tone = TONE[job.type];
-
-  const sub = (() => {
-    if (job.type === 'atrafK' || job.type === 'atrafB') return `${t.fromKrb} · ${job.tours.length} ${t.tours.toLowerCase()}`;
-    if (job.type === 'musayyab') return t.typed;
-    if (job.type === 'private') return [job.route, job.codes].filter(Boolean).join(' · ') || t.typed;
-    return job.groups;
-  })();
-
   return (
-    <article className={cx('job', `tone-${tone}`, open && 'is-open', booked && 'is-booked', job.needsTime && 'needs-time')}>
-      <button type="button" className="job-head" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
-        <span className="job-time">
-          {c ? <span className="clk"><b>{c.hm}</b><small>{c.p}</small></span> : <span className="clk"><b className="dim">—:—</b></span>}
-          <em>{job.type === 'arrival' ? t.lands : job.type === 'departure' ? (job.time ? t.leaves : t.flight) : showDate ? `${weekday(job.date, lang)} ${dayMonth(job.date, lang)}` : ''}</em>
+    <button type="button" onClick={onSelect} aria-pressed={selected}
+      className={cx('card', `tone-${TONE[job.type]}`, selected && 'is-sel', booked && 'is-booked', job.needsTime && 'needs-time', wide && 'wide')}
+      style={{ ['--i' as string]: Math.min(index, 10) }}>
+      <span className="card-face">
+        <span className="card-top">
+          <span className="card-time">
+            {c ? <><b>{c.hm}</b><small>{c.p}</small></> : <b className="dim">—:—</b>}
+          </span>
+          <span className="card-kind"><Icon name={ICON[job.type]} size={15} /><span>{dated ? `${weekday(job.date, lang)} ${dayMonth(job.date, lang)}` : job.type === 'arrival' ? t.lands : job.type === 'departure' ? (job.time ? t.leaves : t.flight) : t.section[job.section]}</span></span>
+          <span className="card-pax"><b>{job.pax}</b> {t.pax}</span>
         </span>
-        <span className="job-mark"><Icon name={ICON[job.type]} size={20} /></span>
-        <span className="job-main">
-          <span className="job-title">{jobTitle(job, t)}</span>
-          <span className="job-sub">{sub}</span>
-          {job.codes && job.section !== 'atraf' && job.type !== 'private' && <span className="job-codes">{job.codes}</span>}
-          {job.type === 'departure' && job.flightTime && (
-            <span className="job-flight"><Icon name="plane" size={13} /> {t.flightAt} {ampm(job.flightTime)}{job.flightDate !== job.date ? ` · ${weekday(job.flightDate!, lang)} ${dayMonth(job.flightDate!, lang)}` : ''}</span>
-          )}
-          {job.needsTime && <span className="flag"><Icon name="alert" size={13} /> {t.needsTime}</span>}
-        </span>
-        <span className="job-pax"><b>{job.pax}</b><small>{t.pax}</small></span>
-        <span className="job-state">
+        <span className="card-title">{jobTitle(job, t)}</span>
+        <span className="card-sub">{jobSub(job, t)}</span>
+        {wide && job.codes && job.section !== 'atraf' && job.type !== 'private' && <span className="card-codes">{job.codes}</span>}
+        {job.type === 'departure' && job.flightTime && (
+          <span className="card-flight"><Icon name="plane" size={12} /> {t.flightAt} {ampm(job.flightTime)}{job.flightDate !== job.date ? ` · ${weekday(job.flightDate!, lang)} ${dayMonth(job.flightDate!, lang)}` : ''}</span>
+        )}
+        <span className="card-foot">
+          {job.needsTime && <span className="flag"><Icon name="alert" size={12} /> {t.needsTime}</span>}
           {booked ? (
             <span className="booked-sum">
               <span>{mine.map((a) => `${a.qty} × ${vName(a.vehicle, lang)}`).join(', ')}</span>
               <small className={cx(missing && 'warn')}>{missing ? t.priceMissing : `${fmt(amount)} IQD`}</small>
             </span>
-          ) : <span className="open-pill">{t.addVehicle}</span>}
+          ) : !job.needsTime && <span className="open-pill"><Icon name="plus" size={13} /> {t.addVehicle}</span>}
         </span>
-        <span className="job-stamp">{booked && <Stamp fresh={fresh} />}</span>
-        <Icon name="down" size={18} className="chev" />
-      </button>
+        {booked && <span className="card-stamp"><Stamp fresh={fresh} /></span>}
+      </span>
+    </button>
+  );
+}
 
-      <div className="job-body" hidden={!open}>
-        {open && (
-          <div className="job-inner">
-            {job.needsTime && <TimeFix job={job} actions={actions} />}
-            {!job.needsTime && job.timeTyped && <TimeFix job={job} actions={actions} compact />}
-
-            {job.tours.length > 0 && (
-              <div className="tours">
-                {job.tours.map((tr, i) => (
-                  <span className="tour" key={tr.code + i}>
-                    <b>{tr.code}</b><span>{tr.group}</span>{tr.leader && <span className="leader">{tr.leader}</span>}<i>{tr.pax}</i>
-                    {job.nkerpTimes && tr.time && <span className="tt">{ampm(tr.time)}</span>}
-                  </span>
-                ))}
-              </div>
-            )}
-
-            <div className="lines">
-              {mine.map((a) => editing === a.id
-                ? <LineEditor key={a.id} job={job} initial={a} settings={settings} actions={actions} onDone={() => setEditing(null)} />
-                : <LineSummary key={a.id} a={a} job={job} settings={settings} onEdit={() => { setEditing(a.id); setAdding(false); }} />)}
-              {adding
-                ? <LineEditor job={job} settings={settings} actions={actions} onDone={() => setAdding(false)} />
-                : <button type="button" className="btn btn-add" onClick={() => { setAdding(true); setEditing(null); }}>
-                    <Icon name="plus" size={16} /> {booked ? t.addAnother : t.addVehicle}
-                  </button>}
-            </div>
-          </div>
-        )}
+/** Everything about one job, in the inspector: time fix, tours, booked lines, the editor. */
+export function JobDetail({ job, allocs, settings, actions, onClose }: { job: Job; allocs: Allocation[]; settings: Settings; actions: Actions; onClose: () => void }) {
+  const { t, lang } = useT();
+  const { mine, amount, missing, vehicles } = jobMoney(job, allocs, settings);
+  const [adding, setAdding] = useState(mine.length === 0);
+  const [editing, setEditing] = useState<string | null>(null);
+  useEffect(() => { setAdding(allocs.filter((a) => a.job === job.key).length === 0); setEditing(null); }, [job.key]); // eslint-disable-line react-hooks/exhaustive-deps
+  const c = clock(job.time);
+  return (
+    <div className={cx('detail', `tone-${TONE[job.type]}`)}>
+      <div className="detail-head">
+        <span className="detail-mark"><Icon name={ICON[job.type]} size={22} /></span>
+        <div className="detail-title">
+          <h2>{jobTitle(job, t)}</h2>
+          <small>{job.type === 'arrival' ? t.arrival : job.type === 'departure' ? t.departure : t.section[job.section]} · {weekday(job.date, lang)} {dayMonth(job.date, lang)}</small>
+        </div>
+        <button type="button" className="btn btn-ghost icon-btn" onClick={onClose} aria-label={t.close}><Icon name="x" /></button>
       </div>
-    </article>
+      <div className="detail-facts">
+        <span><small>{job.type === 'arrival' ? t.lands : job.type === 'departure' ? t.leaves : t.time}</small><b>{c ? `${c.hm} ${c.p}` : '—'}</b></span>
+        <span><small>{t.pax}</small><b>{job.pax}</b></span>
+        <span><small>{t.route}</small><b dir="ltr">{job.route || '—'}</b></span>
+        <span><small>{t.amount}</small><b className={cx('money-b', missing && 'warn')}>{vehicles ? (missing ? t.priceMissing : fmt(amount)) : '—'}</b></span>
+      </div>
+      {job.type === 'departure' && job.flightTime && (
+        <p className="detail-note"><Icon name="plane" size={14} /> {job.flight} · {t.flightAt} {ampm(job.flightTime)} · {weekday(job.flightDate!, lang)} {dayMonth(job.flightDate!, lang)}</p>
+      )}
+      {job.groups && job.section !== 'atraf' && job.type !== 'private' && <p className="detail-groups">{job.groups}</p>}
+
+      {job.needsTime && <TimeFix job={job} actions={actions} />}
+      {!job.needsTime && job.timeTyped && <TimeFix job={job} actions={actions} compact />}
+
+      {job.tours.length > 0 && (
+        <div className="detail-sec">
+          <h3>{t.tours} <small>{job.tours.length}</small></h3>
+          <div className="tours">
+            {job.tours.map((tr, i) => (
+              <span className="tour" key={tr.code + i} style={{ ['--i' as string]: Math.min(i, 14) }}>
+                <b>{tr.code}</b><span>{tr.group}</span>{tr.leader && <span className="leader">{tr.leader}</span>}<i>{tr.pax}</i>
+                {job.nkerpTimes && tr.time && <span className="tt">{ampm(tr.time)}</span>}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <div className="detail-sec">
+        <h3>{t.vehiclesTitle} {vehicles > 0 && <small>{vehicles}</small>}</h3>
+        <div className="lines">
+          {mine.map((a) => editing === a.id
+            ? <LineEditor key={a.id} job={job} initial={a} settings={settings} actions={actions} onDone={() => setEditing(null)} />
+            : <LineSummary key={a.id} a={a} job={job} settings={settings} onEdit={() => { setEditing(a.id); setAdding(false); }} />)}
+          {adding
+            ? <LineEditor job={job} settings={settings} actions={actions} onDone={() => setAdding(false)} />
+            : <button type="button" className="btn btn-add" onClick={() => { setAdding(true); setEditing(null); }}>
+                <Icon name="plus" size={16} /> {mine.length ? t.addAnother : t.addVehicle}
+              </button>}
+        </div>
+      </div>
+    </div>
   );
 }
 

@@ -6,6 +6,7 @@ import { api, type RangeData } from './api.ts';
 import logo from './assets/logo.png';
 import { useT } from './i18n.ts';
 import { Icon } from './icons.tsx';
+import { useCount } from './motion.ts';
 import { Band } from './Panels.tsx';
 import { cx, dayMonth, fmt, weekday } from './util.ts';
 
@@ -39,58 +40,108 @@ export function Accounts({ board, flash }: { board: BoardState; flash: (s: strin
   const total = rows.reduce((s, r) => s + r.iqd, 0);
   const missing = rows.filter((r) => r.missingPrice).length;
 
+  const nTotal = useCount(total, 900), nRows = useCount(rows.length);
+  const vouchered = rows.filter((r) => r.voucher).length;
+  const days = [...byDay].map(([d, list]) => ({ d, sum: list.reduce((s, r) => s + r.iqd, 0), n: list.length }));
+  const maxDay = Math.max(1, ...days.map((x) => x.sum));
+  const byVehicle = useMemo(() => {
+    const m = new Map<string, { qty: number; iqd: number }>();
+    for (const r of rows) { if (r.nida) continue; const x = m.get(r.vehicle) ?? { qty: 0, iqd: 0 }; x.qty += r.qty; x.iqd += r.iqd; m.set(r.vehicle, x); }
+    return [...m].sort((x, y) => y[1].iqd - x[1].iqd);
+  }, [rows]);
+  const nida = rows.filter((r) => r.nida).reduce((s, r) => s + r.iqd, 0);
+
   return (
     <div className="accounts">
-      <div className="acc-head no-print">
-        <div>
-          <h1>{t.accountsTitle}</h1>
-          <p className="help">{t.accountsHelp}</p>
-        </div>
-        <div className="acc-tools">
-          <label className="field"><span>{t.from}</span><input type="date" value={from} max={to} onChange={(e) => setFrom(e.target.value)} /></label>
-          <label className="field"><span>{t.to}</span><input type="date" value={to} min={from} onChange={(e) => setTo(e.target.value)} /></label>
-          <button type="button" className="btn btn-primary" onClick={() => window.print()} disabled={!rows.length}><Icon name="print" size={17} /> {t.print}</button>
-        </div>
-      </div>
-
-      {err && <div className="notice bad no-print"><Icon name="alert" /> {err}</div>}
-      {missing > 0 && <div className="notice warn no-print"><Icon name="alert" /> {t.missingPrices(missing)}</div>}
-
-      <div className="print-area">
-        <div className="print-head print-only">
-          <img src={logo} alt="" />
-          <div>
-            <b>Karbala Transport · نقل كربلاء</b>
-            <span>{sheetDate(from)} — {sheetDate(to)}</span>
+      <header className="hero acc-hero no-print">
+        <div className="hero-top">
+          <div className="hero-date">
+            <h1>{t.accountsTitle}</h1>
+            <span className="hero-rel">{sheetDate(from)} — {sheetDate(to)}</span>
+          </div>
+          <dl className="hero-stats">
+            <div><dt>{t.rows}</dt><dd>{nRows}</dd></div>
+            <div><dt>{t.voucherPh}</dt><dd>{vouchered}/{rows.length}</dd></div>
+            <div className="iqd"><dt>{t.grandTotal}</dt><dd>{fmt(nTotal)}</dd></div>
+          </dl>
+          <div className="acc-tools">
+            <label className="field"><span>{t.from}</span><input type="date" value={from} max={to} onChange={(e) => setFrom(e.target.value)} /></label>
+            <label className="field"><span>{t.to}</span><input type="date" value={to} min={from} onChange={(e) => setTo(e.target.value)} /></label>
+            <button type="button" className="btn btn-light" onClick={() => window.print()} disabled={!rows.length}><Icon name="print" size={17} /> {t.print}</button>
           </div>
         </div>
-        <Band className="band-thin print-only" height={14} />
+        <Band dark height={18} drift className="hero-band" />
+      </header>
 
-        {loading && !data ? <div className="skeleton"><div className="sk sk-row" /><div className="sk sk-row" /><div className="sk sk-row" /></div> : !rows.length ? (
-          <p className="empty-line">{t.noRows}</p>
-        ) : (
-          <div className="table-scroll">
-            <table className="ledger" dir="ltr">
-              <thead>
-                <tr>
-                  <th>DATE</th><th>GROUP</th><th>TOUR ID</th><th>ROUTE</th><th>VEHICLE</th><th>PAX</th><th>QTY</th>
-                  <th>PRICE</th><th>AMOUNT</th><th>NIDA</th><th>VOUCHER NO.</th><th>IQD</th><th>USD</th>
-                </tr>
-              </thead>
-              <tbody>
-                {[...byDay].map(([d, list]) => (
-                  <DayRows key={d} date={d} rows={list} onVoucher={setVoucher} dayLabel={`${weekday(d, lang, 'long')} ${dayMonth(d, lang, 'long')}`} />
+      <div className="work acc-work">
+        <div className="board-wrap acc-main">
+          {err && <div className="notice bad no-print"><Icon name="alert" /> {err}</div>}
+          {missing > 0 && <div className="notice warn no-print"><Icon name="alert" /> {t.missingPrices(missing)}</div>}
+          <div className="print-area">
+            <div className="print-head print-only">
+              <img src={logo} alt="" />
+              <div>
+                <b>Karbala Transport · نقل كربلاء</b>
+                <span>{sheetDate(from)} — {sheetDate(to)}</span>
+              </div>
+            </div>
+            <Band className="band-thin print-only" height={14} />
+
+            {loading && !data ? <div className="skeleton"><div className="sk sk-row" /><div className="sk sk-row" /><div className="sk sk-row" /></div> : !rows.length ? (
+              <div className="acc-empty">
+                <img src={logo} alt="" />
+                <div><h2>{t.noRows}</h2><p>{t.accountsHelp}</p></div>
+              </div>
+            ) : (
+              <div className="table-scroll">
+                <table className="ledger" dir="ltr">
+                  <thead>
+                    <tr>
+                      <th>DATE</th><th>GROUP</th><th>TOUR ID</th><th>ROUTE</th><th>VEHICLE</th><th>PAX</th><th>QTY</th>
+                      <th>PRICE</th><th>AMOUNT</th><th>NIDA</th><th>VOUCHER NO.</th><th>IQD</th><th>USD</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {[...byDay].map(([d, list]) => (
+                      <DayRows key={d} date={d} rows={list} onVoucher={setVoucher} dayLabel={`${weekday(d, lang, 'long')} ${dayMonth(d, lang, 'long')}`} />
+                    ))}
+                  </tbody>
+                  <tfoot>
+                    <tr>
+                      <td colSpan={11} className="r">{t.grandTotal} · {rows.length} {t.rows}</td>
+                      <td className="num total">{fmt(total)}</td><td />
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
+            )}
+          </div>
+        </div>
+        <aside className="inspector acc-side no-print">
+          <div className="insp-panel">
+            <div className="summary">
+              <div className="sum-sec">
+                <h3>{t.dayTotal}</h3>
+                {days.length === 0 && <p className="dim small">{t.noRows}</p>}
+                {days.map((x, i) => (
+                  <div key={x.d} className="bar-row" style={{ ['--i' as string]: i, ['--w' as string]: x.sum / maxDay }}>
+                    <span>{weekday(x.d, lang)} {dayMonth(x.d, lang)}</span>
+                    <i aria-hidden="true"><em /></i>
+                    <b>{fmt(x.sum)}</b>
+                  </div>
                 ))}
-              </tbody>
-              <tfoot>
-                <tr>
-                  <td colSpan={11} className="r">{t.grandTotal} · {rows.length} {t.rows}</td>
-                  <td className="num total">{fmt(total)}</td><td />
-                </tr>
-              </tfoot>
-            </table>
+              </div>
+              {byVehicle.length > 0 && (
+                <div className="sum-sec">
+                  <h3>{t.vehicle}</h3>
+                  {byVehicle.map(([v, x]) => <div key={v} className="sum-row static"><b>{v}</b><span>× {x.qty}</span><i className="money-i">{fmt(x.iqd)}</i></div>)}
+                  {nida > 0 && <div className="sum-row static"><b>NIDA</b><span /><i className="money-i">{fmt(nida)}</i></div>}
+                </div>
+              )}
+              <p className="help">{t.accountsHelp}</p>
+            </div>
           </div>
-        )}
+        </aside>
       </div>
     </div>
   );

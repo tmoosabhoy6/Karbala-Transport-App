@@ -45,6 +45,7 @@ const en = {
   stampBooked: 'BOOKED',
   priceMissing: 'price needed',
   splitHelp: 'Untick tours that ride in another vehicle.',
+  comingDays: 'Coming days', vehiclesTitle: 'Vehicles', nothingComing: 'Nothing booked in the coming days.',
 };
 
 type Strings = typeof en;
@@ -91,6 +92,7 @@ const ar: Strings = {
   stampBooked: 'محجوز',
   priceMissing: 'بحاجة إلى سعر',
   splitHelp: 'أزل العلامة عن المجموعات التي تركب مركبة أخرى.',
+  comingDays: 'الأيام القادمة', vehiclesTitle: 'المركبات', nothingComing: 'لا يوجد شيء في الأيام القادمة.',
 };
 
 export const STRINGS = { en, ar };

@@ -8,31 +8,23 @@ import { cx, dayMonth, fmt, weekday } from './util.ts';
 
 /* ---------------- the arabesque band (the desk's ornament, in maroon) ---------------- */
 
-export function Band({ className, height = 22 }: { className?: string; height?: number }) {
-  const id = `scroll-${height}`;
-  const k = height / 28;
-  const m = 'var(--maroon)';
-  return (
-    <div className={cx('band', className)} style={{ height }} aria-hidden="true">
-      <svg width="100%" height={height}>
-        <defs>
-          <pattern id={id} width="72" height="28" patternUnits="userSpaceOnUse" patternTransform={`scale(${k})`}>
-            <rect width="72" height="28" fill="var(--band-ground)" />
-            <rect width="72" height="3.4" fill={m} />
-            <rect y="24.6" width="72" height="3.4" fill={m} />
-            <path d="M0 14 C 9 3.5, 27 3.5, 36 14 S 63 24.5, 72 14" fill="none" stroke={m} strokeWidth="3" />
-            <path d="M24 7.2 C 30 10, 29.5 18.5, 23 18.5 C 18.6 18.5, 17.6 14.2, 20.8 13.1" fill="none" stroke={m} strokeWidth="2.4" strokeLinecap="round" />
-            <path d="M5 22.5 C 4.6 17.2, 10 14.6, 14.6 16.4 C 12.6 19.4, 10 21.8, 5 22.5 Z" fill={m} />
-            <path d="M12.6 9.2 C 11 7, 12 5.6, 14.4 5.4" fill="none" stroke={m} strokeWidth="2" strokeLinecap="round" />
-            <path d="M48 20.8 C 42 18, 42.5 9.5, 49 9.5 C 53.4 9.5, 54.4 13.8, 51.2 14.9" fill="none" stroke={m} strokeWidth="2.4" strokeLinecap="round" />
-            <path d="M67 5.5 C 67.4 10.8, 62 13.4, 57.4 11.6 C 59.4 8.6, 62 6.2, 67 5.5 Z" fill={m} />
-            <path d="M59.4 18.8 C 61 21, 60 22.4, 57.6 22.6" fill="none" stroke={m} strokeWidth="2" strokeLinecap="round" />
-          </pattern>
-        </defs>
-        <rect width="100%" height="100%" fill={`url(#${id})`} />
-      </svg>
-    </div>
-  );
+/** One 72×28 tile of the scroll, as an SVG string (ink on ground). */
+function tile(ink: string, ground: string) {
+  return `<svg xmlns='http://www.w3.org/2000/svg' width='72' height='28' viewBox='0 0 72 28'>`
+    + `<rect width='72' height='28' fill='${ground}'/><rect width='72' height='3.4' fill='${ink}'/><rect y='24.6' width='72' height='3.4' fill='${ink}'/>`
+    + `<g fill='none' stroke='${ink}' stroke-linecap='round'><path d='M0 14 C 9 3.5, 27 3.5, 36 14 S 63 24.5, 72 14' stroke-width='3'/>`
+    + `<path d='M24 7.2 C 30 10, 29.5 18.5, 23 18.5 C 18.6 18.5, 17.6 14.2, 20.8 13.1' stroke-width='2.4'/><path d='M12.6 9.2 C 11 7, 12 5.6, 14.4 5.4' stroke-width='2'/>`
+    + `<path d='M48 20.8 C 42 18, 42.5 9.5, 49 9.5 C 53.4 9.5, 54.4 13.8, 51.2 14.9' stroke-width='2.4'/><path d='M59.4 18.8 C 61 21, 60 22.4, 57.6 22.6' stroke-width='2'/></g>`
+    + `<g fill='${ink}'><path d='M5 22.5 C 4.6 17.2, 10 14.6, 14.6 16.4 C 12.6 19.4, 10 21.8, 5 22.5 Z'/><path d='M67 5.5 C 67.4 10.8, 62 13.4, 57.4 11.6 C 59.4 8.6, 62 6.2, 67 5.5 Z'/></g></svg>`;
+}
+const uri = (svg: string) => `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
+export const BAND_LIGHT = uri(tile('#7e2a33', '#ffffff'));
+export const BAND_DARK = uri(tile('#f3d9dc', '#5a1b23'));
+
+/** The arabesque scroll band (the desk's ornament). `dark` is the light-on-maroon version; `drift` slowly moves it. */
+export function Band({ className, height = 22, dark, drift }: { className?: string; height?: number; dark?: boolean; drift?: boolean }) {
+  return <div className={cx('band', drift && 'drift', className)} aria-hidden="true"
+    style={{ height, backgroundImage: dark ? BAND_DARK : BAND_LIGHT, ['--bw' as string]: `${(72 * height) / 28}px` }} />;
 }
 
 /* ---------------- a side sheet ---------------- */
