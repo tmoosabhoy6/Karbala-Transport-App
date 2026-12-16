@@ -14,7 +14,8 @@ async function call<T>(path: string, body?: unknown): Promise<T> {
 export const api = {
   board: () => call<BoardState>('board'),
   sync: () => call<BoardState>('sync', {}),
-  save: (a: Partial<Allocation>) => call<BoardState>('alloc', a),
+  save: (lines: Partial<Allocation>[]) => call<BoardState>('alloc', { lines }),
+  daily: (key: string, patch: import('../shared/daily.ts').DailyFields) => call<BoardState>('daily', {key, ...patch}),
   remove: (id: string) => call<BoardState>('alloc/delete', { id }),
   time: (key: string, time: string | null) => call<BoardState>('time', { key, time }),
   settings: (s: Record<string, unknown>) => call<BoardState>('settings', s),

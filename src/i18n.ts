@@ -5,8 +5,8 @@ export type Lang = 'en' | 'ar';
 
 const en = {
   app: 'Karbala Transport',
-  tabs: { today: 'Day plan', airport: 'Arrivals & departures', atraf: 'Atraf', subvenue: 'Sub-venue', private: 'Private', accounts: 'Accounts' },
-  short: { today: 'Day', airport: 'Airport', atraf: 'Atraf', subvenue: 'Sub-venue', private: 'Private', accounts: 'Accounts' },
+  tabs: { today: 'Day plan', airport: 'Arrivals & departures', atraf: 'Atraf', subvenue: 'Sub-venue', private: 'Private', faiz: 'Faiz vehicles', accounts: 'Accounts' },
+  short: { today: 'Day', airport: 'Airport', atraf: 'Atraf', subvenue: 'Najaf', private: 'Private', faiz: 'Faiz', accounts: 'Accounts' },
   arrivals: 'Arrivals', departures: 'Departures', arrival: 'Arrival', departure: 'Departure',
   atrafK: 'Karbala Atraf', atrafB: 'Baghdad Atraf', musayyab: 'Musayyab', kn: 'Karbala → Najaf',
   privateBooking: 'Private booking',
@@ -52,9 +52,9 @@ type Strings = typeof en;
 
 const ar: Strings = {
   app: 'نقل كربلاء',
-  tabs: { today: 'برنامج اليوم', airport: 'الوصول والمغادرة', atraf: 'اطراف', subvenue: 'كربلاء ← النجف', private: 'حجز خاص', accounts: 'الحسابات' },
-  short: { today: 'اليوم', airport: 'المطار', atraf: 'اطراف', subvenue: 'نجف', private: 'خاص', accounts: 'الحسابات' },
-  arrivals: 'الوصول', departures: 'المغادرة', arrival: 'وصول', departure: 'مغادرة',
+  tabs: { today: 'برنامج اليوم', airport: 'الاستلام والمغادرة', atraf: 'اطراف', subvenue: 'كربلاء ← النجف', private: 'حجز خاص', faiz: 'سيارات الفيض', accounts: 'الحسابات' },
+  short: { today: 'اليوم', airport: 'المطار', atraf: 'اطراف', subvenue: 'نجف', private: 'خاص', faiz: 'الفيض', accounts: 'الحسابات' },
+  arrivals: 'الاستلام', departures: 'المغادرة', arrival: 'استلام', departure: 'مغادرة',
   atrafK: 'اطراف كربلاء', atrafB: 'برنامج بغداد', musayyab: 'أولاد مسلم', kn: 'كربلاء ← النجف',
   privateBooking: 'حجز خاص',
   ports: { BA: 'مطار بغداد', NA: 'مطار النجف', SF: 'سفوان', OT: 'أخرى' },

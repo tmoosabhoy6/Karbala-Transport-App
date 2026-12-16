@@ -1,3 +1,5 @@
+import { Daily } from './Daily.tsx';
+import { FaizLedger } from './Faiz.tsx';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { addDays, ampm } from '../shared/barnamaj.ts';
 import type { Allocation, BoardState } from '../shared/types.ts';
@@ -14,7 +16,7 @@ import { cx, dayMonth, fmt, relDay, weekday } from './util.ts';
 
 const TABS: { id: Tab; icon: IconName }[] = [
   { id: 'today', icon: 'day' }, { id: 'airport', icon: 'land' }, { id: 'atraf', icon: 'dome' },
-  { id: 'subvenue', icon: 'swap' }, { id: 'private', icon: 'car' }, { id: 'accounts', icon: 'receipt' },
+  { id: 'subvenue', icon: 'swap' }, { id: 'private', icon: 'car' }, { id: 'faiz', icon: 'bus' }, { id: 'accounts', icon: 'receipt' },
 ];
 
 const store = {
@@ -84,7 +86,7 @@ export default function App() {
   }, [lang, flash]);
 
   const actions: Actions = useMemo(() => ({
-    save: (a: Partial<Allocation>) => run(api.save(a)),
+    save: (a: Partial<Allocation>[]) => run(api.save(a)),
     remove: (id: string) => run(api.remove(id)),
     setTime: (key: string, time: string | null) => run(api.time(key, time)),
   }), [run]);
@@ -102,12 +104,13 @@ export default function App() {
           {!board && !error && <Skeleton />}
           {error && !board && <div className="notice bad"><Icon name="alert" /> {t.offline} <small>{error}</small></div>}
 
-          {board && day && !isAcc && (
+          {board && day && !isAcc && tab !== 'faiz' && (
             <>
               <Hero board={board} date={day} onPick={(d) => setDate(d === board.today ? undefined : d)} onOrder={() => setPanel('wa')} sel={sel} onSelect={setSel} />
-              <div className="work">
+              <div className={cx('work',tab==='airport' && 'daily-work')}>
                 <div className="board-wrap" key={`${tab}`}>
-                  <BoardView tab={tab} b={board} date={day} sel={sel} onSelect={setSel} />
+                  {tab === 'airport' ? <Daily key={day} board={board} date={day} sel={sel} select={setSel}
+                    save={(key,patch)=>run(api.daily(key,patch))} /> : <BoardView tab={tab} b={board} date={day} sel={sel} onSelect={setSel} />}
                 </div>
                 <aside className={cx('inspector', sel && 'open')} aria-label={t.dayView}>
                   <div className="insp-scrim" onClick={() => setSel(null)} aria-hidden="true" />
@@ -118,6 +121,7 @@ export default function App() {
               </div>
             </>
           )}
+          {board && tab === 'faiz' && <FaizLedger board={board} actions={actions}/>}
           {board && isAcc && <Accounts board={board} flash={flash} />}
         </div>
 
@@ -272,7 +276,7 @@ function DateRibbon({ board, date, onPick }: { board: BoardState; date: string; 
     for (const j of board.jobs) {
       const x = (m[j.date] ??= { open: 0, all: 0 });
       x.all++;
-      if (!board.allocations.some((a) => a.job === j.key)) x.open++;
+      if (isOpen(j,board)) x.open++;
     }
     return m;
   }, [board]);

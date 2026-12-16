@@ -1,0 +1,85 @@
+import { useState } from 'react';
+import { ampm } from '../shared/barnamaj.ts';
+import { remainingSeats, canJoin, type DailyFields } from '../shared/daily.ts';
+import type { BoardState, Job } from '../shared/types.ts';
+import { useT, vName } from './i18n.ts';
+import { Signatures } from './Signatures.tsx';
+
+type Save = (key: string, fields: DailyFields) => Promise<boolean>;
+
+export function Daily({ board, date, sel, select, save }: {
+  board: BoardState; date: string; sel: string | null; select: (key: string | null) => void; save: Save;
+}) {
+  const { t, lang } = useT();
+  const ar = lang === 'ar';
+  const [keys,setKeys] = useState<string[]>([]);
+  const [busy,setBusy] = useState(false);
+  const jobs = board.jobs.filter(j => j.section === 'airport' && j.date === date);
+  const first = jobs.find(j => j.key === keys[0]);
+  async function combine(job: Job, joined: string[]) {
+    setBusy(true);
+    if (await save(job.key, {joined})) { setKeys([]); select(null); }
+    setBusy(false);
+  }
+  return <div className="daily">
+    <div className="sheet-tools no-print">
+      <strong>{ar ? 'البرنامج اليومي' : 'Daily Barnamaj'}</strong>
+      <span>{ar ? 'اختر صفوفاً لنفس المطار والاتجاه قبل الحجز. يُعتمد توقيت أول صف تختاره.' :
+        'Select unbooked rows for one airport and direction. The first selection sets dispatch time.'}</span>
+      <button className="btn btn-primary" disabled={busy || !first || keys.length < 2}
+        onClick={() => first && combine(first,keys.slice(1))}>{ar ? 'دمج' : 'Combine'} ({keys.length})</button>
+      {keys.length > 0 && <button className="btn" onClick={()=>setKeys([])}>{t.cancel}</button>}
+      <button className="btn" onClick={()=>window.print()}>{t.print}</button>
+    </div>
+    {(['arrival','departure'] as const).map(kind => {
+      const dep = kind === 'departure';
+      const rows = jobs.filter(j=>j.type === kind);
+      const headers = ['Tour ID','GROUP','PAX','ROUTE','FLIGHT','VEHICLE','TIME',
+        ...(dep ? ['PICKUP TIME'] : []),'QTY','ACCOMMODATION',dep ? 'OUT TIMING' : 'TAGS'];
+      return <section key={kind} dir="ltr">
+        <h2>{dep ? 'مغادرة' : 'استلام'} {date.split('-').reverse().join('/')} · {rows.reduce((n,j)=>n+j.pax,0)} {t.pax}</h2>
+        <div className="grid-scroll">
+          <table className="daily-grid">
+            <thead><tr><th className="no-print"/>{headers.map(h=><th key={h}>{h}</th>)}</tr></thead>
+            <tbody>
+              {rows.map(j=>{
+                const lines = board.allocations.filter(a=>a.job === j.key);
+                const active = keys.includes(j.key);
+                const open = () => select(sel === j.key ? null : j.key);
+                const cell = (field: 'accommodation'|'pickup'|'tags', label: string) =>
+                  <td onClick={e=>e.stopPropagation()}>
+                    <input className="no-print" key={j.daily?.[field]} aria-label={label + ' ' + j.codes}
+                      type={field === 'pickup' ? 'time' : 'text'} dir="auto" maxLength={500} defaultValue={j.daily?.[field] ?? ''}
+                      onKeyDown={e=>{if(e.key==='Enter') e.currentTarget.blur();}}
+                      onBlur={async e=>{
+                        const input = e.currentTarget;
+                        if (input.value !== (j.daily?.[field] ?? '') && !await save(j.key,{[field]:input.value})) input.value = j.daily?.[field] ?? '';
+                      }} />
+                    <span className="print-only">{j.daily?.[field]}</span>
+                  </td>;
+                return <tr key={j.key} className={sel === j.key || active ? 'chosen' : ''} onClick={open}>
+                  <td className="no-print" onClick={e=>e.stopPropagation()}>
+                    {j.daily?.joined?.length ? <button className="btn btn-sm" disabled={busy || !!lines.length} onClick={()=>combine(j,[])}>{ar?'فصل':'Split'}</button> :
+                    <input type="checkbox" aria-label={j.codes} disabled={busy || !!lines.length || j.needsTime || (!active && first && !canJoin(first,j))}
+                      checked={active} onChange={()=>setKeys(active ? keys.filter(k=>k!==j.key) : [...keys,j.key])}/>}
+                  </td>
+                  <td>{j.codes}</td><td>{j.groups}</td><td><b>{j.pax}</b></td><td>{j.port}</td><td>{j.flight}</td>
+                  <td><button className="vehicle-cell" onClick={e=>{e.stopPropagation();open();}}>
+                    {lines.length ? lines.map(a=>(a.driver==='faiz'?'FZ ':'')+vName(a.vehicle,lang)).join(', ') : <span className="no-print">+ {t.vehicle}</span>}
+                    {!!lines.length && remainingSeats(j,lines)>0 && <small className="warn"> +{remainingSeats(j,lines)} {ar?'مقعد':'seats'}</small>}</button></td>
+                  <td>{j.needsTime ? t.needsTime : (j.flightTimes ?? [j.flightTime]).map(ampm).join(' / ')}</td>
+                  {dep && cell('pickup','Pickup')}
+                  <td>{lines.map(a=>a.qty).join(', ')}</td>
+                  {cell('accommodation','Accommodation')}
+                  {dep ? <td>{ampm(j.time)}</td> : cell('tags','Tags')}
+                </tr>;
+              })}
+              {!rows.length && <tr><td colSpan={headers.length+1}>{t.nothingSection}</td></tr>}
+            </tbody>
+          </table>
+        </div>
+      </section>;
+    })}
+    <Signatures/>
+  </div>;
+}

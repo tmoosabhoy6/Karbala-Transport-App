@@ -59,7 +59,7 @@ export function WhatsAppPanel({ board, date, onClose, flash }: { board: BoardSta
   const { t, lang } = useT();
   const [msgLang, setMsgLang] = useState<Lang>(lang);
   const [only, setOnly] = useState<string | undefined>(undefined);
-  const drivers = useMemo(() => DRIVERS.filter((d) => board.allocations.some((a) => a.date === date && a.driver === d.id)), [board, date]);
+  const drivers = useMemo(() => DRIVERS.filter((d) => board.allocations.some((a) => a.date === date && !a.job.startsWith('faiz|') && a.driver === d.id)), [board, date]);
   const text = useMemo(() => whatsapp(date, board.jobs, board.allocations, board.settings, msgLang, only), [board, date, msgLang, only]);
   const copy = async () => {
     try { await navigator.clipboard.writeText(text); flash(t.copied); }
@@ -120,7 +120,7 @@ export function PricesPanel({ board, onClose, save }: { board: BoardState; onClo
             </tr>
           </thead>
           <tbody>
-            {PROGRAMS.map((p) => (
+            {PROGRAMS.filter(p=>p.id!=='safwan').map((p) => (
               <tr key={p.id}>
                 <th scope="row">{p.ar}{lang === 'en' && <small>{p.en}</small>}</th>
                 {PRICED.map((v) => {

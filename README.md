@@ -28,7 +28,22 @@ Nothing is ever written to NKERP or to the ziyarat sheet.
 - Departures leave Karbala **7 hours** before a Baghdad flight and **5 hours** before a Najaf flight, and sit on the
   day they leave Karbala (a 04:20 flight on the 2nd is a 21:20 departure on the 1st).
 - Sub-venue: Karbala → Najaf pax only (Transport = Yes). Najaf → Karbala is not part of this app.
-- Safwan rows are kept as their own trips (`K-SF`).
+- Safwan movements are handled externally and excluded from scheduling. Historical accounts remain intact.
+- Arrivals & departures follows the Daily worksheet. Check unbooked rows for the same day, direction and
+  airport to combine trips. The first selected row controls dispatch time. Split before booking to undo.
+  Departure pickup overrides the calculated out time on the order.
+- Select multiple vehicles before saving. Each gets its own quantity, supplier, price and Nida. Edit a
+  vehicle to replace or cancel it. A shortfall reopens the job. Najaf transfers plan 20 per standard
+  coaster, while Atraf retains 21.
+
+## Faiz vehicles
+
+Choose Faiz vehicles in the driver field to book at zero hire cost. In Faiz vehicles, edit that booking
+to record expenses, or add a standalone expense. Amounts are IQD per entry across the booked quantity.
+The total includes petrol cash and card, meal, wash, parking, Dukhuliya, Mabeet, overtime, Arabana/puncture,
+Nida, misc and taxi. Credit and balance are reference values. Accounts can show all, hired or Faiz only.
+The Worker exports the breakdown to a new FAIZ VEHICLES tab in the app's accounts workbook.
+No historical workbook import is required. Daily, Faiz and Accounts print with three signature spaces.
 
 ## Prices
 

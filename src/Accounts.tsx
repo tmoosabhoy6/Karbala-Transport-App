@@ -1,3 +1,4 @@
+import { Signatures } from './Signatures.tsx';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { sheetDate } from '../shared/accounts.ts';
 import { addDays } from '../shared/barnamaj.ts';
@@ -31,7 +32,9 @@ export function Accounts({ board, flash }: { board: BoardState; flash: (s: strin
     catch (e) { flash(t.errorSave + (e as Error).message, true); }
   };
 
-  const rows = data?.rows ?? [];
+  const [scope,setScope] = useState('all');
+  const rows = useMemo(()=> (data?.rows ?? []).filter(r=>scope === 'all' || Boolean(r.faiz) === (scope === 'faiz')), [data,scope]);
+  const labels = {all:t.accountsTitle,faiz:t.tabs.faiz,hire:lang==='ar'?'السيارات المؤجرة':'Hired vehicles'};
   const byDay = useMemo(() => {
     const m = new Map<string, AccountRow[]>();
     for (const r of rows) (m.get(r.date) ?? m.set(r.date, []).get(r.date)!).push(r);
@@ -65,6 +68,9 @@ export function Accounts({ board, flash }: { board: BoardState; flash: (s: strin
             <div className="iqd"><dt>{t.grandTotal}</dt><dd>{fmt(nTotal)}</dd></div>
           </dl>
           <div className="acc-tools">
+            <label className="field">{t.vehicle}<select value={scope} onChange={e=>setScope(e.target.value)}>
+              {Object.entries(labels).map(([k,v])=><option key={k} value={k}>{v}</option>)}
+            </select></label>
             <label className="field"><span>{t.from}</span><input type="date" value={from} max={to} onChange={(e) => setFrom(e.target.value)} /></label>
             <label className="field"><span>{t.to}</span><input type="date" value={to} min={from} onChange={(e) => setTo(e.target.value)} /></label>
             <button type="button" className="btn btn-light" onClick={() => window.print()} disabled={!rows.length}><Icon name="print" size={17} /> {t.print}</button>
@@ -81,7 +87,7 @@ export function Accounts({ board, flash }: { board: BoardState; flash: (s: strin
             <div className="print-head print-only">
               <img src={logo} alt="" />
               <div>
-                <b>Karbala Transport · نقل كربلاء</b>
+                <b>Karbala Transport · {labels[scope as keyof typeof labels]}</b>
                 <span>{sheetDate(from)} — {sheetDate(to)}</span>
               </div>
             </div>
@@ -115,6 +121,7 @@ export function Accounts({ board, flash }: { board: BoardState; flash: (s: strin
                 </table>
               </div>
             )}
+            <Signatures/>
           </div>
         </div>
         <aside className="inspector acc-side no-print">

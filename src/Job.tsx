@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { remainingSeats, seats, transferLoads } from '../shared/daily.ts';
+import { useEffect, useRef, useState } from 'react';
 import { ampm, defaultNida, lineView, parseClock } from '../shared/barnamaj.ts';
 import { DRIVERS, PROGRAMS, VEHICLES, listPrice, type DriverId, type ProgramId, type VehicleId } from '../shared/catalog.ts';
 import type { Allocation, Job, Settings } from '../shared/types.ts';
@@ -7,7 +8,7 @@ import { Icon, type IconName } from './icons.tsx';
 import { clock, cx, dayMonth, fmt, googleFlightUrl, weekday } from './util.ts';
 
 export interface Actions {
-  save: (a: Partial<Allocation>) => Promise<boolean>;
+  save: (a: Partial<Allocation>[]) => Promise<boolean>;
   remove: (id: string) => Promise<boolean>;
   setTime: (key: string, time: string | null) => Promise<boolean>;
 }
@@ -66,7 +67,8 @@ export function JobCard({ job, allocs, settings, selected, onSelect, index = 0, 
 }) {
   const { t, lang } = useT();
   const { mine, amount, missing } = jobMoney(job, allocs, settings);
-  const booked = mine.length > 0;
+  const short = remainingSeats(job,mine);
+  const booked = mine.length > 0 && !short;
   const wasBooked = useRef(booked);
   const [fresh, setFresh] = useState(false);
   useEffect(() => {
@@ -94,10 +96,10 @@ export function JobCard({ job, allocs, settings, selected, onSelect, index = 0, 
         )}
         <span className="card-foot">
           {job.needsTime && <span className="flag"><Icon name="alert" size={12} /> {t.needsTime}</span>}
-          {booked ? (
+          {mine.length ? (
             <span className="booked-sum">
               <span>{mine.map((a) => `${a.qty} × ${vName(a.vehicle, lang)}`).join(', ')}</span>
-              <small className={cx(missing && 'warn')}>{missing ? t.priceMissing : `${fmt(amount)} IQD`}</small>
+              <small className={cx((short > 0 || missing) && 'warn')}>{short ? '+' + short + ' ' + t.pax : missing ? t.priceMissing : `${fmt(amount)} IQD`}</small>
             </span>
           ) : !job.needsTime && <span className="open-pill"><Icon name="plus" size={13} /> {t.addVehicle}</span>}
         </span>
@@ -136,6 +138,8 @@ export function JobDetail({ job, allocs, settings, actions, onClose }: { job: Jo
       )}
       {job.groups && job.section !== 'atraf' && job.type !== 'private' && <p className="detail-groups">{job.groups}</p>}
 
+      {mine.length > 0 && remainingSeats(job,mine)>0 && <p className="detail-note warn">{remainingSeats(job,mine)} {lang==='ar'?'مقعد مطلوب':'more seats needed'}</p>}
+      {job.type === 'kn' && <p className="detail-note">{lang === 'ar' ? 'توزيع الكوسترات' : 'Coaster loads'} · {transferLoads(job.pax).length} × 20 · {transferLoads(job.pax).join(' + ')}</p>}
       {job.needsTime && <TimeFix job={job} actions={actions} />}
       {!job.needsTime && job.timeTyped && <TimeFix job={job} actions={actions} compact />}
 
@@ -160,7 +164,7 @@ export function JobDetail({ job, allocs, settings, actions, onClose }: { job: Jo
             ? <LineEditor key={a.id} job={job} initial={a} settings={settings} actions={actions} onDone={() => setEditing(null)} />
             : <LineSummary key={a.id} a={a} job={job} settings={settings} onEdit={() => { setEditing(a.id); setAdding(false); }} />)}
           {adding
-            ? <LineEditor job={job} settings={settings} actions={actions} onDone={() => setAdding(false)} />
+            ? <LineEditor remaining={remainingSeats(job,mine)} job={job} settings={settings} actions={actions} onDone={() => setAdding(false)} />
             : <button type="button" className="btn btn-add" onClick={() => { setAdding(true); setEditing(null); }}>
                 <Icon name="plus" size={16} /> {mine.length ? t.addAnother : t.addVehicle}
               </button>}
@@ -191,22 +195,32 @@ function LineSummary({ a, job, settings, onEdit }: { a: Allocation; job: Job; se
 
 /* ---------------- a booked line, edited ---------------- */
 
-export function LineEditor({ job, initial, settings, actions, onDone, extra }: {
+interface Choice {
+  vehicle: VehicleId;
+  qty: number;
+  driver: DriverId;
+  price: number | null;
+  nida: boolean;
+  nidaRate: number | null;
+}
+
+export function LineEditor({ job, initial, settings, actions, onDone, extra, remaining }: {
   job: Job; initial?: Allocation; settings: Settings; actions: Actions; onDone: () => void;
-  extra?: Partial<Allocation>;
+  extra?: Partial<Allocation>; remaining?: number;
 }) {
   const { t, lang } = useT();
-  const [veh, setVeh] = useState<VehicleId>(initial?.vehicle ?? job.vehicle);
-  const [qty, setQty] = useState(initial?.qty ?? 1);
-  const [drv, setDrv] = useState<DriverId>(initial?.driver ?? 'ammar');
+  const ar = lang === 'ar';
+  const choice = (vehicle: VehicleId, driver: DriverId = 'ammar'): Choice => ({
+    vehicle, driver, qty: job.type === 'kn' && vehicle === 'coaster' ? Math.max(1,Math.ceil((remaining ?? job.pax) / 20)) : 1,
+    price: null, nida: driver !== 'faiz' && defaultNida(job, vehicle), nidaRate: null,
+  });
+  const [lines, setLines] = useState<Choice[]>(() => initial ? [{
+    vehicle: initial.vehicle, qty: initial.qty, driver: initial.driver, price: initial.price,
+    nida: initial.nida, nidaRate: initial.nidaRate ?? null,
+  }] : [choice(job.vehicle)]);
   const [prog, setProg] = useState<ProgramId>(initial?.program ?? job.program);
-  const [price, setPrice] = useState<string>(initial?.price != null ? String(initial.price) : '');
-  const [override, setOverride] = useState(initial?.price != null);
-  const [nida, setNida] = useState(initial?.nida ?? defaultNida(job, initial?.vehicle ?? job.vehicle));
-  const [nidaTouched, setNidaTouched] = useState(Boolean(initial));
-  const [nidaRate, setNidaRate] = useState<string>(initial?.nidaRate != null ? String(initial.nidaRate) : '');
   const [tours, setTours] = useState<string[] | null>(initial?.tours?.length ? initial.tours : null);
-  const [pax, setPax] = useState<string>(initial?.pax != null ? String(initial.pax) : '');
+  const [pax, setPax] = useState(initial?.autoLoad ? '' : initial?.pax?.toString() ?? '');
   const [note, setNote] = useState(initial?.note ?? '');
   const [busy, setBusy] = useState(false);
   const isPrivate = job.type === 'private';
@@ -216,37 +230,38 @@ export function LineEditor({ job, initial, settings, actions, onDone, extra }: {
   const [time, setTime] = useState(initial?.time ? ampm(initial.time) : '');
   const [route, setRoute] = useState(initial?.route ?? '');
   const [timeBad, setTimeBad] = useState(false);
-
-  const listed = listPrice(settings.prices, drv, prog, veh);
-  const usesList = listed != null && !override;
-  const priceNum = usesList ? listed : Number(String(price).replace(/[^\d]/g, '')) || null;
-  const rateFixed = settings.nida[veh];
-  const rate = rateFixed ?? (Number(nidaRate.replace(/[^\d]/g, '')) || 0);
-  const codes = useMemo(() => [...new Set(job.tours.map((x) => x.code).filter(Boolean))], [job.tours]);
-  const pickedPax = tours ? job.tours.filter((x) => tours.includes(x.code)).reduce((s, x) => s + x.pax, 0) : job.pax;
-  const total = (priceNum ?? 0) * qty + (nida ? rate * qty : 0);
-
-  const pickVehicle = (v: VehicleId) => {
-    setVeh(v);
-    if (!nidaTouched) setNida(defaultNida(job, v));
+  const codes = [...new Set(job.tours.map(x => x.code).filter(Boolean))];
+  const pickedPax = tours ? job.tours.filter(x => tours.includes(x.code)).reduce((s,x) => s + x.pax, 0) : (initial?.autoLoad ? initial.pax : remaining) ?? job.pax;
+  const count = typedPax || pax !== '' ? Number(pax) : pickedPax;
+  const capacity = lines.reduce((sum,l) => sum + seats(job,l.vehicle) * l.qty, 0);
+  const update = (i: number, patch: Partial<Choice>) => setLines(lines.map((l,n) => n === i ? {...l,...patch} : l));
+  const toggle = (v: VehicleId) => {
+    const next = choice(v, lines[0]?.driver);
+    if (initial) setLines([{...next, qty: lines[0].qty}]);
+    else if (lines.some(l => l.vehicle === v)) setLines(lines.filter(l => l.vehicle !== v));
+    else setLines([...lines, next]);
   };
+  const prices = lines.map(l => l.driver === 'faiz' ? 0 : l.price ?? listPrice(settings.prices,l.driver,prog,l.vehicle));
+  const total = lines.reduce((sum,l,i) => sum + l.qty * ((prices[i] ?? 0) + (l.nida ? l.nidaRate ?? settings.nida[l.vehicle] ?? 0 : 0)), 0);
 
   const submit = async () => {
-    let clockTime: string | undefined;
-    if (isPrivate && time.trim()) {
-      const c = parseClock(time);
-      if (!c) { setTimeBad(true); return; }
-      clockTime = c;
-    }
-    setBusy(true);
-    const ok = await actions.save({
-      ...(initial ? { id: initial.id } : {}), ...extra,
-      ...(isPrivate ? { group: name.trim() || undefined, tourText: tourText.trim() || undefined, time: clockTime, route: route.trim().toUpperCase() || undefined } : {}), job: initial?.job ?? job.key, date: initial?.date ?? job.date,
-      vehicle: veh, qty, driver: drv, program: prog, price: usesList ? null : priceNum, nida,
-      nidaRate: rateFixed != null ? null : (Number(nidaRate.replace(/[^\d]/g, '')) || null),
-      tours: tours && tours.length < codes.length ? tours : undefined,
-      pax: typedPax ? (Number(pax) || 0) : (initial?.pax ?? null), note: note.trim() || undefined,
+    const clockTime = time.trim() ? parseClock(time) : '';
+    if (clockTime == null) { setTimeBad(true); return; }
+    let remaining = count;
+    const batch = lines.map((line,i) => {
+      const load = i === lines.length - 1 ? remaining : Math.min(remaining, seats(job,line.vehicle) * line.qty);
+      remaining -= load;
+      return {
+        ...(initial ? { id: initial.id } : {}), ...extra,
+        ...(isPrivate ? { group: name.trim(), tourText: tourText.trim(), time: clockTime, route: route.trim().toUpperCase() } : {}),
+        job: initial?.job ?? job.key, date: initial?.date ?? job.date, ...line, program: prog,
+        tours: tours && tours.length < codes.length ? tours : [],
+        autoLoad: !typedPax && !tours && pax === '',
+        pax: typedPax || lines.length > 1 || pax !== '' ? load : null, note: note.trim(),
+      };
     });
+    setBusy(true);
+    const ok = await actions.save(batch);
     setBusy(false);
     if (ok) onDone();
   };
@@ -262,78 +277,63 @@ export function LineEditor({ job, initial, settings, actions, onDone, extra }: {
         </div>
       )}
       <fieldset className="f-veh">
-        <legend>{t.vehicle}</legend>
-        <div className="chips" role="radiogroup">
-          {VEHICLES.map((v) => (
-            <label key={v.id} className={cx('chip', veh === v.id && 'on')}>
-              <input type="radio" name={`veh-${job.key}-${initial?.id ?? 'new'}`} checked={veh === v.id} onChange={() => pickVehicle(v.id)} />
-              <span>{lang === 'ar' ? v.ar : v.en}</span><small>{v.seats}</small>
-            </label>
-          ))}
+        <legend>{initial ? (ar ? 'استبدال السيارة' : 'Replace vehicle') : (ar ? 'اختر سيارة أو أكثر' : 'Select one or more vehicles')}</legend>
+        <div className="chips">
+          {VEHICLES.map(v => {
+            const checked = lines.some(l => l.vehicle === v.id);
+            return <label key={v.id} className={cx('chip', checked && 'on')}>
+              <input type={initial ? 'radio' : 'checkbox'} name="vehicle" checked={checked} onChange={() => toggle(v.id)} />
+              <span>{v[lang]}</span><small>{seats(job,v.id)}</small>
+            </label>;
+          })}
         </div>
       </fieldset>
-
       <div className="f-row">
-        <label className="field f-qty">
-          <span>{t.qty}</span>
-          <span className="stepper">
-            <button type="button" onClick={() => setQty((q) => Math.max(1, q - 1))} aria-label="−"><Icon name="minus" size={16} /></button>
-            <input inputMode="numeric" value={qty} onChange={(e) => setQty(Math.max(1, Math.min(99, Number(e.target.value.replace(/\D/g, '')) || 1)))} />
-            <button type="button" onClick={() => setQty((q) => Math.min(99, q + 1))} aria-label="+"><Icon name="plus" size={16} /></button>
-          </span>
-        </label>
-        <label className="field f-drv">
-          <span>{t.driver}</span>
-          <select value={drv} onChange={(e) => setDrv(e.target.value as DriverId)} dir="rtl">
-            {DRIVERS.map((d) => <option key={d.id} value={d.id}>{d.ar}{lang === 'en' ? ` · ${d.en}` : ''}</option>)}
+        <label className="field f-prog"><span>{t.programLabel}</span>
+          <select value={prog} onChange={e => setProg(e.target.value as ProgramId)}>
+            {PROGRAMS.filter(p=>p.id!=='safwan').map(p => <option key={p.id} value={p.id}>{p[lang]}</option>)}
           </select>
         </label>
-        <label className="field f-prog">
-          <span>{t.programLabel}</span>
-          <select value={prog} onChange={(e) => setProg(e.target.value as ProgramId)}>
-            {PROGRAMS.map((p) => <option key={p.id} value={p.id}>{lang === 'ar' ? p.ar : `${p.en} · ${p.ar}`}</option>)}
-          </select>
+        <label className="field f-pax"><span>{t.paxCount}</span>
+          <input type="number" min={typedPax ? 1 : 0} required={typedPax} value={pax} placeholder={String(pickedPax)} onChange={e=>setPax(e.target.value)} />
         </label>
-        {typedPax && (
-          <label className="field f-pax">
-            <span>{t.paxCount}</span>
-            <input inputMode="numeric" value={pax} onChange={(e) => setPax(e.target.value.replace(/\D/g, ''))} required />
-          </label>
-        )}
       </div>
-
-      <div className="f-row">
-        <div className="field f-price">
-          <span>{t.price}</span>
-          {usesList ? (
-            <span className="listed">
-              <b>{fmt(listed!)}</b> <small>IQD · {t.listPrice}</small>
-              <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setOverride(true); setPrice(String(listed)); }}>{t.edit}</button>
-            </span>
-          ) : (
-            <span className="price-in">
-              <input inputMode="numeric" placeholder={t.typePrice} value={price ? fmt(Number(price.replace(/\D/g, '')) || 0) : ''}
-                onChange={(e) => setPrice(e.target.value.replace(/\D/g, ''))} aria-label={t.price} />
-              <small>IQD</small>
-              {listed != null && <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setOverride(false); setPrice(''); }}>{t.listPrice}</button>}
-            </span>
-          )}
-        </div>
-        <div className="field f-nida">
-          <span>{t.nida}</span>
-          <span className="nida">
-            <label className={cx('switch', nida && 'on')}>
-              <input type="checkbox" checked={nida} onChange={(e) => { setNida(e.target.checked); setNidaTouched(true); }} />
-              <i aria-hidden="true" />
+      <strong className={capacity < count ? 'warn' : ''}>{count} {t.pax} · {capacity} {ar ? 'مقعد' : 'seats'}</strong>
+      {lines.map((l,i) => {
+        const listed = listPrice(settings.prices,l.driver,prog,l.vehicle);
+        return <fieldset className="vehicle-choice" key={l.vehicle}>
+          <legend>{vName(l.vehicle,lang)}</legend>
+          <div className="f-row">
+            <label className="field f-qty"><span>{t.qty}</span>
+              <input type="number" min="1" required value={l.qty || ''} onChange={e=>update(i,{qty:Number(e.target.value)})} />
             </label>
-            {nida && (rateFixed != null
-              ? <small>{fmt(rateFixed)} × {qty}</small>
-              : <input className="nida-rate" inputMode="numeric" placeholder={t.nidaPer} value={nidaRate ? fmt(Number(nidaRate) || 0) : ''}
-                  onChange={(e) => setNidaRate(e.target.value.replace(/\D/g, ''))} aria-label={t.nidaPer} />)}
-          </span>
-        </div>
-      </div>
-
+            <label className="field f-drv"><span>{t.driver}</span>
+              <select value={l.driver} onChange={e=>update(i,{...choice(l.vehicle,e.target.value as DriverId),qty:l.qty})}>
+                {DRIVERS.map(d => <option key={d.id} value={d.id}>{d[lang]}</option>)}
+              </select>
+            </label>
+          </div>
+          {l.driver === 'faiz' ? <small>{ar ? 'السعر صفر · سجّل المصاريف في سيارات الفيض' : '0 IQD hire · Record expenses under Faiz vehicles'}</small> :
+          <div className="f-row">
+            <label className="field f-price"><span>{t.price} · IQD</span>
+              <input type="number" min="0" placeholder={listed == null ? t.typePrice : fmt(listed)} value={l.price ?? ''}
+                onChange={e=>update(i,{price:e.target.value === '' ? null : Number(e.target.value)})} />
+              {listed != null && l.price == null && <small>{t.listPrice} · {fmt(listed)}</small>}
+            </label>
+            <div className="field f-nida">
+              <span>{t.nida}</span>
+              <span className="nida">
+                <label className={cx('switch',l.nida && 'on')}>
+                  <input type="checkbox" aria-label={t.nida} checked={l.nida} onChange={e=>update(i,{nida:e.target.checked})}/><i />
+                </label>
+                {l.nida && (settings.nida[l.vehicle] != null ? <small>{fmt(settings.nida[l.vehicle]!)} × {l.qty}</small> :
+                  <input type="number" min="0" className="nida-rate" aria-label={t.nidaPer} placeholder={t.nidaPer} value={l.nidaRate ?? ''}
+                    onChange={e=>update(i,{nidaRate:Number(e.target.value)})} />)}
+              </span>
+            </div>
+          </div>}
+        </fieldset>;
+      })}
       {codes.length > 1 && (
         <fieldset className="f-tours">
           <legend>{t.carries} <small>{t.splitHelp}</small></legend>
@@ -364,16 +364,16 @@ export function LineEditor({ job, initial, settings, actions, onDone, extra }: {
       <div className="editor-foot">
         <span className="editor-total">
           {!typedPax && <small>{pickedPax} {t.pax} · </small>}
-          {priceNum == null ? <em className="warn">{t.priceMissing}</em> : <><b>{fmt(total)}</b> <small>IQD</small></>}
+          {prices.includes(null) ? <em className="warn">{t.priceMissing}</em> : <><b>{fmt(total)}</b> <small>IQD</small></>}
         </span>
         <span className="editor-btns">
           {initial && (
-            <button type="button" className="btn btn-danger btn-ghost" disabled={busy} onClick={async () => { setBusy(true); const ok = await actions.remove(initial.id); setBusy(false); if (ok) onDone(); }}>
-              <Icon name="trash" size={16} /> {t.remove}
+            <button type="button" className="btn btn-danger btn-ghost" disabled={busy} onClick={async () => { if (!confirm(ar ? 'إلغاء الحجز ومصاريف هذه السيارة؟' : 'Cancel this vehicle and its charges?')) return; setBusy(true); const ok = await actions.remove(initial.id); setBusy(false); if (ok) onDone(); }}>
+              <Icon name="trash" size={16} /> {ar ? 'إلغاء السيارة' : 'Cancel vehicle'}
             </button>
           )}
           <button type="button" className="btn btn-ghost" onClick={onDone} disabled={busy}>{t.cancel}</button>
-          <button type="submit" className="btn btn-primary" disabled={busy || (typedPax && !Number(pax)) || (isPrivate && !name.trim()) || (tours != null && tours.length === 0)}>
+          <button type="submit" className="btn btn-primary" disabled={!lines.length || busy || (typedPax && !Number(pax)) || (isPrivate && !name.trim()) || (tours != null && tours.length === 0)}>
             {busy ? t.saving : t.save}
           </button>
         </span>

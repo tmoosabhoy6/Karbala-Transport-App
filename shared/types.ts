@@ -24,6 +24,8 @@ export type Section = 'airport' | 'atraf' | 'subvenue' | 'private';
 
 /** Something that needs vehicles on a day: a consolidated flight, an Atraf, a sub-venue run, a private booking. */
 export interface Job {
+  daily?: import('./daily.ts').DailyFields;
+  flightTimes?: string[];
   key: string;
   type: JobType;
   section: Section;
@@ -48,6 +50,8 @@ export interface Job {
 
 /** A line of vehicles booked for a job. Price null = list price (Haji Ammar) or still to be typed. */
 export interface Allocation {
+  autoLoad?: boolean;
+  faiz?: import('./faiz.ts').Faiz;
   id: string;
   job: string;
   date: string;
@@ -96,6 +100,7 @@ export interface KrbDay {
 
 /** One line of the accounting sheet (same columns as the accounts workbook). */
 export interface AccountRow {
+  faiz?: boolean;
   id: string;            // allocation id, or allocation id + "#nida"
   alloc: string;
   nida: boolean;

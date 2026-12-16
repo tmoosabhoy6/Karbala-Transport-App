@@ -1,3 +1,4 @@
+import { faizTotal } from './faiz.ts';
 /** Accounts rows (the accounts workbook's columns) and the WhatsApp vehicle order, built from jobs and booked lines. */
 import { DRIVERS, driver, vehicle } from './catalog.ts';
 import { ampm, lineView } from './barnamaj.ts';
@@ -19,6 +20,13 @@ export function accountRows(allocs: Allocation[], jobs: Job[], s: Settings, from
   const rows: AccountRow[] = [];
   for (const { a, v } of lines) {
     const veh = vehicle(a.vehicle).sheet;
+    if (a.driver === 'faiz') {
+      const amount = faizTotal(a.faiz);
+      rows.push({ id: a.id, alloc: a.id, faiz: true, nida: false, date: a.date, group: v.groups, tourIds: v.codes,
+        route: v.route, vehicle: 'FAIZ · ' + (a.faiz?.car || veh), pax: v.pax || null, qty: a.qty, price: 0,
+        amount, nidaText: '', voucher: a.voucher ?? '', iqd: amount, missingPrice: false });
+      continue;
+    }
     rows.push({
       id: a.id, alloc: a.id, nida: false, date: a.date, group: v.groups || '-', tourIds: v.codes, route: v.route, vehicle: veh,
       pax: v.pax || null, qty: a.qty, price: v.price, amount: v.amount, nidaText: '', voucher: a.voucher ?? '', iqd: v.amount,
@@ -52,7 +60,7 @@ const W = {
     pax: 'pax', flight: 'flight', BA: 'Baghdad airport', NA: 'Najaf airport', SF: 'Safwan', OT: '', none: 'Nothing booked for this day yet.',
   },
   ar: {
-    title: 'نقل كربلاء', arrival: 'الوصول', departure: 'المغادرة (الخروج من كربلاء)', kn: 'كربلاء ← النجف',
+    title: 'نقل كربلاء', arrival: 'الاستلام', departure: 'المغادرة (الخروج من كربلاء)', kn: 'كربلاء ← النجف',
     atrafK: 'اطراف كربلاء', atrafB: 'برنامج بغداد', musayyab: 'أولاد مسلم', private: 'حجز خاص',
     pax: 'زائر', flight: 'الرحلة', BA: 'مطار بغداد', NA: 'مطار النجف', SF: 'سفوان', OT: '', none: 'لا يوجد حجز لهذا اليوم بعد.',
   },
@@ -66,7 +74,7 @@ export function dayLabel(d: string, lang: Lang) {
 export function whatsapp(date: string, jobs: Job[], allocs: Allocation[], s: Settings, lang: Lang, only?: string): string {
   const w = W[lang];
   const byKey = new Map(jobs.map((j) => [j.key, j]));
-  const lines = allocs.filter((a) => a.date === date && (!only || a.driver === only));
+  const lines = allocs.filter((a) => a.date === date && !a.job.startsWith('faiz|') && (!only || a.driver === only));
   if (!lines.length) return w.none;
   const sections = new Map<string, string[]>();
   const sorted = lines.map((a) => ({ a, job: byKey.get(a.job), v: lineView(a, byKey.get(a.job), s) }))

@@ -1,3 +1,5 @@
+import { remainingSeats, transferPlan } from '../shared/daily.ts';
+import { faizTotal } from '../shared/faiz.ts';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { whatsapp } from '../shared/accounts.ts';
 import { ampm, lineView } from '../shared/barnamaj.ts';
@@ -9,19 +11,19 @@ import { JobCard, JobDetail, LineEditor, type Actions } from './Job.tsx';
 import { useCount } from './motion.ts';
 import { cx, fmt } from './util.ts';
 
-export type Tab = 'today' | 'airport' | 'atraf' | 'subvenue' | 'private' | 'accounts';
+export type Tab = 'today' | 'airport' | 'atraf' | 'subvenue' | 'private' | 'accounts' | 'faiz';
 export const NEW_PRIVATE = 'new:private';
 export const NEW_MUSAYYAB = 'new:musayyab';
 
 const byTime = (a: Job, b: Job) => (a.time ?? '99').localeCompare(b.time ?? '99') || a.key.localeCompare(b.key);
 export const dayJobs = (b: BoardState, date: string) => b.jobs.filter((j) => j.date === date);
-export const isOpen = (j: Job, b: BoardState) => !b.allocations.some((a) => a.job === j.key);
+export const isOpen = (j: Job, b: BoardState) => remainingSeats(j,b.allocations)>0 || !b.allocations.some((a) => a.job === j.key);
 
 /** Booked total for a day (vehicles + nida). */
 export function dayTotal(b: BoardState, date: string) {
   const byKey = new Map(b.jobs.map((j) => [j.key, j]));
   let total = 0, vehicles = 0;
-  for (const a of b.allocations) if (a.date === date) { const v = lineView(a, byKey.get(a.job), b.settings); total += v.amount + v.nidaAmount; vehicles += a.qty; }
+  for (const a of b.allocations) if (a.date === date) { const v = lineView(a, byKey.get(a.job), b.settings); total += v.amount + v.nidaAmount + faizTotal(a.faiz); vehicles += a.job.startsWith('faiz|') ? 0 : a.qty; }
   return { total, vehicles };
 }
 
@@ -56,7 +58,15 @@ function Lane({ lane, b, sel, onSelect, n }: { lane: LaneDef; b: BoardState; sel
 }
 
 function ToursTable({ job }: { job: Job }) {
-  const { t } = useT();
+  const { t, lang } = useT();
+  if (job.type === 'kn') return <div className="tours-table">
+    <table>
+      <thead><tr><th>{lang === 'ar' ? 'كوستر' : 'Coaster'} · 20</th><th>{t.tours}</th><th>{t.pax}</th></tr></thead>
+      <tbody>{transferPlan(job).map(({load,groups},i)=>
+        <tr key={i}><td>#{i+1}</td><td>{groups.map(g=>g.code+' '+g.group+' × '+g.pax).join(' / ')}</td><td className="num">{load}</td></tr>
+      )}</tbody>
+    </table>
+  </div>;
   return (
     <div className="tours-table">
       <table>
@@ -82,11 +92,6 @@ export function BoardView({ tab, b, date, sel, onSelect }: { tab: Tab; b: BoardS
       { id: 'arr', title: t.arrivals, icon: 'land', tone: 'arr', jobs: of('arrival') },
       { id: 'dep', title: t.departures, icon: 'takeoff', tone: 'dep', jobs: of('departure') },
       { id: 'other', title: `${t.section.atraf} · ${t.section.subvenue} · ${t.section.private}`, icon: 'dome', tone: 'atr', jobs: of('atrafK', 'atrafB', 'musayyab', 'kn', 'private') },
-    ];
-  } else if (tab === 'airport') {
-    lanes = [
-      { id: 'arr', title: t.arrivals, icon: 'land', tone: 'arr', jobs: of('arrival'), wide: true },
-      { id: 'dep', title: t.departures, icon: 'takeoff', tone: 'dep', jobs: of('departure'), wide: true },
     ];
   } else if (tab === 'atraf') {
     const k = of('atrafK'), g = of('atrafB'), m = of('musayyab');
@@ -161,7 +166,7 @@ function DaySummary({ b, date, onSelect, flash }: { b: BoardState; date: string;
       if (a.date !== date) continue;
       const v = lineView(a, byKey.get(a.job), b.settings);
       const x = m.get(a.driver) ?? { vehicles: 0, amount: 0 };
-      x.vehicles += a.qty; x.amount += v.amount + v.nidaAmount;
+      x.vehicles += a.job.startsWith('faiz|') ? 0 : a.qty; x.amount += v.amount + v.nidaAmount + faizTotal(a.faiz);
       m.set(a.driver, x);
     }
     return DRIVERS.filter((d) => m.has(d.id)).map((d) => ({ d, ...m.get(d.id)! }));

@@ -4,7 +4,7 @@
  */
 
 export type VehicleId = 'bus' | 'coaster28' | 'coaster' | 'hiace' | 'staria' | 'carnival' | 'tucson' | 'taxi';
-export type DriverId = 'ammar' | 'abuali' | 'ayad' | 'safa' | 'sayyidmuhammad' | 'abuhassan' | 'abuibrahim';
+export type DriverId = 'faiz' | 'ammar' | 'abuali' | 'ayad' | 'safa' | 'sayyidmuhammad' | 'abuhassan' | 'abuibrahim';
 export type ProgramId =
   | 'atraf' | 'musayyab' | 'najafDrop' | 'najafReturn' | 'ziyaratNajafAirport' | 'najafKufa'
   | 'baghdadAirport' | 'baghdadReturn' | 'baghdadProgram' | 'safwan' | 'internal';
@@ -26,6 +26,7 @@ export const VEHICLES: Vehicle[] = [
 
 export const DRIVERS: Driver[] = [
   { id: 'ammar', en: 'Haji Ammar', ar: 'حجي عمار', defaultPrices: true },
+  { id: 'faiz', en: 'Faiz vehicles', ar: 'سيارات الفيض', defaultPrices: false },
   { id: 'abuali', en: 'Abu Ali', ar: 'أبو علي', defaultPrices: false },
   { id: 'ayad', en: 'Ayad', ar: 'إياد', defaultPrices: false },
   { id: 'safa', en: 'Safa', ar: 'صفاء', defaultPrices: false },

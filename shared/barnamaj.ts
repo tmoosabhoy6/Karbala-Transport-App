@@ -2,7 +2,7 @@
  * The Karbala Daily Barnamaj logic (from the Barnamaj Transformer), applied to live NKERP rows:
  * group names, flight consolidation, conflicting times, departure out timing and Karbala → Najaf sub-venue totals.
  * Changes from the Transformer, as the desk asked: Najaf departures leave 5 hours before the flight (was 6),
- * Safwan rows are kept as their own trips instead of dropped, and a departure sits on the day it leaves Karbala.
+ * Safwan is handled externally, and a departure sits on the day it leaves Karbala.
  */
 import { AMMAR_PRICES, NIDA, isBigVehicle, listPrice, type ProgramId, type VehicleId } from './catalog.ts';
 import type { Allocation, Job, JobType, KrbDay, Port, Settings, TourRow } from './types.ts';
@@ -130,6 +130,7 @@ const uniq = (xs: string[]) => [...new Set(xs.filter(Boolean))];
 function consolidate(kind: 'arrival' | 'departure', rows: TourRow[], times: Record<string, string>): Job[] {
   const map = new Map<string, TourRow[]>();
   for (const r of rows) { // Barnamaj keeps every airport row, whatever NKERP's Transport flag says
+    if (r.port === 'SF') continue;
     const k = `${kind}|${r.date}|${r.port}|${normFlight(r.flight)}`;
     (map.get(k) ?? map.set(k, []).get(k)!).push(r);
   }
@@ -258,13 +259,14 @@ export function lineView(a: Allocation, job: Job | undefined, s: Settings): Line
     route = a.route || job.route;
     time = a.time ?? job.time;
   }
-  if (a.pax != null && a.pax > 0) pax = a.pax;
+  if (job?.daily?.pickup) time = job.daily.pickup;
+  if (a.pax != null) pax = a.pax;
   const listed = a.price == null ? listPrice(s.prices, a.driver, a.program, a.vehicle) : null;
-  const price = a.price ?? listed;
+  const price = a.driver === 'faiz' ? 0 : a.price ?? listed;
   const nidaRate = a.nidaRate ?? s.nida[a.vehicle] ?? 0;
   return {
     groups, codes, pax, route, time, price, listed: listed != null, amount: (price ?? 0) * a.qty,
-    nidaRate, nidaAmount: a.nida ? nidaRate * a.qty : 0,
+    nidaRate, nidaAmount: a.driver !== 'faiz' && a.nida ? nidaRate * a.qty : 0,
   };
 }
 

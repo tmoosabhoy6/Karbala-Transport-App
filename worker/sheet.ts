@@ -1,3 +1,4 @@
+import { faizCells, faizHeaders } from '../shared/faiz.ts';
 /**
  * The accounts Google Sheet. The app writes; nobody needs to type in it.
  *  - "Accounts": the accounting lines in the accounts workbook's columns (DATE … IQD, USD), every day the app knows.
@@ -14,6 +15,7 @@ export interface SheetMemory { ready: boolean; ids: Record<string, number>; hash
 export const EMPTY_SHEET: SheetMemory = { ready: false, ids: {}, hash: {} };
 
 const ACCOUNTS = 'Accounts';
+const FAIZ = 'FAIZ VEHICLES';
 const BOOKINGS = 'Bookings';
 const ACC_HEAD = ['DATE', 'GROUP', 'TOUR ID', 'ROUTE', 'VEHICLE', 'PAX', 'QTY', 'PRICE', 'AMOUNT', 'NIDA', 'VOUCHER NO.', 'IQD', 'USD', 'LINE'];
 const BOOK_HEAD = ['Line', 'Date', 'Time', 'Job', 'Group', 'Tour IDs', 'Pax', 'Route', 'Vehicle', 'Qty', 'Driver', 'Program', 'Price / vehicle',
@@ -24,16 +26,13 @@ const RED = { red: 0.78, green: 0.11, blue: 0.11 };
 export async function ensureLayout(sheets: Sheets, mem: SheetMemory) {
   const meta = await sheets.meta() as { sheets: { properties: { title: string; sheetId: number } }[] };
   const have = new Map(meta.sheets.map((s) => [s.properties.title, s.properties.sheetId]));
-  const add = [ACCOUNTS, BOOKINGS].filter((t) => !have.has(t));
+  const add = [ACCOUNTS, BOOKINGS, FAIZ].filter((t) => !have.has(t));
   if (add.length) {
     const r = await sheets.batch(add.map((title) => ({ addSheet: { properties: { title, gridProperties: { frozenRowCount: 1 } } } }))) as any;
     for (const rep of r?.replies ?? []) if (rep.addSheet) have.set(rep.addSheet.properties.title, rep.addSheet.properties.sheetId);
   }
-  mem.ids = { [ACCOUNTS]: have.get(ACCOUNTS)!, [BOOKINGS]: have.get(BOOKINGS)! };
-  // the default empty "Sheet1" goes once the app's tabs exist
-  const stray = meta.sheets.find((s) => /^(Sheet1|Feuille 1|Hoja 1)$/.test(s.properties.title));
+  mem.ids = { [FAIZ]: have.get(FAIZ)!, [ACCOUNTS]: have.get(ACCOUNTS)!, [BOOKINGS]: have.get(BOOKINGS)! };
   const fmt: unknown[] = [];
-  if (stray && meta.sheets.length > 0) fmt.push({ deleteSheet: { sheetId: stray.properties.sheetId } });
   const head = (sheetId: number, cols: number, color: unknown) => ({
     repeatCell: {
       range: { sheetId, startRowIndex: 0, endRowIndex: 1, startColumnIndex: 0, endColumnIndex: cols },
@@ -45,7 +44,7 @@ export async function ensureLayout(sheets: Sheets, mem: SheetMemory) {
     updateDimensionProperties: { range: { sheetId, dimension: 'COLUMNS', startIndex: i, endIndex: i + 1 }, properties: { pixelSize: px }, fields: 'pixelSize' },
   }));
   const a = mem.ids[ACCOUNTS], b = mem.ids[BOOKINGS];
-  fmt.push(head(a, ACC_HEAD.length, RED), head(b, BOOK_HEAD.length, { red: 0.08, green: 0.13, blue: 0.24 }));
+  fmt.push(head(mem.ids[FAIZ], faizHeaders.length, RED), head(a, ACC_HEAD.length, RED), head(b, BOOK_HEAD.length, { red: 0.08, green: 0.13, blue: 0.24 }));
   fmt.push(...width(a, [90, 300, 260, 90, 100, 60, 50, 90, 110, 110, 100, 120, 70, 90]));
   fmt.push(...width(b, [90, 90, 70, 150, 260, 220, 60, 90, 100, 50, 120, 170, 110, 100, 110, 60, 110, 100, 200, 140]));
   fmt.push({ updateSheetProperties: { properties: { sheetId: a, gridProperties: { frozenRowCount: 1 } }, fields: 'gridProperties.frozenRowCount' } });
@@ -80,14 +79,16 @@ export async function writeAll(sheets: Sheets, mem: SheetMemory, allocs: Allocat
     sheetDate(r.date), r.group, r.tourIds, r.route, r.vehicle, r.pax ?? '', r.qty, r.price ?? '', r.amount, r.nidaText, r.voucher, r.iqd, '', r.id,
   ])];
   const sorted = [...allocs].sort((x, y) => x.date.localeCompare(y.date) || x.createdAt - y.createdAt);
-  const book: unknown[][] = [BOOK_HEAD, ...sorted.map((a) => {
+  const book: unknown[][] = [BOOK_HEAD, ...sorted.filter(a => !a.job.startsWith('faiz|')).map((a) => {
     const job = byKey.get(a.job);
     const v = lineView(a, job, s);
     return [a.id, a.date, v.time ?? '', a.job.split('|')[0], v.groups, v.codes, v.pax || '', v.route, vehicle(a.vehicle).en, a.qty,
       driver(a.driver).en, program(a.program).en, v.price ?? '', v.listed ? 'yes' : '', v.amount, a.nida ? 'yes' : '', v.nidaAmount || '',
       a.voucher ?? '', a.note ?? '', new Date(a.updatedAt + 3 * 3600_000).toISOString().slice(0, 16).replace('T', ' ')];
   })];
-  for (const [tab, values] of [[ACCOUNTS, acc], [BOOKINGS, book]] as const) {
+  const faiz = [faizHeaders, ...sorted.filter(a => a.driver === 'faiz').map(a =>
+    faizCells(a, lineView(a, byKey.get(a.job), s), vehicle(a.vehicle).sheet))];
+  for (const [tab, values] of [[ACCOUNTS, acc], [BOOKINGS, book], [FAIZ, faiz]] as const) {
     const h = await hashOf(values as unknown[][]);
     if (!force && mem.hash[tab] === h) continue;
     await sheets.clear([`'${tab}'!A2:Z`]);

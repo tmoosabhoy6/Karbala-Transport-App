@@ -5,6 +5,8 @@
  * and the booked vehicles → the accounts Google Sheet. All state lives in one SQLite-backed Durable Object.
  */
 import { DurableObject } from 'cloudflare:workers';
+import { assignLoads, dailyJobs, canJoin, type DailyFields } from '../shared/daily.ts';
+import { validFaiz } from '../shared/faiz.ts';
 import { accountRows } from '../shared/accounts.ts';
 import { addDays, buildJobs, DEFAULT_SETTINGS, lineView, type Lists } from '../shared/barnamaj.ts';
 import { DRIVERS, PROGRAMS, VEHICLES } from '../shared/catalog.ts';
@@ -108,7 +110,8 @@ export class Transport extends DurableObject<Env> {
     const krbAll = this.get<Record<string, KrbDay>>('krb', {});
     const krb: Record<string, KrbDay> = {};
     for (const [d, v] of Object.entries(krbAll)) if (d >= from && d <= to) krb[d] = v;
-    return buildJobs(this.lists(addDays(from, -1), to), krb, this.get('times', {}), this.allocs(), from, to);
+    const jobs = buildJobs(this.lists(addDays(from, -1), to), krb, this.get('times', {}), this.allocs(), from, to);
+    return dailyJobs(jobs, this.get('daily', {}));
   }
 
   /** Keep each booked line's labels (groups, tour IDs, pax, route) so the accounts stay right after NKERP forgets a day. */
@@ -120,6 +123,7 @@ export class Transport extends DurableObject<Env> {
     const byKey = new Map(jobs.map((j) => [j.key, j]));
     const s = this.settings();
     let changed = false;
+    for (const job of jobs) assignLoads(job, allocs);
     for (const a of allocs) {
       const job = byKey.get(a.job);
       if (!job) continue;
@@ -261,7 +265,7 @@ export class Transport extends DurableObject<Env> {
     if (!sheets) return Promise.reject(new Error('Accounts sheet is not configured'));
     const job = this.sheetLock.then(async () => {
       const mem = this.get<SheetMemory>('sheet', EMPTY_SHEET);
-      if (!mem.ready) { await ensureLayout(sheets, mem); force = true; this.log('info', 'Accounts sheet tabs created'); }
+      if (!mem.ready || mem.ids['FAIZ VEHICLES'] == null) { await ensureLayout(sheets, mem); force = true; this.log('info', 'Accounts sheet tabs created'); }
       const allocs = this.allocs();
       const dates = allocs.map((a) => a.date).sort();
       const jobs = dates.length ? this.jobs(dates[0], dates[dates.length - 1]) : [];
@@ -314,20 +318,69 @@ export class Transport extends DurableObject<Env> {
     }
     if (path === 'sync' && req.method === 'POST') { await this.tick(true); return reply(); }
 
+    if (path === 'daily' && req.method === 'POST') {
+      const board = this.board();
+      const job = board.jobs.find(j => j.key === body.key);
+      if (!job || job.section !== 'airport') return json({ error: 'Movement unavailable' }, 400);
+      const records = this.get<Record<string, DailyFields>>('daily', {});
+      const fields = { ...records[job.key] };
+      if (Array.isArray(body.joined)) {
+        const keys: string[] = [...new Set<string>(body.joined)];
+        const booked = (key: string) => this.allocs().some(a => a.job === key);
+        if (booked(job.key) || keys.some(k => {
+          const other = board.jobs.find(j => j.key === k);
+          return !other || !canJoin(job, other) || booked(k) || other.daily?.joined?.length;
+        })) return json({ error: 'Combine unbooked rows for the same airport, day and direction' }, 400);
+        if (keys.length) {
+          for (const field of ['accommodation','tags'] as const) {
+            const values = [job.key,...keys].map(k=>records[k]?.[field]).filter(Boolean);
+            fields[field] = [...new Set(values)].join(' / ');
+          }
+        }
+        fields.joined = keys;
+      }
+      for (const k of ['accommodation','tags','pickup'] as const) {
+        if (typeof body[k] === 'string') fields[k] = body[k].trim().slice(0,500);
+      }
+      if (fields.pickup && !/^([01]\d|2[0-3]):[0-5]\d$/.test(fields.pickup)) return json({ error: 'Invalid pickup time' }, 400);
+      this.put('daily', { ...records, [job.key]: fields });
+      this.snapshot();
+      after();
+      return reply();
+    }
     if (path === 'alloc' && req.method === 'POST') {
-      const allocs = this.allocs();
-      const a = body as Partial<Allocation>;
-      if (!a.job || !isDate(a.date)) return json({ error: 'The booking needs a job and a date' }, 400);
-      if (a.vehicle && !VEHICLES.some((v) => v.id === a.vehicle)) return json({ error: 'Unknown vehicle' }, 400);
-      if (a.driver && !DRIVERS.some((d) => d.id === a.driver)) return json({ error: 'Unknown driver' }, 400);
-      if (a.program && !PROGRAMS.some((p) => p.id === a.program)) return json({ error: 'Unknown program' }, 400);
-      const i = a.id ? allocs.findIndex((x) => x.id === a.id) : -1;
+      // Validate the entire selection before changing any persisted or cached line.
+      const lines: Partial<Allocation>[] = body.lines ?? [body];
+      if (!Array.isArray(lines) || !lines.length || lines.length > VEHICLES.length) return json({ error: 'Invalid selection' }, 400);
+      const allocs = [...this.allocs()];
       const now = Date.now();
-      if (i >= 0) allocs[i] = { ...allocs[i], ...a, id: allocs[i].id, createdAt: allocs[i].createdAt, updatedAt: now } as Allocation;
-      else {
-        const id = a.id || `L${now.toString(36).toUpperCase()}${Math.random().toString(36).slice(2, 5).toUpperCase()}`;
-        allocs.push({ vehicle: 'coaster', qty: 1, driver: 'ammar', program: 'internal', price: null, nida: false, ...a, id,
-          job: a.job === 'private|new' ? `private|${id}` : a.job, createdAt: now, updatedAt: now } as Allocation);
+      const newJob = crypto.randomUUID();
+      for (const a of lines) {
+        if (!a || typeof a.job !== 'string' || !a.job || !isDate(a.date)) return json({ error: 'Missing job or date' }, 400);
+        const i = a.id ? allocs.findIndex(x => x.id === a.id) : -1;
+        const prev = i >= 0 ? allocs[i] : undefined;
+        if (a.id && !prev) return json({ error: 'Booking no longer exists' }, 409);
+        const id = prev?.id ?? crypto.randomUUID();
+        const line: Allocation = {
+          vehicle: 'coaster', qty: 1, driver: 'ammar', program: 'internal', price: null, nida: false,
+          ...prev, ...a, date: a.date, job: a.job === 'private|new' ? 'private|' + newJob : a.job === 'faiz|new' ? 'faiz|' + id : a.job,
+          id, createdAt: prev?.createdAt ?? now, updatedAt: now,
+        };
+        if (!VEHICLES.some(v => v.id === line.vehicle) || !DRIVERS.some(d => d.id === line.driver)
+          || !PROGRAMS.some(p => p.id === line.program) || !Number.isSafeInteger(line.qty) || line.qty < 1
+          || ![line.price,line.pax,line.nidaRate].every(x => x == null || (Number.isSafeInteger(x) && x >= 0))
+          || (line.faiz != null && !validFaiz(line.faiz))) return json({ error: 'Invalid booking' }, 400);
+        if (line.driver !== 'faiz' && a.faiz) return json({ error: 'Faiz expenses require a Faiz vehicle' }, 400);
+        if (line.driver === 'faiz') {
+          line.price = 0;
+          line.nida = false;
+          line.faiz ??= {};
+        } else if (prev?.driver === 'faiz') {
+          if (Object.values(prev.faiz ?? {}).some(x => typeof x === 'object' ? Object.values(x).some(Boolean) : Boolean(x))) return json({ error: 'Clear Faiz details before changing supplier' }, 409);
+          delete line.faiz;
+        }
+        if (prev) allocs[i] = line;
+        else allocs.push(line);
       }
       this.put('allocs', allocs);
       this.snapshot();
@@ -336,6 +389,7 @@ export class Transport extends DurableObject<Env> {
     }
     if (path === 'alloc/delete' && req.method === 'POST') {
       this.put('allocs', this.allocs().filter((a) => a.id !== body.id));
+      this.snapshot();
       after();
       return reply();
     }
