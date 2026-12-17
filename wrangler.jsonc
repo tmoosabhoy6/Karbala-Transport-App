@@ -8,6 +8,9 @@
   "compatibility_date": "2026-11-17",
   // The web app is built into one self-contained HTML file (scripts/inline.mjs) and served by the Worker.
   "rules": [{ "type": "Text", "globs": ["**/*.html"], "fallthrough": false }],
+  // THE DATABASE. Every booking, Daily note, typed time, price and voucher is saved in this Durable Object's
+  // SQLite storage on Cloudflare, separate from the code, so deploys never touch it. Never rename the Worker,
+  // the binding or the Transport class, and never remove or edit the v1 migration: that would detach the data.
   "durable_objects": { "bindings": [{ "name": "TRANSPORT", "class_name": "Transport" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Transport"] }],
   "triggers": { "crons": ["* * * * *"] },

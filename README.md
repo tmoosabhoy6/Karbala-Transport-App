@@ -49,6 +49,15 @@ Nida, misc and taxi. Credit and balance are reference values. Accounts can show 
 The Worker exports the breakdown to a new FAIZ VEHICLES tab in the app's accounts workbook.
 No historical workbook import is required. Daily, Faiz and Accounts print with three signature spaces.
 
+## Where the data is saved
+
+Everything the desk enters (bookings, Daily notes and pickups, typed flight times, prices, vouchers, Faiz
+expenses) is saved in a Cloudflare Durable Object SQLite database that belongs to the Worker, not to the code.
+Shipping a new version replaces the code only; the saved data stays. `npm run deploy` reads every booking before
+and after the deploy and fails loudly if any is missing. Bookings are never deleted by age. NKERP and KRB - 25
+rows older than 120 days are dropped, and each booking keeps its own copy of the group, tour IDs, pax and route
+so the accounts stay right. The accounts workbook is a second copy of every booking.
+
 ## Prices
 
 Haji Ammar's list (thousands of IQD per vehicle) fills the price for him; every other driver is priced on the
