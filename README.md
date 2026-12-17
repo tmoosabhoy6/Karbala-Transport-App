@@ -32,6 +32,10 @@ Nothing is ever written to NKERP or to the ziyarat sheet.
 - Arrivals & departures follows the Daily worksheet. Check unbooked rows for the same day, direction and
   airport to combine trips. The first selected row controls dispatch time. Split before booking to undo.
   Departure pickup overrides the calculated out time on the order.
+- The WhatsApp order is one line per booking, as the desk writes it: vehicle, pickup or departure, airport and
+  time, under a dated heading (`كوستر استلام من مطار النجف الساعة 9:00 صباحا`). No flights, pax or group names.
+  Calculated times are rounded down to the half hour; a typed pickup is used as typed. A departure whose
+  supplier has the same vehicle collecting an arrival at that airport within 9 hours reads `ومرجع الساعة …`.
 - Select multiple vehicles before saving. Each gets its own quantity, supplier, price and Nida. Edit a
   vehicle to replace or cancel it. A shortfall reopens the job. Najaf transfers plan 20 per standard
   coaster, while Atraf retains 21.

@@ -90,6 +90,37 @@ test('lines price from Haji Ammar, add nida rows, and build the order', () => {
   const other = { ...a, id: 'L2', driver: 'safa' as const };
   assert.equal(lineView(other, jobs[0], DEFAULT_SETTINGS).price, null, 'other drivers are priced by hand');
   const msg = whatsapp('2026-11-30', jobs, [a], DEFAULT_SETTINGS, 'en');
-  assert.match(msg, /09:20 PM/);
-  assert.match(msg, /2 × Bus — Haji Ammar/);
+  assert.equal(msg, '*Departures*    30/11/2026\n\n2 Bus departure to Baghdad airport at 9:00 PM — Haji Ammar');
+});
+
+test('the order is written as the desk writes it by hand', () => {
+  const day = '2026-12-18';
+  const arr = (flight: string, time: string, port: 'BA' | 'NA') => row({ date: day, flight, time, port });
+  const jobs = buildJobs({
+    arrival: [arr('FZ 221', '09:10', 'NA'), arr('G9 368', '11:15', 'BA'), arr('QR 460', '21:05', 'NA')],
+    departure: [row({ date: day, flight: 'TK 843', time: '10:25' }), row({ date: day, flight: 'OV 336', time: '12:25' })],
+    transfer: [],
+  }, {}, {}, [], day, day);
+  const job = (flight: string) => jobs.find((j) => j.flight === flight)!;
+  const book = (flight: string, vehicle: Allocation['vehicle']): Allocation => ({ id: flight, job: job(flight).key, date: day, vehicle, qty: 1,
+    driver: 'ammar', program: 'baghdadAirport', price: null, nida: false, createdAt: 1, updatedAt: 1 });
+  job('TK 843').daily = { pickup: '05:00' }; // typed by the desk: used as typed
+  const lines = [book('FZ 221', 'coaster'), book('G9 368', 'coaster'), book('QR 460', 'hiace'), book('TK 843', 'coaster'), book('OV 336', 'staria')];
+  assert.equal(whatsapp(day, jobs, lines, DEFAULT_SETTINGS, 'ar', 'ammar'), [
+    '*الاستلام*    18/12/2026',
+    '',
+    'كوستر استلام من مطار النجف الساعة 9:00 صباحا',
+    'كوستر استلام من مطار بغداد الساعة 11:00 صباحا',
+    'هايس استلام من مطار النجف الساعة 9:00 ليلا',
+    '',
+    '*المغادرة*    18/12/2026',
+    '',
+    'كوستر مغادرة الى مطار بغداد الساعة 5:00 صباحا ومرجع الساعة 11:00 صباحا',
+    'استاركس مغادرة الى مطار بغداد الساعة 5:00 صباحا',
+  ].join('\n'));
+  // no return when the arrival is another driver's, or lands long after the vehicle left
+  const other = lines.map((l) => (l.id === 'G9 368' ? { ...l, driver: 'safa' as const } : l));
+  assert.doesNotMatch(whatsapp(day, jobs, other, DEFAULT_SETTINGS, 'ar', 'ammar'), /مرجع/);
+  job('G9 368').time = '18:00';
+  assert.doesNotMatch(whatsapp(day, jobs, lines, DEFAULT_SETTINGS, 'ar', 'ammar'), /مرجع/);
 });

@@ -18,7 +18,7 @@ export const VEHICLES: Vehicle[] = [
   { id: 'coaster28', en: 'Coaster 28', ar: 'كوستر ٢٨', seats: 28, sheet: 'COASTER 28' },
   { id: 'coaster', en: 'Coaster', ar: 'كوستر', seats: 21, sheet: 'COASTER' },
   { id: 'hiace', en: 'HiAce', ar: 'هايس', seats: 14, sheet: 'HIACE' },
-  { id: 'staria', en: 'Staria', ar: 'ستاريا', seats: 10, sheet: 'STARIA' },
+  { id: 'staria', en: 'Staria', ar: 'استاركس', seats: 10, sheet: 'STARIA' },
   { id: 'carnival', en: 'Carnival', ar: 'كرنفال', seats: 6, sheet: 'CARNIVAL' },
   { id: 'tucson', en: 'Tucson', ar: 'توكسن', seats: 4, sheet: 'TUCSON' },
   { id: 'taxi', en: 'Taxi', ar: 'تاكسي', seats: 3, sheet: 'TAXI' },
