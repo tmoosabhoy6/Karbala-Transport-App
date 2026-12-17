@@ -15,5 +15,29 @@ if (env.HTTPS_PROXY || env.https_proxy) {
 }
 const args = process.argv.slice(2);
 const cmd = args[0] === 'secret' ? args : ['deploy', ...args];
+
+/**
+ * Every booking the live app holds (they live in the Worker's Durable Object database, not in the code),
+ * read before and after a deploy so a release that loses saved data is caught at once. Null when unreadable.
+ */
+const APP = 'https://karbala-transport.tmoosabhoy6.workers.dev';
+function saved() {
+  const r = spawnSync('curl', ['-sf', '-m', '60', `${APP}/api/range?from=2000-01-01&to=2100-01-01`], { encoding: 'utf8', maxBuffer: 2 ** 28 });
+  try { return JSON.parse(r.stdout).allocations.map((a) => a.id); } catch { return null; }
+}
+const before = cmd[0] === 'deploy' ? saved() : null;
+
 const r = spawnSync('npx', ['wrangler', ...cmd], { stdio: 'inherit', env, shell: process.platform === 'win32' });
-process.exit(r.status ?? 1);
+if (r.status !== 0 || cmd[0] !== 'deploy') process.exit(r.status ?? 1);
+
+const after = saved();
+if (!before || !after) console.warn('\nSaved data check skipped: the live app could not be read. Open the app and confirm past bookings are there.');
+else {
+  const lost = before.filter((id) => !after.includes(id));
+  if (lost.length) {
+    console.error(`\nSAVED DATA CHECK FAILED: ${lost.length} of ${before.length} bookings are missing after this deploy.`);
+    console.error('Run `npx wrangler rollback` now, and do not deploy again until this is understood.');
+    process.exit(1);
+  }
+  console.log(`\nSaved data check passed: all ${before.length} bookings from before the deploy are still there (${after.length} now).`);
+}
