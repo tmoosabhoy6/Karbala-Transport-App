@@ -5,7 +5,8 @@
  * and the booked vehicles → the accounts Google Sheet. All state lives in one SQLite-backed Durable Object.
  */
 import { DurableObject } from 'cloudflare:workers';
-import { assignLoads, dailyJobs, canJoin, type DailyFields } from '../shared/daily.ts';
+import { assignLoads, dailyJobs, canJoin, movementTime, type DailyFields } from '../shared/daily.ts';
+import { returnQuantities } from '../shared/airport.ts';
 import { validFaiz } from '../shared/faiz.ts';
 import { accountRows } from '../shared/accounts.ts';
 import { addDays, buildJobs, DEFAULT_SETTINGS, lineView, type Lists } from '../shared/barnamaj.ts';
@@ -110,8 +111,8 @@ export class Transport extends DurableObject<Env> {
     const krbAll = this.get<Record<string, KrbDay>>('krb', {});
     const krb: Record<string, KrbDay> = {};
     for (const [d, v] of Object.entries(krbAll)) if (d >= from && d <= to) krb[d] = v;
-    const jobs = buildJobs(this.lists(addDays(from, -1), to), krb, this.get('times', {}), this.allocs(), from, to);
-    return dailyJobs(jobs, this.get('daily', {}));
+    const jobs = buildJobs(this.lists(addDays(from, -1), addDays(to, 1)), krb, this.get('times', {}), this.allocs(), addDays(from,-1), addDays(to,1));
+    return dailyJobs(jobs, this.get('daily', {}), this.allocs()).filter(j => j.date >= from && j.date <= to);
   }
 
   /** Keep each booked line's labels (groups, tour IDs, pax, route) so the accounts stay right after NKERP forgets a day. */
@@ -123,10 +124,15 @@ export class Transport extends DurableObject<Env> {
     const byKey = new Map(jobs.map((j) => [j.key, j]));
     const s = this.settings();
     let changed = false;
+    const returns = returnQuantities(jobs,allocs,s);
     for (const job of jobs) assignLoads(job, allocs);
     for (const a of allocs) {
       const job = byKey.get(a.job);
       if (!job) continue;
+      if (a.returnQty !== returns.get(a.id)) {
+        a.returnQty = returns.get(a.id);
+        changed = true;
+      }
       const v = lineView(a, job, s);
       const snap = { groups: v.groups, codes: v.codes, pax: v.pax, route: v.route, time: v.time };
       if (JSON.stringify(snap) !== JSON.stringify(a.snap)) { a.snap = snap; changed = true; }
@@ -329,13 +335,16 @@ export class Transport extends DurableObject<Env> {
         const booked = (key: string) => this.allocs().some(a => a.job === key);
         if (booked(job.key) || keys.some(k => {
           const other = board.jobs.find(j => j.key === k);
-          return !other || !canJoin(job, other) || booked(k) || other.daily?.joined?.length;
-        })) return json({ error: 'Combine unbooked rows for the same airport, day and direction' }, 400);
+          return !other || !canJoin(job, other) || movementTime(job) > movementTime(other) || booked(k) || other.daily?.joined?.length;
+        })) return json({ error: 'Select departures within 30 minutes at one airport, earliest first' }, 400);
         if (keys.length) {
           for (const field of ['accommodation','tags'] as const) {
             const values = [job.key,...keys].map(k=>records[k]?.[field]).filter(Boolean);
             fields[field] = [...new Set(values)].join(' / ');
           }
+        }
+        if (!keys.length) {
+          for (const k of job.daily?.joined ?? []) records[k] = { ...records[k], joined: [] };
         }
         fields.joined = keys;
       }
@@ -364,7 +373,7 @@ export class Transport extends DurableObject<Env> {
         const line: Allocation = {
           vehicle: 'coaster', qty: 1, driver: 'ammar', program: 'internal', price: null, nida: false,
           ...prev, ...a, date: a.date, job: a.job === 'private|new' ? 'private|' + newJob : a.job === 'faiz|new' ? 'faiz|' + id : a.job,
-          id, createdAt: prev?.createdAt ?? now, updatedAt: now,
+          id, returnQty: prev?.returnQty, createdAt: prev?.createdAt ?? now, updatedAt: now,
         };
         if (!VEHICLES.some(v => v.id === line.vehicle) || !DRIVERS.some(d => d.id === line.driver)
           || !PROGRAMS.some(p => p.id === line.program) || !Number.isSafeInteger(line.qty) || line.qty < 1
@@ -381,6 +390,18 @@ export class Transport extends DurableObject<Env> {
         }
         if (prev) allocs[i] = line;
         else allocs.push(line);
+      }
+      // Pin a suggested set only on confirmation, so the next sync cannot detach its passengers.
+      const departures = lines.filter(a => !a.id && a.job?.startsWith('departure|'));
+      if (departures.length) {
+        const records = this.get<Record<string, DailyFields>>('daily', {});
+        const board = this.board();
+        for (const a of departures) {
+          const job = board.jobs.find(j => j.key === a.job);
+          if (!job || job.date !== a.date) return json({ error: 'Departure changed. Refresh the board.' },409);
+          if (job.daily?.joined?.length) records[job.key] = job.daily;
+        }
+        this.put('daily', records);
       }
       this.put('allocs', allocs);
       this.snapshot();
@@ -428,6 +449,7 @@ export class Transport extends DurableObject<Env> {
       if (body.nida) cur.nida = { ...(cur.nida ?? {}), ...body.nida };
       if (body.reset) { delete cur.prices; delete cur.nida; }
       this.put('settings', cur);
+      this.snapshot();
       after();
       return reply();
     }

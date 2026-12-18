@@ -1,7 +1,7 @@
 import { defaultVehicle } from './barnamaj.ts';
 import type { Allocation, Job } from './types.ts';
 import type { VehicleId } from './catalog.ts';
-import { vehicle } from './catalog.ts';
+import { LUGGAGE, vehicle } from './catalog.ts';
 
 export interface DailyFields {
   accommodation?: string;
@@ -10,37 +10,67 @@ export interface DailyFields {
   joined?: string[];
 }
 
-export function canJoin(a: Job, b: Job) {
-  return a.section === 'airport' && a.type === b.type && a.port === b.port && a.date === b.date
-    && !a.needsTime && !b.needsTime && a.key !== b.key;
+export const movementTime = (j: Job) =>
+  Date.parse(`${j.date}T${j.time}:00Z`) / 60000;
+
+function eligible(j: Job) {
+  return j.type === 'departure' && (j.port === 'NA' || j.port === 'BA')
+    && !j.needsTime && Number.isFinite(movementTime(j));
 }
 
-// Keep the first movement's dispatch time and key. Source rows stay intact for the next sync or split.
-export function dailyJobs(jobs: Job[], fields: Record<string, DailyFields>) {
+export function canJoin(a: Job, b: Job) {
+  return eligible(a) && eligible(b) && a.port === b.port && a.key !== b.key
+    && Math.abs(movementTime(a) - movementTime(b)) <= 30;
+}
+
+// Anchor the window at the first dispatch. A 10:25 flight cannot bridge 10:00 and 10:50.
+export function dailyJobs(jobs: Job[], fields: Record<string, DailyFields>, lines: Allocation[] = []) {
   const byKey = new Map(jobs.map(j => [j.key, j]));
+  const booked = new Set(lines.map(a => a.job));
   const hidden = new Set<string>();
+  const groups = new Map<string, Job[]>();
   for (const job of jobs) {
-    const data = fields[job.key];
-    if (!data) continue;
-    job.daily = data;
-    const others = (data.joined ?? []).map(k => byKey.get(k)).filter((j): j is Job => !!j && canJoin(job, j));
-    if (!others.length) continue;
+    const keys = fields[job.key]?.joined;
+    if (!keys?.length) continue;
+    // Keep existing booked sets intact, including legacy manual joins.
+    const others = keys.map(k => byKey.get(k)).filter((j): j is Job =>
+      !!j && !booked.has(j.key) && !hidden.has(j.key) && (booked.has(job.key) ||
+        (canJoin(job,j) && movementTime(job) <= movementTime(j))));
+    groups.set(job.key, others);
+    others.forEach(j => hidden.add(j.key));
+  }
+  const anchors = new Map<string, Job>();
+  for (const j of [...jobs].filter(eligible).sort((a,b)=>movementTime(a)-movementTime(b))) {
+    if (booked.has(j.key) || hidden.has(j.key) || fields[j.key]?.joined) continue;
+    const first = anchors.get(j.port!);
+    if (!first || !canJoin(first,j)) {
+      anchors.set(j.port!,j);
+      groups.set(j.key,[]);
+    } else {
+      groups.get(first.key)!.push(j);
+      hidden.add(j.key);
+    }
+  }
+  return jobs.filter(j => !hidden.has(j.key)).map(job => {
+    const daily = fields[job.key];
+    const others = groups.get(job.key);
+    if (!others?.length) return { ...job, daily: daily?.joined?.length ? {...daily,joined:[]} : daily };
     const all = [job, ...others];
     const join = (values: string[]) => [...new Set(values.filter(Boolean))].join('/');
-    job.tours = all.flatMap(j => j.tours);
-    job.groups = join(job.tours.map(t => t.group));
-    job.codes = join(job.tours.map(t => t.code));
-    job.pax = all.reduce((n, j) => n + j.pax, 0);
-    job.vehicle = defaultVehicle(job.type,job.pax);
-
-    job.flight = join(all.map(j => j.flight ?? ''));
-    job.flightTimes = all.map(j => j.flightTime ?? '');
-    for (const other of others) hidden.add(other.key);
-  }
-  return jobs.filter(j => !hidden.has(j.key));
+    const tours = all.flatMap(j => j.tours);
+    const pax = all.reduce((n,j) => n+j.pax,0);
+    return { ...job, tours, pax, vehicle: defaultVehicle(job.type,pax),
+      groups: join(tours.map(t => t.group)), codes: join(tours.map(t => t.code)),
+      flight: all.map(j => j.flight).join('/'), flightTimes: all.map(j => j.flightTime ?? ''),
+      daily: { ...daily, joined: others.map(j=>j.key),
+        accommodation: daily?.accommodation ?? join(all.map(j=>fields[j.key]?.accommodation ?? '')) },
+    };
+  });
 }
 
-export const seats = (job: Job, id: VehicleId) => job.type === 'kn' && id === 'coaster' ? 20 : vehicle(id).seats;
+export const seats = (job: Job, id: VehicleId) =>
+  job.type === 'arrival' || job.type === 'departure' ? LUGGAGE[id] :
+  job.type === 'kn' && id === 'coaster' ? 20 : vehicle(id).seats;
 export function transferLoads(pax: number) {
   return Array.from({length: Math.ceil(pax / 20)}, (_, i) => Math.min(20, pax - 20 * i));
 }

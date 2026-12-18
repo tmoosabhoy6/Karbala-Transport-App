@@ -1,0 +1,100 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { airportPlan, fleet, returnQuantities } from './airport.ts';
+import { whatsapp } from './accounts.ts';
+import { buildJobs, DEFAULT_SETTINGS, lineView } from './barnamaj.ts';
+import { VEHICLES } from './catalog.ts';
+import { dailyJobs, seats } from './daily.ts';
+import type { Allocation, Job, TourRow } from './types.ts';
+
+const day = '2026-12-17', next = '2026-12-18';
+const row = (flight:string, time:string, pax=7, port:TourRow['port']='NA', date=day):TourRow =>
+  ({flight,time,pax,port,date,group:flight,code:flight,office:'',ref:'',leader:'',tourId:1,transport:true});
+const jobs = (departure:TourRow[],arrival:TourRow[]=[]) =>
+  buildJobs({arrival,departure,transfer:[]},{},{},[],day,next);
+const book = (j:Job, qty=1):Allocation => ({id:j.key,job:j.key,date:j.date,driver:'ammar',vehicle:j.vehicle,
+  program:j.program,qty,price:null,nida:false,createdAt:1,updatedAt:1});
+
+test('earliest flight anchors an inclusive 30-minute window by airport across midnight',()=>{
+  const raw = jobs([row('C','05:11',4,'NA',next),row('B','05:10',2,'NA',next),
+    row('A','04:40',3,'NA',next),row('D','06:40',2,'BA',next)]);
+  const grouped = dailyJobs(raw,{});
+  assert.equal(grouped.length,3);
+  const first = grouped.find(j=>j.flight==='A/B')!;
+  assert.deepEqual([first.date,first.time,first.pax,first.codes,first.vehicle],[day,'23:40',5,'A/B','staria']);
+  assert.deepEqual(first.flightTimes,['04:40','05:10']);
+  assert.equal(first.tours.length,2);
+  assert.equal(dailyJobs(raw,{[first.key]:{joined:[]} }).some(j=>j.flight==='A'),true);
+  assert.equal(dailyJobs(raw,{[first.key]:first.daily!},[book(first)]).find(j=>j.key===first.key)?.pax,5);
+  assert.equal(dailyJobs(raw,{},[book(first)]).find(j=>j.key===first.key)?.pax,3);
+});
+
+test('unresolved times and unknown airports do not produce joins or returns',()=>{
+  const raw = jobs([row('X','10:00'),row('X','10:10'),row('Y','10:05'),
+    row('A','10:00',3,'OT'),row('B','10:05',2,'OT')],[row('C','10:05',3,'OT')]);
+  assert.equal(dailyJobs(raw,{}).length,5);
+  assert.equal(airportPlan(raw,[]).pairs.length,0);
+});
+
+test('luggage is limited to arrivals and departures and fleet covers each threshold',()=>{
+  const raw = jobs([row('X','10:00')],[row('Y','10:00')]);
+  for (const j of raw) assert.deepEqual(VEHICLES.map(v=>seats(j,v.id)),[50,18,9,7,5,4,3,3]);
+  assert.deepEqual(VEHICLES.map(v=>seats({...raw[0],type:'atrafK'},v.id)),VEHICLES.map(v=>v.seats));
+  assert.deepEqual([3,4,5,7,9,18,19,50].map(n=>fleet(n)[0].vehicle),
+    ['tucson','carnival','staria','hiace','coaster','coaster28','bus','bus']);
+  assert.deepEqual(fleet(107),[{vehicle:'bus',qty:2},{vehicle:'hiace',qty:1}]);
+  assert.deepEqual(fleet(90),[{vehicle:'bus',qty:2}]);
+});
+
+test('wait starts at estimated airport drop-off, honors pickup edits and ends at five hours',()=>{
+  for (const [port,start,end,late] of [['NA','07:00','12:00','12:01'],['BA','09:00','14:00','14:01']] as const) {
+    for (const [landing,n] of [['06:59',0],[start,1],[end,1],[late,0]] as const) {
+      const raw = jobs([row('D','15:00',9,port)],[row('A',landing,4,port)]);
+      raw.find(j=>j.type==='departure')!.daily = {pickup:'05:00'};
+      const plan = airportPlan(raw,[]);
+      assert.equal(plan.pairs.length,n);
+      const arrival = raw.find(j=>j.type==='arrival')!;
+      assert.equal(plan.defaults.get(arrival.key)![0].vehicle,n?'coaster':'carnival');
+    }
+  }
+});
+
+test('an overnight return uses each booked vehicle once, honors opt-outs and supplier changes',()=>{
+  const raw = jobs([row('D','03:00',7,'NA',next)],
+    [row('A','00:00',7,'NA',next),row('B','02:00',7,'NA',next),row('C','04:00',7,'NA',next)]);
+  const [out,...backs] = raw.map(j=>book(j));
+  out.qty = 2;
+  const plan = airportPlan(raw,[out,...backs]);
+  assert.deepEqual(plan.pairs.map(p=>p.wait),[0,120]);
+  assert.equal(airportPlan(raw,[{...out,noReturn:true},...backs]).pairs.length,0);
+  assert.equal(airportPlan(raw,[{...out,driver:'safa'},...backs]).pairs.length,0);
+  const msg = whatsapp(day,raw,[out,...backs],DEFAULT_SETTINGS,'en');
+  assert.match(msg,/return at 12:00 AM 2026-12-18 \(1\/2\)/);
+  assert.doesNotMatch(msg,/4:00 AM/);
+});
+
+test('one return fare per confirmed pair, with unmatched quantities and manual fares preserved',()=>{
+  const raw = jobs([row('D','10:00')],[row('A','09:00')]);
+  const lines = raw.map(j=>({...book(j),returnFare:true}));
+  lines[0].qty = 2;
+  function amounts() {
+    const counts = returnQuantities(raw,lines,DEFAULT_SETTINGS);
+    return lines.map((a,i)=>lineView({...a,returnQty:counts.get(a.id)},raw[i],DEFAULT_SETTINGS).amount);
+  }
+  assert.deepEqual(amounts(),[130000+90000,0]);
+  lines[1].returnFare = false;
+  assert.deepEqual(amounts(),[180000,90000]);
+  lines[1].returnFare = true;
+  lines[1].price = 60000;
+  assert.deepEqual(amounts(),[180000,60000]);
+  lines[1].price = null;
+  raw[1].time = '12:01';
+  assert.deepEqual(amounts(),[180000,90000]);
+});
+
+test('missing flight numbers do not lump unrelated groups into one movement',()=>{
+  const rows = ['10:00','10:30','12:00'].map(time=>({...row('NA',time),code:time}));
+  const grouped = dailyJobs(jobs(rows,rows),{});
+  assert.deepEqual(grouped.filter(j=>j.type==='departure').map(j=>j.pax),[14,7]);
+  assert.equal(grouped.filter(j=>j.type==='arrival').length,3);
+});

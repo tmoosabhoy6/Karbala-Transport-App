@@ -130,7 +130,7 @@ export function Inspector({ tab, b, date, sel, onSelect, actions, flash }: {
 }) {
   const { t } = useT();
   const job = sel ? b.jobs.find((j) => j.key === sel) : undefined;
-  if (job) return <div className="insp-in" key={job.key}><JobDetail job={job} allocs={b.allocations} settings={b.settings} actions={actions} onClose={() => onSelect(null)} /></div>;
+  if (job) return <div className="insp-in" key={job.key}><JobDetail jobs={b.jobs} job={job} allocs={b.allocations} settings={b.settings} actions={actions} onClose={() => onSelect(null)} /></div>;
   if (sel === NEW_MUSAYYAB || sel === NEW_PRIVATE || (tab === 'private' && !sel)) {
     const musayyab = sel === NEW_MUSAYYAB;
     const blank: Job = musayyab

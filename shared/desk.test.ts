@@ -19,13 +19,15 @@ const bus: Allocation = {job:a.key,date,qty:1,vehicle:'bus',id:'a',driver:'ammar
 const faiz: Allocation = {...bus,id:'b',vehicle:'coaster28',driver:'faiz',faiz:{car:'KRB',credit:3,balance:9,
   expenses:{cash:35000,night:10000,nida:2000,taxi:5000}}};
 
-test('Daily excludes Safwan and joins same-direction rows without losing flights or tours',()=>{
+test('Daily excludes Safwan and keeps arrivals separate even with a legacy unbooked join',()=>{
   assert.equal(sample().length,3);
   assert.ok(!canJoin(dep,a));
   assert.ok(!canJoin(a,{...b,port:'NA'}));
   const jobs = dailyJobs(sample(),{[a.key]:{joined:[b.key]},[dep.key]:{pickup:'04:30'}});
-  assert.equal(jobs.length,2);
-  assert.deepEqual([jobs[1].groups,jobs[1].codes,jobs[1].pax,jobs[1].flight],['A/B','41/42',70,'IA 41/IA 42']);
+  assert.equal(jobs.length,3);
+  assert.ok(!canJoin(a,b));
+  const legacy = dailyJobs(sample(),{[a.key]:{joined:[b.key]}},[bus]);
+  assert.deepEqual([legacy[1].groups,legacy[1].codes,legacy[1].pax,legacy[1].flight],['A/B','41/42',70,'IA 41/IA 42']);
   assert.equal(lineView({...bus,job:dep.key},jobs[0],DEFAULT_SETTINGS).time,'04:30');
   assert.equal(dailyJobs(sample(),{[a.key]:{joined:[]}}).length,3);
 });
@@ -40,12 +42,12 @@ test('20 seats per Najaf coaster only, partial loads and cancellations reopen a 
   const job = {...a,pax:70};
   const lines = [{...bus},{...faiz}];
   assignLoads(job,lines);
-  assert.deepEqual(lines.map(l=>l.pax),[50,20]);
-  assert.equal(remainingSeats(job,lines),0);
+  assert.deepEqual(lines.map(l=>l.pax),[50,18]);
+  assert.equal(remainingSeats(job,lines),2);
   lines.shift();
   assignLoads(job,lines);
-  assert.equal(lines[0].pax,28);
-  assert.equal(remainingSeats(job,lines),42);
+  assert.equal(lines[0].pax,18);
+  assert.equal(remainingSeats(job,lines),52);
 });
 
 test('Faiz has zero hire and charges operating costs exactly once including Nida and taxi',()=>{

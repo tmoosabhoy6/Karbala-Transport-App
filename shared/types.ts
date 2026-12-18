@@ -50,6 +50,9 @@ export interface Job {
 
 /** A line of vehicles booked for a job. Price null = list price (Haji Ammar) or still to be typed. */
 export interface Allocation {
+  noReturn?: boolean;
+  returnFare?: boolean; // use one list fare when both sides opt in
+  returnQty?: number;   // calculated for confirmed vehicles only
   autoLoad?: boolean;
   faiz?: import('./faiz.ts').Faiz;
   id: string;

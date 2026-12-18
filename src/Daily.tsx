@@ -1,6 +1,7 @@
+import { airportPlan } from '../shared/airport.ts';
 import { useState } from 'react';
 import { ampm } from '../shared/barnamaj.ts';
-import { remainingSeats, canJoin, type DailyFields } from '../shared/daily.ts';
+import { remainingSeats, canJoin, movementTime, type DailyFields } from '../shared/daily.ts';
 import type { BoardState, Job } from '../shared/types.ts';
 import { useT, vName } from './i18n.ts';
 import { Signatures } from './Signatures.tsx';
@@ -14,8 +15,10 @@ export function Daily({ board, date, sel, select, save }: {
   const ar = lang === 'ar';
   const [keys,setKeys] = useState<string[]>([]);
   const [busy,setBusy] = useState(false);
+  const plan = airportPlan(board.jobs,board.allocations);
   const jobs = board.jobs.filter(j => j.section === 'airport' && j.date === date);
-  const first = jobs.find(j => j.key === keys[0]);
+  const selected = jobs.filter(j => keys.includes(j.key)).sort((a,b)=>movementTime(a)-movementTime(b));
+  const first = selected[0];
   async function combine(job: Job, joined: string[]) {
     setBusy(true);
     if (await save(job.key, {joined})) { setKeys([]); select(null); }
@@ -24,10 +27,10 @@ export function Daily({ board, date, sel, select, save }: {
   return <div className="daily">
     <div className="sheet-tools no-print">
       <strong>{ar ? 'البرنامج اليومي' : 'Daily Barnamaj'}</strong>
-      <span>{ar ? 'اختر صفوفاً لنفس المطار والاتجاه قبل الحجز. يُعتمد توقيت أول صف تختاره.' :
-        'Select unbooked rows for one airport and direction. The first selection sets dispatch time.'}</span>
-      <button className="btn btn-primary" disabled={busy || !first || keys.length < 2}
-        onClick={() => first && combine(first,keys.slice(1))}>{ar ? 'دمج' : 'Combine'} ({keys.length})</button>
+      <span>{ar ? 'تُدمج المغادرات لنفس المطار خلال ٣٠ دقيقة حسب الموعد الأبكر. لكل رحلة وصول نقل مستقل.' :
+        'Departures to the same airport within 30 min leave together at the earliest time. Each arrival travels separately.'}</span>
+      <button className="btn btn-primary" disabled={busy || !first || selected.length < 2}
+        onClick={() => first && combine(first,selected.slice(1).map(j=>j.key))}>{ar ? 'دمج' : 'Combine'} ({keys.length})</button>
       {keys.length > 0 && <button className="btn" onClick={()=>setKeys([])}>{t.cancel}</button>}
       <button className="btn" onClick={()=>window.print()}>{t.print}</button>
     </div>
@@ -44,6 +47,8 @@ export function Daily({ board, date, sel, select, save }: {
             <tbody>
               {rows.map(j=>{
                 const lines = board.allocations.filter(a=>a.job === j.key);
+                const suggested = plan.defaults.get(j.key) ?? [];
+                const returns = plan.pairs.filter(p => p.out.job.key === j.key || p.back.job.key === j.key);
                 const active = keys.includes(j.key);
                 const open = () => select(sel === j.key ? null : j.key);
                 const cell = (field: 'accommodation'|'pickup'|'tags', label: string) =>
@@ -59,13 +64,18 @@ export function Daily({ board, date, sel, select, save }: {
                   </td>;
                 return <tr key={j.key} className={sel === j.key || active ? 'chosen' : ''} onClick={open}>
                   <td className="no-print" onClick={e=>e.stopPropagation()}>
-                    {j.daily?.joined?.length ? <button className="btn btn-sm" disabled={busy || !!lines.length} onClick={()=>combine(j,[])}>{ar?'فصل':'Split'}</button> :
-                    <input type="checkbox" aria-label={j.codes} disabled={busy || !!lines.length || j.needsTime || (!active && first && !canJoin(first,j))}
+                    {!dep ? null : j.daily?.joined?.length ? <button className="btn btn-sm" disabled={busy || !!lines.length} onClick={()=>combine(j,[])}>{ar?'فصل':'Split'}</button> :
+                    <input type="checkbox" aria-label={j.codes} disabled={busy || !!lines.length || j.needsTime || (!active && selected.some(other=>!canJoin(other,j)))}
                       checked={active} onChange={()=>setKeys(active ? keys.filter(k=>k!==j.key) : [...keys,j.key])}/>}
                   </td>
                   <td>{j.codes}</td><td>{j.groups}</td><td><b>{j.pax}</b></td><td>{j.port}</td><td>{j.flight}</td>
                   <td><button className="vehicle-cell" onClick={e=>{e.stopPropagation();open();}}>
-                    {lines.length ? lines.map(a=>(a.driver==='faiz'?'FZ ':'')+vName(a.vehicle,lang)).join(', ') : <span className="no-print">+ {t.vehicle}</span>}
+                    {lines.length ? lines.map(a=>(a.driver==='faiz'?'FZ ':'')+vName(a.vehicle,lang)).join(', ') : <span className="no-print">{suggested.length ? <>
+                      <small>{ar?'مقترح':'Suggested'} </small>{suggested.map(l=>l.qty+' × '+vName(l.vehicle,lang)).join(', ')}
+                    </> : '+ '+t.vehicle}</span>}
+                    {returns.map((p,i)=><small key={i} className={p.out.booking && p.back.booking ? '' : 'no-print'}>
+                      <br/>{p.out.booking && p.back.booking ? '' : ar?'مقترح ':'Suggested '}مرجع · {dep ? p.back.job.flight : p.out.job.flight}
+                    </small>)}
                     {!!lines.length && remainingSeats(j,lines)>0 && <small className="warn"> +{remainingSeats(j,lines)} {ar?'مقعد':'seats'}</small>}</button></td>
                   <td>{j.needsTime ? t.needsTime : (j.flightTimes ?? [j.flightTime]).map(ampm).join(' / ')}</td>
                   {dep && cell('pickup','Pickup')}

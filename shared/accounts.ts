@@ -1,3 +1,4 @@
+import { airportPlan } from './airport.ts';
 import { faizTotal } from './faiz.ts';
 /** Accounts rows (the accounts workbook's columns) and the WhatsApp vehicle order, built from jobs and booked lines. */
 import { DRIVERS, vehicle } from './catalog.ts';
@@ -68,10 +69,6 @@ const W = {
   },
 } as const;
 
-/** A vehicle that drops at an airport also brings back an arrival landing there within this long of leaving Karbala. */
-const RETURN_WITHIN = 9 * 3_600_000;
-const stamp = (date: string, time: string) => Date.parse(`${date}T${time}:00Z`);
-
 /**
  * "21:05" → "9:00 ليلا". A worked-out time (a landing, hours before a flight) is rounded down to the half hour,
  * as the desk writes it for the driver; a time the desk typed itself stays as typed.
@@ -91,28 +88,32 @@ export function whatsapp(date: string, jobs: Job[], allocs: Allocation[], s: Set
   const byKey = new Map(jobs.map((j) => [j.key, j]));
   const view = (a: Allocation) => {
     const job = byKey.get(a.job), [type, , port] = a.job.split('|'), time = lineView(a, job, s).time;
-    return { a, type, port, time, typed: Boolean(job?.daily?.pickup || a.time), at: time ? stamp(a.date, time) : NaN };
+    return { a, type, port, time, typed: Boolean(job?.daily?.pickup || a.time) };
   };
   const hired = allocs.filter((a) => !a.job.startsWith('faiz|'));
   const lines = hired.filter((a) => a.date === date && (!only || a.driver === only)).map(view)
     .sort((x, y) => (ORDER[x.type] ?? 9) - (ORDER[y.type] ?? 9) || (x.time ?? '99').localeCompare(y.time ?? '99'));
   if (!lines.length) return w.none;
-  const arrivals = hired.filter((a) => a.job.startsWith('arrival|')).map(view).filter((v) => v.time).sort((x, y) => x.at - y.at);
-  const taken = new Set<string>();
+  const {pairs} = airportPlan(jobs,hired,false);
   const name = (id: string, list: { id: string; en: string; ar: string }[]) => list.find((x) => x.id === id)?.[lang] ?? id;
   const sections = new Map<string, string[]>();
   for (const l of lines) {
     const { a, type, port } = l;
     const head = w[type as 'arrival'] ?? type;
-    const clock = l.time ? ` ${w.at} ${orderClock(l.time, lang, l.typed)}` : '';
+    const returns = pairs.filter(p => p.out.booking?.id === a.id);
+    // Rounding dispatch down could add almost half an hour to a five-hour airport wait.
+    const clock = l.time ? ` ${w.at} ${orderClock(l.time, lang, l.typed || returns.length > 0)}` : '';
     const where = w[port as 'BA'] ?? '';
     let text = `${a.qty > 1 ? `${a.qty} ` : ''}${lang === 'ar' ? vehicle(a.vehicle).ar : vehicle(a.vehicle).en} `;
     if (type === 'arrival') text += `${where ? `${w.pickup} ${where}` : head}${clock}`;
     else if (type === 'departure') {
       text += `${where ? `${w.drop} ${where}` : head}${clock}`;
-      const back = arrivals.find((r) => !taken.has(r.a.id) && r.port === port && r.a.vehicle === a.vehicle && r.a.qty === a.qty
-        && r.a.driver === a.driver && r.at > l.at && r.at - l.at <= RETURN_WITHIN);
-      if (back) { taken.add(back.a.id); text += `${w.back} ${orderClock(back.time!, lang, back.typed)}`; }
+      for (const pair of returns) {
+        const back = view(pair.back.booking!);
+        const next = back.a.date === date ? '' : ' ' + back.a.date;
+        const qty = pair.qty === a.qty ? '' : ` (${pair.qty}/${a.qty})`;
+        text += `${w.back} ${orderClock(back.time!, lang, back.typed)}${next}${qty}`;
+      }
     } else if (type === 'kn') text += `${w.knRun}${clock}`;
     else if (type === 'private') { const v = lineView(a, byKey.get(a.job), s); text += `${[v.groups, v.route].filter(Boolean).join(' · ') || head}${clock}`; }
     else text += `${head}${clock}`;

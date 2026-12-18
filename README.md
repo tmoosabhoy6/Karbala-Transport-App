@@ -29,13 +29,22 @@ Nothing is ever written to NKERP or to the ziyarat sheet.
   day they leave Karbala (a 04:20 flight on the 2nd is a 21:20 departure on the 1st).
 - Sub-venue: Karbala → Najaf pax only (Transport = Yes). Najaf → Karbala is not part of this app.
 - Safwan movements are handled externally and excluded from scheduling. Historical accounts remain intact.
-- Arrivals & departures follows the Daily worksheet. Check unbooked rows for the same day, direction and
-  airport to combine trips. The first selected row controls dispatch time. Split before booking to undo.
-  Departure pickup overrides the calculated out time on the order.
-- The WhatsApp order is one line per booking, as the desk writes it: vehicle, pickup or departure, airport and
-  time, under a dated heading (`كوستر استلام من مطار النجف الساعة 9:00 صباحا`). No flights, pax or group names.
-  Calculated times are rounded down to the half hour; a typed pickup is used as typed. A departure whose
-  supplier has the same vehicle collecting an arrival at that airport within 9 hours reads `ومرجع الساعة …`.
+- Each arriving flight has its own transport. Unbooked departures to the same airport within 30 minutes
+  of the earliest flight travel together at its dispatch time, including across midnight. Split or
+  recombine before saving. A typed departure pickup overrides the calculated time.
+- Airport passenger limits with full luggage are Bus 50, Coaster 28 18, Coaster 21 9, HiAce 7,
+  Staria 5, Carnival 4, Tucson 3 and Taxi 3. The editor suggests Haji Ammar and prefers a priced
+  Tucson over an unpriced taxi. Edit the selection before saving. Suggestions alone incur no charges.
+- **مرجع** pairs a drop-off with a landing at the same airport up to five hours later. Estimated
+  travel from Karbala is four hours to Baghdad and two to Najaf. Confirmed vehicles are matched
+  by supplier and type before suggestions. Each vehicle can serve one return. Uncheck Allow مرجع
+  to keep a booking independent.
+- When both bookings use automatic return pricing, the matched Haji Ammar vehicles incur one
+  listed return fare on departure and zero hire on arrival. Nida remains separate on each leg.
+  Unmatched units retain one-way pricing. Partial matches show an average unit price.
+  Manual prices and older bookings do not opt into automatic return pricing.
+- WhatsApp orders show confirmed returns with the departure, including quantities for partial matches.
+  Calculated times round down to the half hour except paired dispatches. Typed pickups stay exact.
 - Select multiple vehicles before saving. Each gets its own quantity, supplier, price and Nida. Edit a
   vehicle to replace or cancel it. A shortfall reopens the job. Najaf transfers plan 20 per standard
   coaster, while Atraf retains 21.
