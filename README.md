@@ -36,7 +36,7 @@ Nothing is ever written to NKERP or to the ziyarat sheet.
   Staria 5, Carnival 4, Tucson 3 and Taxi 3. The editor suggests Haji Ammar and prefers a priced
   Tucson over an unpriced taxi. Edit the selection before saving. Suggestions alone incur no charges.
 - **مرجع** pairs a drop-off with a landing at the same airport up to five hours later. Estimated
-  travel from Karbala is four hours to Baghdad and two to Najaf. Confirmed vehicles are matched
+  travel from Karbala is 2.5 hours to Baghdad and 1.5 hours to Najaf. Confirmed vehicles are matched
   by supplier and type before suggestions. Each vehicle can serve one return. Uncheck Allow مرجع
   to keep a booking independent.
 - When both bookings use automatic return pricing, the matched Haji Ammar vehicles incur one

@@ -3,7 +3,7 @@ import { remainingSeats } from './daily.ts';
 import type { Job, Allocation, Settings } from './types.ts';
 
 // Estimated road times from Karbala. Flight lead times also include check-in.
-const driveMinutes = { BA: 240, NA: 120 };
+const driveMinutes = { BA: 150, NA: 90 };
 const maxWait = 5 * 60;
 
 export interface VehicleCount { vehicle: VehicleId; qty: number }

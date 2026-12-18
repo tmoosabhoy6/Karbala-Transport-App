@@ -47,8 +47,8 @@ test('luggage is limited to arrivals and departures and fleet covers each thresh
 });
 
 test('wait starts at estimated airport drop-off, honors pickup edits and ends at five hours',()=>{
-  for (const [port,start,end,late] of [['NA','07:00','12:00','12:01'],['BA','09:00','14:00','14:01']] as const) {
-    for (const [landing,n] of [['06:59',0],[start,1],[end,1],[late,0]] as const) {
+  for (const [port,early,start,end,late] of [['NA','06:29','06:30','11:30','11:31'],['BA','07:29','07:30','12:30','12:31']] as const) {
+    for (const [landing,n] of [[early,0],[start,1],[end,1],[late,0]] as const) {
       const raw = jobs([row('D','15:00',9,port)],[row('A',landing,4,port)]);
       raw.find(j=>j.type==='departure')!.daily = {pickup:'05:00'};
       const plan = airportPlan(raw,[]);
@@ -65,7 +65,7 @@ test('an overnight return uses each booked vehicle once, honors opt-outs and sup
   const [out,...backs] = raw.map(j=>book(j));
   out.qty = 2;
   const plan = airportPlan(raw,[out,...backs]);
-  assert.deepEqual(plan.pairs.map(p=>p.wait),[0,120]);
+  assert.deepEqual(plan.pairs.map(p=>p.wait),[30,150]);
   assert.equal(airportPlan(raw,[{...out,noReturn:true},...backs]).pairs.length,0);
   assert.equal(airportPlan(raw,[{...out,driver:'safa'},...backs]).pairs.length,0);
   const msg = whatsapp(day,raw,[out,...backs],DEFAULT_SETTINGS,'en');
