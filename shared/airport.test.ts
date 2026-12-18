@@ -148,8 +148,8 @@ test('مع زيارة الامير adds USD per vehicle beside the dinar fare an
   assert.deepEqual(rows.map(r=>[r.id,r.group,r.iqd,r.usd]),[[bus.id,'D',440000,undefined],[bus.id+'#amir','ZIYARAT AL-AMIR',0,40]]);
   const coaster = {...book(arr),vehicle:'coaster' as const,amir:true,noReturn:true};
   const msg = whatsapp(day,raw,[bus,coaster],DEFAULT_SETTINGS,'ar','ammar');
-  assert.match(msg,/كوستر استلام من مطار النجف الساعة 8:00 ليلا مع زيارة الامير$/m);
-  assert.match(msg,/2 باص مغادرة الى مطار النجف الساعة 11:00 صباحا مع زيارة الامير$/m);
+  assert.match(msg,/كوستر استلام من مطار النجف الساعة 8:00 ليلا · مع زيارة الامير$/m);
+  assert.match(msg,/2 باص مغادرة الى مطار النجف الساعة 11:00 صباحا · مع زيارة الامير$/m);
   const noted = whatsapp(day,raw,[{...bus,note:'مع زيارة الامير'}],DEFAULT_SETTINGS,'ar','ammar');
   assert.equal(noted.match(/زيارة الامير/g)?.length,1);
   assert.match(whatsapp(day,raw,[bus],DEFAULT_SETTINGS,'en','ammar'),/with Ziyarat al-Amir/);

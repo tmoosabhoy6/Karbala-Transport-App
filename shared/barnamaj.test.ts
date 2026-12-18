@@ -90,7 +90,10 @@ test('lines price from Haji Ammar, add nida rows, and build the order', () => {
   const other = { ...a, id: 'L2', driver: 'safa' as const };
   assert.equal(lineView(other, jobs[0], DEFAULT_SETTINGS).price, null, 'other drivers are priced by hand');
   const msg = whatsapp('2026-11-30', jobs, [a], DEFAULT_SETTINGS, 'en');
-  assert.equal(msg, '*Departures*    30/11/2026\n\n2 Bus departure to Baghdad airport at 9:00 PM — Haji Ammar');
+  assert.equal(msg, '*Departures*    30/11/2026\n\n2 Bus departure to Baghdad airport at 9:00 PM');
+  // suppliers are named only when the message covers more than one of them
+  assert.equal(whatsapp('2026-11-30', jobs, [a, { ...other, qty: 1 }], DEFAULT_SETTINGS, 'en'),
+    '*Departures*    30/11/2026\n\n2 Bus departure to Baghdad airport at 9:00 PM — Haji Ammar\n\nBus departure to Baghdad airport at 9:00 PM — Safa');
 });
 
 test('the order is written as the desk writes it by hand', () => {
@@ -108,19 +111,82 @@ test('the order is written as the desk writes it by hand', () => {
   const lines = [book('FZ 221', 'coaster'), book('G9 368', 'coaster'), book('QR 460', 'hiace'), book('TK 843', 'coaster'), book('OV 336', 'staria')];
   assert.equal(whatsapp(day, jobs, lines, DEFAULT_SETTINGS, 'ar', 'ammar'), [
     '*الاستلام*    18/12/2026',
-    '',
     'كوستر استلام من مطار النجف الساعة 9:00 صباحا',
     'كوستر استلام من مطار بغداد الساعة 11:00 صباحا',
     'هايس استلام من مطار النجف الساعة 9:00 ليلا',
-    '',
     '*المغادرة*    18/12/2026',
-    '',
     'كوستر مغادرة الى مطار بغداد الساعة 5:00 صباحا ومرجع الساعة 11:00 صباحا',
     'استاركس مغادرة الى مطار بغداد الساعة 5:00 صباحا',
-  ].join('\n'));
+  ].join('\n\n'));
   // no return when the arrival is another driver's, or lands long after the vehicle left
   const other = lines.map((l) => (l.id === 'G9 368' ? { ...l, driver: 'safa' as const } : l));
   assert.doesNotMatch(whatsapp(day, jobs, other, DEFAULT_SETTINGS, 'ar', 'ammar'), /مرجع/);
   job('G9 368').time = '18:00';
   assert.doesNotMatch(whatsapp(day, jobs, lines, DEFAULT_SETTINGS, 'ar', 'ammar'), /مرجع/);
+});
+
+test('the order for 19/12/2026 comes out exactly as the desk sent it', () => {
+  const day = '2026-12-19', next = '2026-12-20';
+  // flight, time, airport, vehicles, typed pickup, note: that day's bookings, all with Haji Ammar
+  const arrivals: [string, string, 'BA' | 'NA', Allocation['vehicle']][] = [
+    ['QR 458', '03:20', 'BA', 'coaster'], ['IA 432', '07:00', 'BA', 'carnival'], ['G9 368', '11:15', 'BA', 'bus'],
+    ['FZ 221 EVE', '15:05', 'NA', 'coaster'], ['RJ 812', '15:45', 'BA', 'bus'], ['FZ 211', '17:50', 'BA', 'hiace'],
+    ['RJ 814', '20:00', 'BA', 'coaster28'], ['IA 442', '20:00', 'NA', 'bus'], ['QR 442', '20:45', 'BA', 'carnival'],
+  ];
+  const departures: [string, string, string, 'BA' | 'NA', [Allocation['vehicle'], number][], string?, string?][] = [
+    ['G9 369', day, '11:55', 'BA', [['taxi', 1]]], ['FZ 202', day, '13:55', 'BA', [['bus', 1]]],
+    ['FZ 222 EVE', day, '16:10', 'NA', [['bus', 2]], '08:30', 'مع زيارة الامير'], ['G9 367', day, '16:55', 'BA', [['tucson', 1]]],
+    ['IA 449', day, '21:00', 'NA', [['bus', 2]], '13:30', 'مع زيارة الامير'], ['PC 657', next, '03:55', 'BA', [['bus', 1], ['staria', 1]]],
+  ];
+  const jobs = buildJobs({
+    arrival: arrivals.map(([flight, time, port]) => row({ date: day, flight, time, port })),
+    departure: departures.map(([flight, date, time, port]) => row({ date, flight, time, port })),
+    transfer: [],
+  }, {}, {}, [], day, next);
+  const job = (flight: string) => jobs.find((j) => j.flight === flight)!;
+  const book = (flight: string, vehicle: Allocation['vehicle'], qty = 1, note = ''): Allocation => ({ id: flight + vehicle, job: job(flight).key,
+    date: job(flight).date, vehicle, qty, driver: 'ammar', program: job(flight).program, price: null, nida: false, noReturn: true, note, createdAt: 1, updatedAt: 1 });
+  const lines = [...arrivals.map(([flight, , , vehicle]) => book(flight, vehicle)),
+    ...departures.flatMap(([flight, , , , vehicles, , note]) => vehicles.map(([v, qty]) => book(flight, v, qty, note)))];
+  for (const [flight, , , , , pickup] of departures) if (pickup) job(flight).daily = { pickup };
+  const sent = `*الاستلام*    19/12/2026
+
+كوستر استلام من مطار بغداد الساعة 3:00 صباحا
+
+كرنفال استلام من مطار بغداد الساعة 7:00 صباحا
+
+باص استلام من مطار بغداد الساعة 11:00 صباحا
+
+كوستر استلام من مطار النجف الساعة 3:00 عصرا
+
+باص استلام من مطار بغداد الساعة 3:30 عصرا
+
+هايس استلام من مطار بغداد الساعة 5:30 عصرا
+
+كوستر ٢٨ استلام من مطار بغداد الساعة 8:00 ليلا
+
+باص استلام من مطار النجف الساعة 8:00 ليلا
+
+كرنفال استلام من مطار بغداد الساعة 8:30 ليلا
+
+*المغادرة*    19/12/2026
+
+تاكسي مغادرة الى مطار بغداد الساعة 4:30 صباحا
+
+باص مغادرة الى مطار بغداد الساعة 6:30 صباحا
+
+2 باص مغادرة الى مطار النجف الساعة 8:30 صباحا · مع زيارة الامير
+
+توكسن مغادرة الى مطار بغداد الساعة 9:30 صباحا
+
+2 باص مغادرة الى مطار النجف الساعة 1:30 ظهرا · مع زيارة الامير
+
+باص مغادرة الى مطار بغداد الساعة 8:30 ليلا
+
+استاركس مغادرة الى مطار بغداد الساعة 8:30 ليلا`;
+  assert.equal(whatsapp(day, jobs, lines, DEFAULT_SETTINGS, 'ar'), sent);
+  assert.equal(whatsapp(day, jobs, lines, DEFAULT_SETTINGS, 'ar', 'ammar'), sent);
+  // the same wording when the switch is used instead of a typed note
+  const switched = lines.map((l) => (l.note ? { ...l, note: '', amir: true } : l));
+  assert.equal(whatsapp(day, jobs, switched, DEFAULT_SETTINGS, 'ar'), sent);
 });

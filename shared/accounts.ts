@@ -103,6 +103,8 @@ export function returnTag({out, back, vehicle: id, qty}: Pair) {
 /**
  * The order the desk sends on WhatsApp: one day, every booked line, optionally one driver only. One line per
  * booking, as the desk writes it by hand: vehicle, what it does, where, and when. No flights, pax or group names.
+ * Laid out as the order sent for 19/12/2026 (pinned in the tests): a blank line between every vehicle, and the
+ * supplier's name only when the message covers more than one supplier.
  */
 export function whatsapp(date: string, jobs: Job[], allocs: Allocation[], s: Settings, lang: Lang, only?: string): string {
   const w = W[lang];
@@ -115,6 +117,7 @@ export function whatsapp(date: string, jobs: Job[], allocs: Allocation[], s: Set
   const lines = hired.filter((a) => a.date === date && (!only || a.driver === only)).map(view)
     .sort((x, y) => (ORDER[x.type] ?? 9) - (ORDER[y.type] ?? 9) || (x.time ?? '99').localeCompare(y.time ?? '99'));
   if (!lines.length) return w.none;
+  const several = new Set(lines.map((l) => l.a.driver)).size > 1;
   const {pairs} = airportPlan(jobs,hired,false);
   const name = (id: string, list: { id: string; en: string; ar: string }[]) => list.find((x) => x.id === id)?.[lang] ?? id;
   const sections = new Map<string, string[]>();
@@ -139,11 +142,11 @@ export function whatsapp(date: string, jobs: Job[], allocs: Allocation[], s: Set
     else if (type === 'private') { const v = lineView(a, byKey.get(a.job), s); text += `${[v.groups, v.route].filter(Boolean).join(' · ') || head}${clock}`; }
     else text += `${head}${clock}`;
     // the toggle writes it once, also on bookings where the desk had typed it as the note
-    if (a.amir && a.driver !== 'faiz' && !/زيارة ال[اأ]مير/.test(a.note ?? '')) text += ` ${w.amir}`;
+    if (a.amir && a.driver !== 'faiz' && !/زيارة ال[اأ]مير/.test(a.note ?? '')) text += ` · ${w.amir}`;
     if (a.note) text += ` · ${a.note}`;
-    if (!only) text += ` — ${name(a.driver, DRIVERS)}`;
+    if (!only && several) text += ` — ${name(a.driver, DRIVERS)}`;
     (sections.get(head) ?? sections.set(head, []).get(head)!).push(text);
   }
   const day = `${date.slice(8, 10)}/${date.slice(5, 7)}/${date.slice(0, 4)}`;
-  return [...sections].map(([head, items]) => [`*${head}*    ${day}`, '', ...items].join('\n')).join('\n\n');
+  return [...sections].flatMap(([head, items]) => [`*${head}*    ${day}`, ...items]).join('\n\n');
 }

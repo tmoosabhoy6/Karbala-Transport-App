@@ -50,13 +50,15 @@ Nothing is ever written to NKERP or to the ziyarat sheet.
   Manual prices and older bookings do not opt into automatic return pricing.
 - WhatsApp orders show confirmed returns with the departure, including quantities for partial matches.
   Calculated times round down to the half hour except paired dispatches. Typed pickups stay exact.
+  The layout follows the order the desk sent for 19/12/2026: a blank line between every vehicle, and the
+  supplier's name only when the message covers more than one supplier.
   The message can be edited on the WhatsApp order screen before it is copied or sent. The edited wording is
   saved per day, language and driver, and stays until Rebuild from bookings is pressed; a note appears when
   the bookings have changed since the edit.
 - **مع زيارة الامير** is a switch on each vehicle of an arrival or departure. It adds 30 USD per coaster and
   20 USD per bus (editable under Prices); any other vehicle takes a typed USD amount. The dinar fare is
   unchanged: the add-on is its own `ZIYARAT AL-AMIR` line in the accounts, in the USD column, with its own
-  voucher, and the order line ends with مع زيارة الامير.
+  voucher, and the order line ends with `· مع زيارة الامير`.
 - Select multiple vehicles before saving. Each gets its own quantity, supplier, price and Nida. Edit a
   vehicle to replace or cancel it. A shortfall reopens the job. Najaf transfers plan 20 per standard
   coaster, while Atraf retains 21.
