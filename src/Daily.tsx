@@ -28,8 +28,8 @@ export function Daily({ board, date, sel, select, save }: {
   return <div className="daily">
     <div className="sheet-tools no-print">
       <strong>{ar ? 'البرنامج اليومي' : 'Daily Barnamaj'}</strong>
-      <span>{ar ? 'تُدمج المغادرات لنفس المطار خلال ٣٠ دقيقة حسب الموعد الأبكر. لكل رحلة وصول نقل مستقل.' :
-        'Departures to the same airport within 30 min leave together at the earliest time. Each arrival travels separately.'}</span>
+      <span>{ar ? 'تُدمج المغادرات لنفس المطار خلال ٣٠ دقيقة حسب الموعد الأبكر. لكل رحلة وصول نقل مستقل. وقت السيارة المكتوب يظهر في طلب واتساب.' :
+        'Departures to the same airport within 30 min leave together at the earliest time. Each arrival travels separately. A typed pickup time goes on the WhatsApp order.'}</span>
       <button className="btn btn-primary" disabled={busy || !first || selected.length < 2}
         onClick={() => first && combine(first,selected.slice(1).map(j=>j.key))}>{ar ? 'دمج' : 'Combine'} ({keys.length})</button>
       {keys.length > 0 && <button className="btn" onClick={()=>setKeys([])}>{t.cancel}</button>}
@@ -38,8 +38,7 @@ export function Daily({ board, date, sel, select, save }: {
     {(['arrival','departure'] as const).map(kind => {
       const dep = kind === 'departure';
       const rows = jobs.filter(j=>j.type === kind);
-      const headers = ['Tour ID','GROUP','PAX','ROUTE','FLIGHT','VEHICLE','TIME',
-        ...(dep ? ['PICKUP TIME'] : []),'QTY','ACCOMMODATION',dep ? 'OUT TIMING' : 'TAGS'];
+      const headers = ['Tour ID','GROUP','PAX','ROUTE','FLIGHT','VEHICLE','TIME','PICKUP TIME','QTY','ACCOMMODATION',dep ? 'OUT TIMING' : 'TAGS'];
       return <section key={kind} dir="ltr">
         <h2>{dep ? 'مغادرة' : 'استلام'} {date.split('-').reverse().join('/')} · {rows.reduce((n,j)=>n+j.pax,0)} {t.pax}</h2>
         <div className="grid-scroll">
@@ -49,7 +48,8 @@ export function Daily({ board, date, sel, select, save }: {
               {rows.map(j=>{
                 const lines = board.allocations.filter(a=>a.job === j.key);
                 const suggested = plan.defaults.get(j.key) ?? [];
-                const returns = plan.pairs.filter(p => p.out.job.key === j.key || p.back.job.key === j.key);
+                // مرجع is written on the departure only; the arrival it collects carries no return note
+                const returns = dep ? plan.pairs.filter(p => p.out.job.key === j.key) : [];
                 const active = keys.includes(j.key);
                 const open = () => select(sel === j.key ? null : j.key);
                 const cell = (field: 'accommodation'|'pickup'|'tags', label: string) =>
@@ -62,7 +62,7 @@ export function Daily({ board, date, sel, select, save }: {
                         if (input.value !== (j.daily?.[field] ?? '') && !await save(j.key,{[field]:input.value})) input.value = j.daily?.[field] ?? '';
                       }} />
                     <span className="print-only">{j.daily?.[field]}</span>
-                    {field === (dep ? 'accommodation' : 'tags') && returns.map((pair,i)=>{
+                    {field === 'accommodation' && returns.map((pair,i)=>{
                       const confirmed = pair.out.booking && pair.back.booking;
                       return <div key={i} lang="ar" dir="rtl" className={confirmed ? 'return-tag' : 'return-tag no-print'}>
                         {!confirmed && <strong>مقترح · </strong>}{returnTag(pair)}
@@ -81,11 +81,11 @@ export function Daily({ board, date, sel, select, save }: {
                       <small>{ar?'مقترح':'Suggested'} </small>{suggested.map(l=>l.qty+' × '+vName(l.vehicle,lang)).join(', ')}
                     </> : '+ '+t.vehicle}</span>}
                     {returns.map((p,i)=><small key={i} className={p.out.booking && p.back.booking ? '' : 'no-print'}>
-                      <br/>{p.out.booking && p.back.booking ? '' : ar?'مقترح ':'Suggested '}مرجع · {dep ? p.back.job.flight : p.out.job.flight}
+                      <br/>{p.out.booking && p.back.booking ? '' : ar?'مقترح ':'Suggested '}مرجع · {p.back.job.flight}
                     </small>)}
                     {!!lines.length && remainingSeats(j,lines)>0 && <small className="warn"> +{remainingSeats(j,lines)} {ar?'مقعد':'seats'}</small>}</button></td>
                   <td>{j.needsTime ? t.needsTime : (j.flightTimes ?? [j.flightTime]).map(ampm).join(' / ')}</td>
-                  {dep && cell('pickup','Pickup')}
+                  {cell('pickup','Pickup')}
                   <td>{lines.map(a=>a.qty).join(', ')}</td>
                   {cell('accommodation','Accommodation')}
                   {dep ? <td>{ampm(j.time)}</td> : cell('tags','Tags')}

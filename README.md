@@ -31,20 +31,32 @@ Nothing is ever written to NKERP or to the ziyarat sheet.
 - Safwan movements are handled externally and excluded from scheduling. Historical accounts remain intact.
 - Each arriving flight has its own transport. Unbooked departures to the same airport within 30 minutes
   of the earliest flight travel together at its dispatch time, including across midnight. Split or
-  recombine before saving. A typed departure pickup overrides the calculated time.
+  recombine before saving.
+- **Pickup time**: every job (arrival, departure, Atraf, Karbala → Najaf, Musayyab) has a pickup time field
+  in its panel, and arrivals and departures also have one on the Daily sheet. A typed pickup replaces the
+  worked-out time on the board, in the accounts and on the WhatsApp order, where it is written exactly as typed.
 - Airport passenger limits with full luggage are Bus 50, Coaster 28 18, Coaster 21 9, HiAce 7,
   Staria 5, Carnival 4, Tucson 3 and Taxi 3. The editor suggests Haji Ammar and prefers a priced
   Tucson over an unpriced taxi. Edit the selection before saving. Suggestions alone incur no charges.
-- **مرجع** pairs a drop-off with a landing at the same airport up to five hours later. Estimated
-  travel from Karbala is 2.5 hours to Baghdad and 1.5 hours to Najaf. Confirmed vehicles are matched
-  by supplier and type before suggestions. Each vehicle can serve one return. Uncheck Allow مرجع
-  to keep a booking independent.
+- **مرجع** belongs to the departure: it pairs a drop-off with a landing at the same airport up to five
+  hours later. Estimated travel from Karbala is 2.5 hours to Baghdad and 1.5 hours to Najaf. Confirmed
+  vehicles are matched by supplier and type before suggestions. Each vehicle can serve one return. Uncheck
+  Allow مرجع on the departure to keep it independent. An arrival has no مرجع option, suggestion or note and
+  is always suggested its own vehicle; when a departure's vehicle of the same supplier and type collects it,
+  the arrival reads "Included in departure".
 - When both bookings use automatic return pricing, the matched Haji Ammar vehicles incur one
   listed return fare on departure and zero hire on arrival. Nida remains separate on each leg.
   Unmatched units retain one-way pricing. Partial matches show an average unit price.
   Manual prices and older bookings do not opt into automatic return pricing.
 - WhatsApp orders show confirmed returns with the departure, including quantities for partial matches.
   Calculated times round down to the half hour except paired dispatches. Typed pickups stay exact.
+  The message can be edited on the WhatsApp order screen before it is copied or sent. The edited wording is
+  saved per day, language and driver, and stays until Rebuild from bookings is pressed; a note appears when
+  the bookings have changed since the edit.
+- **مع زيارة الامير** is a switch on each vehicle of an arrival or departure. It adds 30 USD per coaster and
+  20 USD per bus (editable under Prices); any other vehicle takes a typed USD amount. The dinar fare is
+  unchanged: the add-on is its own `ZIYARAT AL-AMIR` line in the accounts, in the USD column, with its own
+  voucher, and the order line ends with مع زيارة الامير.
 - Select multiple vehicles before saving. Each gets its own quantity, supplier, price and Nida. Edit a
   vehicle to replace or cancel it. A shortfall reopens the job. Najaf transfers plan 20 per standard
   coaster, while Atraf retains 21.
@@ -60,8 +72,8 @@ No historical workbook import is required. Daily, Faiz and Accounts print with t
 
 ## Where the data is saved
 
-Everything the desk enters (bookings, Daily notes and pickups, typed flight times, prices, vouchers, Faiz
-expenses) is saved in a Cloudflare Durable Object SQLite database that belongs to the Worker, not to the code.
+Everything the desk enters (bookings, Daily notes and pickups, typed flight times, edited WhatsApp orders,
+prices, vouchers, Faiz expenses) is saved in a Cloudflare Durable Object SQLite database that belongs to the Worker, not to the code.
 Shipping a new version replaces the code only; the saved data stays. `npm run deploy` reads every booking before
 and after the deploy and fails loudly if any is missing. Bookings are never deleted by age. NKERP and KRB - 25
 rows older than 120 days are dropped, and each booking keeps its own copy of the group, tour IDs, pax and route

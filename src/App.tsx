@@ -89,6 +89,7 @@ export default function App() {
     save: (a: Partial<Allocation>[]) => run(api.save(a)),
     remove: (id: string) => run(api.remove(id)),
     setTime: (key: string, time: string | null) => run(api.time(key, time)),
+    setPickup: (key: string, time: string) => run(api.daily(key, { pickup: time })),
   }), [run]);
 
   const syncNow = async () => { setSyncing(true); await run(api.sync(), t.synced); setSyncing(false); };
@@ -125,7 +126,7 @@ export default function App() {
           {board && isAcc && <Accounts board={board} flash={flash} />}
         </div>
 
-        {board && day && panel === 'wa' && <WhatsAppPanel board={board} date={day} onClose={() => setPanel(null)} flash={flash} />}
+        {board && day && panel === 'wa' && <WhatsAppPanel board={board} date={day} onClose={() => setPanel(null)} flash={flash} save={(o) => run(api.order(o))} />}
         {board && panel === 'prices' && <PricesPanel board={board} onClose={() => setPanel(null)} save={(s) => run(api.settings(s))} />}
 
         <div className="toast-zone" aria-live="polite">

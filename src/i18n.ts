@@ -46,6 +46,11 @@ const en = {
   priceMissing: 'price needed',
   splitHelp: 'Untick tours that ride in another vehicle.',
   comingDays: 'Coming days', vehiclesTitle: 'Vehicles', nothingComing: 'Nothing booked in the coming days.',
+  pickupTime: 'Pickup time', pickupClear: 'Use the worked-out time', pickupNone: 'No time yet. Type one and it goes on the order.',
+  pickupAuto: (s: string) => `Worked out as ${s}. Type a time to put your own on the order.`,
+  amirPer: 'USD per vehicle', amirRates: 'مع زيارة الامير per vehicle (USD)',
+  orderEdited: 'Edited by hand', orderStale: 'The bookings changed after this message was edited.', orderReset: 'Rebuild from bookings',
+  orderHelp: 'Type in the message to change it. Your wording is saved for this day.',
 };
 
 type Strings = typeof en;
@@ -93,6 +98,11 @@ const ar: Strings = {
   priceMissing: 'بحاجة إلى سعر',
   splitHelp: 'أزل العلامة عن المجموعات التي تركب مركبة أخرى.',
   comingDays: 'الأيام القادمة', vehiclesTitle: 'المركبات', nothingComing: 'لا يوجد شيء في الأيام القادمة.',
+  pickupTime: 'وقت السيارة', pickupClear: 'استخدام الوقت المحسوب', pickupNone: 'لا يوجد وقت. اكتب الوقت ليظهر في الطلب.',
+  pickupAuto: (s) => `الوقت المحسوب ${s}. اكتب وقتاً ليظهر في الطلب.`,
+  amirPer: 'دولار للمركبة', amirRates: 'مع زيارة الامير للمركبة (دولار)',
+  orderEdited: 'معدّل يدوياً', orderStale: 'تغيّرت الحجوزات بعد تعديل هذه الرسالة.', orderReset: 'إعادة الإنشاء من الحجوزات',
+  orderHelp: 'اكتب في الرسالة لتعديلها. يُحفظ تعديلك لهذا اليوم.',
 };
 
 export const STRINGS = { en, ar };

@@ -19,7 +19,7 @@ const FAIZ = 'FAIZ VEHICLES';
 const BOOKINGS = 'Bookings';
 const ACC_HEAD = ['DATE', 'GROUP', 'TOUR ID', 'ROUTE', 'VEHICLE', 'PAX', 'QTY', 'PRICE', 'AMOUNT', 'NIDA', 'VOUCHER NO.', 'IQD', 'USD', 'LINE'];
 const BOOK_HEAD = ['Line', 'Date', 'Time', 'Job', 'Group', 'Tour IDs', 'Pax', 'Route', 'Vehicle', 'Qty', 'Driver', 'Program', 'Price / vehicle',
-  'Price from list', 'Amount', 'Nida', 'Nida amount', 'Voucher', 'Note', 'Updated'];
+  'Price from list', 'Amount', 'Nida', 'Nida amount', 'Voucher', 'Note', 'Updated', 'Ziyarat al-Amir USD'];
 
 const RED = { red: 0.78, green: 0.11, blue: 0.11 };
 
@@ -76,7 +76,7 @@ export async function writeAll(sheets: Sheets, mem: SheetMemory, allocs: Allocat
   const byKey = new Map(jobs.map((j) => [j.key, j]));
   const rows = accountRows(allocs, jobs, s, '0000-00-00', '9999-12-31');
   const acc: unknown[][] = [ACC_HEAD, ...rows.map((r) => [
-    sheetDate(r.date), r.group, r.tourIds, r.route, r.vehicle, r.pax ?? '', r.qty, r.price ?? '', r.amount, r.nidaText, r.voucher, r.iqd, '', r.id,
+    sheetDate(r.date), r.group, r.tourIds, r.route, r.vehicle, r.pax ?? '', r.qty, r.price ?? '', r.amount, r.nidaText, r.voucher, r.iqd, r.usd ?? '', r.id,
   ])];
   const sorted = [...allocs].sort((x, y) => x.date.localeCompare(y.date) || x.createdAt - y.createdAt);
   const book: unknown[][] = [BOOK_HEAD, ...sorted.filter(a => !a.job.startsWith('faiz|')).map((a) => {
@@ -84,7 +84,7 @@ export async function writeAll(sheets: Sheets, mem: SheetMemory, allocs: Allocat
     const v = lineView(a, job, s);
     return [a.id, a.date, v.time ?? '', a.job.split('|')[0], v.groups, v.codes, v.pax || '', v.route, vehicle(a.vehicle).en, a.qty,
       driver(a.driver).en, program(a.program).en, v.price ?? '', v.listed ? 'yes' : '', v.amount, a.nida ? 'yes' : '', v.nidaAmount || '',
-      a.voucher ?? '', a.note ?? '', new Date(a.updatedAt + 3 * 3600_000).toISOString().slice(0, 16).replace('T', ' ')];
+      a.voucher ?? '', a.note ?? '', new Date(a.updatedAt + 3 * 3600_000).toISOString().slice(0, 16).replace('T', ' '), v.amirAmount || ''];
   })];
   const faiz = [faizHeaders, ...sorted.filter(a => a.driver === 'faiz').map(a =>
     faizCells(a, lineView(a, byKey.get(a.job), s), vehicle(a.vehicle).sheet))];

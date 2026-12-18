@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { whatsapp } from '../shared/accounts.ts';
+import { AMIR_AR, whatsapp } from '../shared/accounts.ts';
 import { AMMAR_PRICES, DRIVERS, PROGRAMS, VEHICLES, type VehicleId } from '../shared/catalog.ts';
-import type { BoardState } from '../shared/types.ts';
+import type { BoardState, OrderEdit } from '../shared/types.ts';
 import { useT, type Lang } from './i18n.ts';
 import { Icon } from './icons.tsx';
 import { cx, dayMonth, fmt, weekday } from './util.ts';
@@ -55,16 +55,14 @@ function Sheet({ title, onClose, children, wide }: { title: string; onClose: () 
 
 /* ---------------- WhatsApp order ---------------- */
 
-export function WhatsAppPanel({ board, date, onClose, flash }: { board: BoardState; date: string; onClose: () => void; flash: (s: string) => void }) {
+type SaveOrder = (o: { date: string; lang: string; only?: string; text: string | null; base?: string }) => Promise<boolean>;
+
+export function WhatsAppPanel({ board, date, onClose, flash, save }: { board: BoardState; date: string; onClose: () => void; flash: (s: string) => void; save: SaveOrder }) {
   const { t, lang } = useT();
   const [msgLang, setMsgLang] = useState<Lang>(lang);
   const [only, setOnly] = useState<string | undefined>(undefined);
   const drivers = useMemo(() => DRIVERS.filter((d) => board.allocations.some((a) => a.date === date && !a.job.startsWith('faiz|') && a.driver === d.id)), [board, date]);
-  const text = useMemo(() => whatsapp(date, board.jobs, board.allocations, board.settings, msgLang, only), [board, date, msgLang, only]);
-  const copy = async () => {
-    try { await navigator.clipboard.writeText(text); flash(t.copied); }
-    catch { const ta = document.querySelector<HTMLTextAreaElement>('.wa-text'); ta?.select(); document.execCommand('copy'); flash(t.copied); }
-  };
+  const generated = useMemo(() => whatsapp(date, board.jobs, board.allocations, board.settings, msgLang, only), [board, date, msgLang, only]);
   return (
     <Sheet title={`${t.whatsapp} · ${weekday(date, lang)} ${dayMonth(date, lang)}`} onClose={onClose}>
       <div className="wa-controls">
@@ -85,16 +83,59 @@ export function WhatsAppPanel({ board, date, onClose, flash }: { board: BoardSta
           </div>
         </div>
       </div>
-      <div className="wa-bubble" dir={msgLang === 'ar' ? 'rtl' : 'ltr'}>
-        <textarea className="wa-text" readOnly value={text} rows={Math.min(28, text.split('\n').length + 1)} />
+      <OrderText key={`${date}|${msgLang}|${only ?? ''}`} generated={generated} edit={board.orders?.[`${date}|${msgLang}|${only ?? ''}`]}
+        rtl={msgLang === 'ar'} flash={flash} save={(text) => save({ date, lang: msgLang, only, text, base: generated })} />
+    </Sheet>
+  );
+}
+
+/** The message, editable. What the desk types is saved for that day, language and driver until it is rebuilt from the bookings. */
+function OrderText({ generated, edit, rtl, flash, save }: {
+  generated: string; edit?: OrderEdit; rtl: boolean; flash: (s: string) => void; save: (text: string | null) => Promise<boolean>;
+}) {
+  const { t } = useT();
+  const source = edit?.text ?? generated;
+  const [text, setText] = useState(source);
+  const [dirty, setDirty] = useState(false);
+  // follow the bookings (the board reloads every 20 seconds) until the desk starts typing
+  useEffect(() => { if (!dirty) setText(source); }, [source, dirty]);
+  const latest = useRef(text);
+  latest.current = text;
+  const keep = async () => {
+    if (!dirty) return;
+    const sent = text;
+    // typing that continued while the save was on its way stays in the box
+    if (sent === source || (await save(sent.trim() && sent !== generated ? sent : null) && latest.current === sent)) setDirty(false);
+  };
+  // closing the sheet or switching driver or language keeps what was typed, like leaving the box does
+  const keepRef = useRef(keep);
+  keepRef.current = keep;
+  useEffect(() => () => { void keepRef.current(); }, []);
+  const reset = async () => { if (!edit || await save(null)) { setDirty(false); setText(generated); } };
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(text); flash(t.copied); }
+    catch { const ta = document.querySelector<HTMLTextAreaElement>('.wa-text'); ta?.select(); document.execCommand('copy'); flash(t.copied); }
+  };
+  const edited = dirty ? text !== generated : !!edit;
+  return (
+    <>
+      <div className="wa-bubble" dir={rtl ? 'rtl' : 'ltr'}>
+        <textarea className="wa-text" aria-label={t.whatsapp} value={text} rows={Math.min(28, text.split('\n').length + 1)}
+          onChange={(e) => { setText(e.target.value); setDirty(true); }} onBlur={keep} />
       </div>
+      {edited ? (
+        <p className="wa-edited">
+          <span><Icon name="check" size={14} /> {t.orderEdited}{edit && edit.base !== generated && <em className="warn"> · {t.orderStale}</em>}</span>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={reset}>{t.orderReset}</button>
+        </p>
+      ) : <p className="help">{t.orderHelp}</p>}
       <div className="sheet-foot">
         <button type="button" className="btn" onClick={copy}><Icon name="copy" size={16} /> {t.copy}</button>
         <a className="btn btn-wa" href={`https://wa.me/?text=${encodeURIComponent(text)}`} target="_blank" rel="noreferrer">
           <Icon name="whatsapp" size={18} /> {t.openWhatsApp}
         </a>
       </div>
-    </Sheet>
+    </>
   );
 }
 
@@ -106,8 +147,10 @@ export function PricesPanel({ board, onClose, save }: { board: BoardState; onClo
   const { t, lang } = useT();
   const [grid, setGrid] = useState(() => structuredClone(board.settings.prices));
   const [nida, setNida] = useState(() => ({ ...board.settings.nida }));
+  const [amir, setAmir] = useState(() => ({ ...board.settings.amir }));
   const [busy, setBusy] = useState(false);
-  const dirty = JSON.stringify(grid) !== JSON.stringify(board.settings.prices) || JSON.stringify(nida) !== JSON.stringify(board.settings.nida);
+  const dirty = JSON.stringify(grid) !== JSON.stringify(board.settings.prices) || JSON.stringify(nida) !== JSON.stringify(board.settings.nida)
+    || JSON.stringify(amir) !== JSON.stringify(board.settings.amir);
   return (
     <Sheet title={`${t.prices} · حجي عمار`} onClose={onClose} wide>
       <p className="help">{t.pricesHelp}</p>
@@ -149,9 +192,20 @@ export function PricesPanel({ board, onClose, save }: { board: BoardState; onClo
           ))}
         </div>
       </div>
+      <div className="field nida-rates">
+        <span>{t.amirRates}</span>
+        <div className="f-row">
+          {(['bus', 'coaster28', 'coaster'] as VehicleId[]).map((v) => (
+            <label className="field" key={v}>
+              <span>{lang === 'ar' ? VEHICLES.find((x) => x.id === v)!.ar : VEHICLES.find((x) => x.id === v)!.en}</span>
+              <input inputMode="numeric" aria-label={`${AMIR_AR} ${v}`} value={fmt(amir[v] ?? 0)} onChange={(e) => setAmir((n) => ({ ...n, [v]: Number(e.target.value.replace(/\D/g, '')) || 0 }))} />
+            </label>
+          ))}
+        </div>
+      </div>
       <div className="sheet-foot">
         <button type="button" className="btn btn-ghost" disabled={busy} onClick={async () => { setBusy(true); if (await save({ reset: true })) { setGrid(structuredClone(AMMAR_PRICES)); onClose(); } setBusy(false); }}>{t.resetPrices}</button>
-        <button type="button" className="btn btn-primary" disabled={busy || !dirty} onClick={async () => { setBusy(true); if (await save({ prices: grid, nida })) onClose(); setBusy(false); }}>{busy ? t.saving : t.save}</button>
+        <button type="button" className="btn btn-primary" disabled={busy || !dirty} onClick={async () => { setBusy(true); if (await save({ prices: grid, nida, amir })) onClose(); setBusy(false); }}>{busy ? t.saving : t.save}</button>
       </div>
     </Sheet>
   );

@@ -91,7 +91,9 @@ export function airportPlan(jobs: Job[], allocations: Allocation[], suggest = tr
         out.qty -= qty;
         back.qty -= qty;
         pairs.push({out,back,vehicle,qty,wait:back.at-out.at});
-        for (const l of [out,back]) if (!l.booking) add(defaults.get(l.job.key)!, vehicle,qty);
+        // مرجع is planned from the departure: an arrival is always suggested its own vehicle
+        if (!out.booking) add(defaults.get(out.job.key)!, vehicle,qty);
+        if (!back.booking) add(defaults.get(back.job.key)!, back.vehicle,qty);
       }
     }
   }

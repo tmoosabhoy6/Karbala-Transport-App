@@ -53,6 +53,7 @@ export function Accounts({ board, flash }: { board: BoardState; flash: (s: strin
     return [...m].sort((x, y) => y[1].iqd - x[1].iqd);
   }, [rows]);
   const nida = rows.filter((r) => r.nida).reduce((s, r) => s + r.iqd, 0);
+  const usd = rows.reduce((s, r) => s + (r.usd ?? 0), 0);
 
   return (
     <div className="accounts">
@@ -115,7 +116,7 @@ export function Accounts({ board, flash }: { board: BoardState; flash: (s: strin
                   <tfoot>
                     <tr>
                       <td colSpan={11} className="r">{t.grandTotal} · {rows.length} {t.rows}</td>
-                      <td className="num total">{fmt(total)}</td><td />
+                      <td className="num total">{fmt(total)}</td><td className="num total">{usd ? fmt(usd) : ''}</td>
                     </tr>
                   </tfoot>
                 </table>
@@ -143,6 +144,7 @@ export function Accounts({ board, flash }: { board: BoardState; flash: (s: strin
                   <h3>{t.vehicle}</h3>
                   {byVehicle.map(([v, x]) => <div key={v} className="sum-row static"><b>{v}</b><span>× {x.qty}</span><i className="money-i">{fmt(x.iqd)}</i></div>)}
                   {nida > 0 && <div className="sum-row static"><b>NIDA</b><span /><i className="money-i">{fmt(nida)}</i></div>}
+                  {usd > 0 && <div className="sum-row static"><b>ZIYARAT AL-AMIR</b><span>USD</span><i className="money-i">${fmt(usd)}</i></div>}
                 </div>
               )}
               <p className="help">{t.accountsHelp}</p>
@@ -183,8 +185,8 @@ function DayRows({ date, rows, onVoucher, dayLabel }: { date: string; rows: Acco
           <td className="num">{fmt(r.amount)}</td>
           <td className="c">{r.nidaText}</td>
           <td className="c voucher"><Voucher row={r} onSave={onVoucher} /></td>
-          <td className="num strong">{fmt(r.iqd)}</td>
-          <td />
+          <td className="num strong">{r.usd ? '' : fmt(r.iqd)}</td>
+          <td className="num strong">{r.usd ? fmt(r.usd) : ''}</td>
         </tr>
       ))}
     </>

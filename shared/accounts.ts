@@ -40,6 +40,13 @@ export function accountRows(allocs: Allocation[], jobs: Job[], s: Settings, from
         iqd: v.nidaAmount, missingPrice: false,
       });
     }
+    if (v.amirAmount > 0) {
+      rows.push({
+        id: `${a.id}#amir`, alloc: a.id, nida: true, date: a.date, group: 'ZIYARAT AL-AMIR', tourIds: '-', route: '', vehicle: veh, pax: null,
+        qty: a.qty, price: null, amount: 0, nidaText: '', voucher: a.amirVoucher ?? a.voucher ?? '', iqd: 0, usd: v.amirAmount,
+        missingPrice: false,
+      });
+    }
   }
   return rows;
 }
@@ -54,18 +61,23 @@ export function sheetDate(d: string) {
 
 export type Lang = 'en' | 'ar';
 
+/** The desk's own spelling, as it types it on the order. */
+export const AMIR_AR = 'مع زيارة الامير';
+
 const W = {
   en: {
     arrival: 'Arrivals', departure: 'Departures', kn: 'Karbala → Najaf',
     atrafK: 'Atraf Karbala', atrafB: 'Atraf Baghdad', musayyab: 'Musayyab', private: 'Private',
     pickup: 'pickup from', drop: 'departure to', knRun: 'Karbala to Najaf', at: 'at', back: ', return at',
     BA: 'Baghdad airport', NA: 'Najaf airport', SF: 'Safwan', OT: '', none: 'Nothing booked for this day yet.',
+    amir: 'with Ziyarat al-Amir',
   },
   ar: {
     arrival: 'الاستلام', departure: 'المغادرة', kn: 'كربلاء ← النجف',
     atrafK: 'اطراف كربلاء', atrafB: 'برنامج بغداد', musayyab: 'أولاد مسلم', private: 'حجز خاص',
     pickup: 'استلام من', drop: 'مغادرة الى', knRun: 'من كربلاء الى النجف', at: 'الساعة', back: ' ومرجع الساعة',
     BA: 'مطار بغداد', NA: 'مطار النجف', SF: 'سفوان', OT: '', none: 'لا يوجد حجز لهذا اليوم بعد.',
+    amir: AMIR_AR,
   },
 } as const;
 
@@ -126,6 +138,8 @@ export function whatsapp(date: string, jobs: Job[], allocs: Allocation[], s: Set
     } else if (type === 'kn') text += `${w.knRun}${clock}`;
     else if (type === 'private') { const v = lineView(a, byKey.get(a.job), s); text += `${[v.groups, v.route].filter(Boolean).join(' · ') || head}${clock}`; }
     else text += `${head}${clock}`;
+    // the toggle writes it once, also on bookings where the desk had typed it as the note
+    if (a.amir && a.driver !== 'faiz' && !/زيارة ال[اأ]مير/.test(a.note ?? '')) text += ` ${w.amir}`;
     if (a.note) text += ` · ${a.note}`;
     if (!only) text += ` — ${name(a.driver, DRIVERS)}`;
     (sections.get(head) ?? sections.set(head, []).get(head)!).push(text);

@@ -248,6 +248,11 @@ legend small { font-weight: 400; color: var(--ink-3); margin-inline-start: 6px; 
 .wa-bubble { background: #e7f3ec; border-radius: var(--r-lg); padding: 12px; }
 .wa-text { width: 100%; border: 0; background: #fff; border-radius: 12px; padding: 14px; font-size: 14px; line-height: 1.55; resize: vertical; box-shadow: 0 1px 1px rgba(0,0,0,.06); }
 .wa-text:focus { outline: 2px solid var(--wa); }
+.wa-edited { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin: 0; font-size: 13.5px; color: var(--ink-2); }
+.wa-edited > span { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.timefix.pickup { flex-wrap: wrap; }
+.timefix.pickup .timefix-in { align-items: center; font-weight: 600; }
+.timefix.pickup small { color: var(--ink-3); }
 
 .table-scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); }
 .prices { border-collapse: collapse; width: 100%; font-size: 13.5px; }

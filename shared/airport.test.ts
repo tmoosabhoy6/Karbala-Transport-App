@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { airportPlan, fleet, returnQuantities } from './airport.ts';
-import { returnTag, whatsapp } from './accounts.ts';
+import { accountRows, returnTag, whatsapp } from './accounts.ts';
 import { buildJobs, DEFAULT_SETTINGS, lineView } from './barnamaj.ts';
 import { VEHICLES } from './catalog.ts';
 import { dailyJobs, seats } from './daily.ts';
@@ -54,7 +54,9 @@ test('wait starts at estimated airport drop-off, honors pickup edits and ends at
       const plan = airportPlan(raw,[]);
       assert.equal(plan.pairs.length,n);
       const arrival = raw.find(j=>j.type==='arrival')!;
-      assert.equal(plan.defaults.get(arrival.key)![0].vehicle,n?'coaster':'carnival');
+      // the arrival keeps its own vehicle: مرجع is planned and shown on the departure only
+      assert.equal(plan.defaults.get(arrival.key)![0].vehicle,'carnival');
+      assert.equal(plan.defaults.get(raw.find(j=>j.type==='departure')!.key)![0].vehicle,'coaster');
     }
   }
 });
@@ -116,4 +118,39 @@ test('overnight return tag identifies the next day',()=>{
   const raw = jobs([row('D','03:15',7,'NA',next)],[row('A','01:10',7,'NA',next)]);
   assert.deepEqual(airportPlan(raw,[]).pairs.map(returnTag),
     ['1 هايس مغادرة مطار النجف الساعة 10:15 ليلا ومرجع الساعة 1:10 صباحا من اليوم التالي']);
+});
+
+test('a typed pickup goes on the order for arrivals and Atraf, exactly as typed',()=>{
+  const krb = {[day]:{date:day,atraf:40,baghdad:0,atrafTours:[],baghdadTours:[]}};
+  const raw = buildJobs({arrival:[row('A','15:05',10)],departure:[],transfer:[]},krb,{},[],day,day);
+  const lines = raw.map(j=>book(j));
+  assert.match(whatsapp(day,raw,lines,DEFAULT_SETTINGS,'ar',undefined),/استلام من مطار النجف الساعة 3:00 عصرا/);
+  assert.doesNotMatch(whatsapp(day,raw,lines,DEFAULT_SETTINGS,'ar'),/اطراف كربلاء الساعة/);
+  const typed = dailyJobs(raw,{[raw.find(j=>j.type==='arrival')!.key]:{pickup:'15:40'},['atrafK|'+day]:{pickup:'06:45'}});
+  const msg = whatsapp(day,typed,lines,DEFAULT_SETTINGS,'ar');
+  assert.match(msg,/استلام من مطار النجف الساعة 3:40 عصرا/);
+  assert.match(msg,/اطراف كربلاء الساعة 6:45 صباحا/);
+});
+
+test('مع زيارة الامير adds USD per vehicle beside the dinar fare and is written on the order once',()=>{
+  const raw = jobs([row('D','16:10',60)],[row('A','20:00',10)]);
+  const [dep,arr] = ['departure','arrival'].map(type=>raw.find(j=>j.type===type)!);
+  const bus = {...book(dep,2),vehicle:'bus' as const,amir:true,noReturn:true};
+  const view = lineView(bus,dep,DEFAULT_SETTINGS);
+  assert.deepEqual([view.amount,view.amirRate,view.amirAmount],[440000,20,40]);
+  assert.equal(lineView({...bus,vehicle:'coaster',qty:1},dep,DEFAULT_SETTINGS).amirAmount,30);
+  assert.equal(lineView({...bus,vehicle:'coaster28',qty:1},arr,DEFAULT_SETTINGS).amirAmount,30);
+  assert.equal(lineView({...bus,vehicle:'hiace',qty:3,amirRate:15},dep,DEFAULT_SETTINGS).amirAmount,45);
+  assert.equal(lineView({...bus,vehicle:'hiace'},dep,DEFAULT_SETTINGS).amirAmount,0);
+  assert.equal(lineView({...bus,amir:false},dep,DEFAULT_SETTINGS).amirAmount,0);
+  assert.equal(lineView({...bus,driver:'faiz'},dep,DEFAULT_SETTINGS).amirAmount,0);
+  const rows = accountRows([bus],raw,DEFAULT_SETTINGS,day,next);
+  assert.deepEqual(rows.map(r=>[r.id,r.group,r.iqd,r.usd]),[[bus.id,'D',440000,undefined],[bus.id+'#amir','ZIYARAT AL-AMIR',0,40]]);
+  const coaster = {...book(arr),vehicle:'coaster' as const,amir:true,noReturn:true};
+  const msg = whatsapp(day,raw,[bus,coaster],DEFAULT_SETTINGS,'ar','ammar');
+  assert.match(msg,/كوستر استلام من مطار النجف الساعة 8:00 ليلا مع زيارة الامير$/m);
+  assert.match(msg,/2 باص مغادرة الى مطار النجف الساعة 11:00 صباحا مع زيارة الامير$/m);
+  const noted = whatsapp(day,raw,[{...bus,note:'مع زيارة الامير'}],DEFAULT_SETTINGS,'ar','ammar');
+  assert.equal(noted.match(/زيارة الامير/g)?.length,1);
+  assert.match(whatsapp(day,raw,[bus],DEFAULT_SETTINGS,'en','ammar'),/with Ziyarat al-Amir/);
 });

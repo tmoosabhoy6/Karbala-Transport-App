@@ -65,6 +65,8 @@ export interface Allocation {
   price: number | null;
   nida: boolean;
   nidaRate?: number | null;
+  amir?: boolean;        // مع زيارة الامير: a USD add-on per vehicle on an airport run
+  amirRate?: number | null; // typed USD per vehicle when the vehicle has no set rate
   tours?: string[];      // tour codes this line carries; absent = the whole job
   pax?: number | null;   // typed pax (Musayyab, private, or a split by hand)
   group?: string;        // private / Musayyab label
@@ -73,6 +75,7 @@ export interface Allocation {
   time?: string;         // private: pickup time
   voucher?: string;
   nidaVoucher?: string;
+  amirVoucher?: string;
   note?: string;
   snap?: { groups: string; codes: string; pax: number; route: string; time?: string };
   createdAt: number;
@@ -82,6 +85,7 @@ export interface Allocation {
 export interface Settings {
   prices: Record<string, Partial<Record<VehicleId, number>>>;
   nida: Partial<Record<VehicleId, number>>;
+  amir: Partial<Record<VehicleId, number>>; // مع زيارة الامير, USD per vehicle
   daysAhead: number;
 }
 
@@ -119,10 +123,15 @@ export interface AccountRow {
   nidaText: string;
   voucher: string;
   iqd: number;
+  usd?: number;          // مع زيارة الامير is charged in USD
   missingPrice: boolean;
 }
 
+/** A WhatsApp order the desk edited by hand, and the generated text it was edited from. */
+export interface OrderEdit { text: string; base: string; at: number }
+
 export interface BoardState {
+  orders: Record<string, OrderEdit>; // "date|lang|driver" → the edited message
   now: number;
   today: string;
   from: string;

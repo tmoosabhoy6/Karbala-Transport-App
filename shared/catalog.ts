@@ -80,6 +80,9 @@ export const AMMAR_PRICES: Record<ProgramId, PriceRow> = {
 /** Nida per vehicle, IQD. Buses and coasters are flat; other vehicles take a typed amount. */
 export const NIDA: Partial<Record<VehicleId, number>> = { bus: 200_000, coaster28: 180_000, coaster: 180_000 };
 
+/** مع زيارة الامير (Najaf ziyarat on an airport run), USD per vehicle. Other vehicles take a typed amount. */
+export const AMIR: Partial<Record<VehicleId, number>> = { bus: 20, coaster28: 30, coaster: 30 };
+
 export const vehicle = (id: string) => VEHICLES.find((v) => v.id === id) ?? VEHICLES[2];
 export const driver = (id: string) => DRIVERS.find((d) => d.id === id) ?? DRIVERS[0];
 export const program = (id: string) => PROGRAMS.find((p) => p.id === id) ?? PROGRAMS[PROGRAMS.length - 1];

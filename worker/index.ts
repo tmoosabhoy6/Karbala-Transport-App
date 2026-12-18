@@ -11,7 +11,7 @@ import { validFaiz } from '../shared/faiz.ts';
 import { accountRows } from '../shared/accounts.ts';
 import { addDays, buildJobs, DEFAULT_SETTINGS, lineView, type Lists } from '../shared/barnamaj.ts';
 import { DRIVERS, PROGRAMS, VEHICLES } from '../shared/catalog.ts';
-import type { Allocation, BoardState, KrbDay, Settings, SyncEvent, SyncStatus } from '../shared/types.ts';
+import type { Allocation, BoardState, KrbDay, OrderEdit, Settings, SyncEvent, SyncStatus } from '../shared/types.ts';
 import { Sheets } from './google.ts';
 import { headingRows, KRB_TAB, parseKrb } from './krb.ts';
 import { LIST_NAMES, Nkerp, rowsFromList, type ListName } from './nkerp.ts';
@@ -86,7 +86,7 @@ export class Transport extends DurableObject<Env> {
     const s = this.get<Partial<Settings>>('settings', {});
     const prices = { ...DEFAULT_SETTINGS.prices };
     for (const [k, v] of Object.entries(s.prices ?? {})) prices[k as keyof typeof prices] = { ...prices[k as keyof typeof prices], ...v };
-    return { ...DEFAULT_SETTINGS, ...s, prices, nida: { ...DEFAULT_SETTINGS.nida, ...(s.nida ?? {}) } };
+    return { ...DEFAULT_SETTINGS, ...s, prices, nida: { ...DEFAULT_SETTINGS.nida, ...(s.nida ?? {}) }, amir: { ...DEFAULT_SETTINGS.amir, ...(s.amir ?? {}) } };
   }
 
   private allocs() { return this.get<Allocation[]>('allocs', []); }
@@ -149,6 +149,7 @@ export class Transport extends DurableObject<Env> {
     for (const [d, v] of Object.entries(krbAll)) if (d >= f && d <= e) krb[d] = v;
     return {
       now: Date.now(), today: t, from: f, to: e, jobs: this.jobs(f, e),
+      orders: Object.fromEntries(Object.entries(this.get<Record<string, OrderEdit>>('orders', {})).filter(([k]) => k.slice(0, 10) >= f && k.slice(0, 10) <= e)),
       allocations: this.allocs().filter((a) => a.date >= f && a.date <= e),
       times: this.get('times', {}), krb, settings: s,
       sync: { ...this.get<SyncStatus>('sync', {}), running: Boolean(this.running), sheetUrl: this.env.SHEET_ID ? `https://docs.google.com/spreadsheets/d/${this.env.SHEET_ID}/edit` : undefined },
@@ -327,7 +328,8 @@ export class Transport extends DurableObject<Env> {
     if (path === 'daily' && req.method === 'POST') {
       const board = this.board();
       const job = board.jobs.find(j => j.key === body.key);
-      if (!job || job.section !== 'airport') return json({ error: 'Movement unavailable' }, 400);
+      // A pickup time can be typed for any job; joins, accommodation and tags belong to the airport sheet.
+      if (!job || (job.section !== 'airport' && ['joined','accommodation','tags'].some(k => k in body))) return json({ error: 'Movement unavailable' }, 400);
       const records = this.get<Record<string, DailyFields>>('daily', {});
       const fields = { ...records[job.key] };
       if (Array.isArray(body.joined)) {
@@ -377,12 +379,13 @@ export class Transport extends DurableObject<Env> {
         };
         if (!VEHICLES.some(v => v.id === line.vehicle) || !DRIVERS.some(d => d.id === line.driver)
           || !PROGRAMS.some(p => p.id === line.program) || !Number.isSafeInteger(line.qty) || line.qty < 1
-          || ![line.price,line.pax,line.nidaRate].every(x => x == null || (Number.isSafeInteger(x) && x >= 0))
+          || ![line.price,line.pax,line.nidaRate,line.amirRate].every(x => x == null || (Number.isSafeInteger(x) && x >= 0))
           || (line.faiz != null && !validFaiz(line.faiz))) return json({ error: 'Invalid booking' }, 400);
         if (line.driver !== 'faiz' && a.faiz) return json({ error: 'Faiz expenses require a Faiz vehicle' }, 400);
         if (line.driver === 'faiz') {
           line.price = 0;
           line.nida = false;
+          line.amir = false;
           line.faiz ??= {};
         } else if (prev?.driver === 'faiz') {
           if (Object.values(prev.faiz ?? {}).some(x => typeof x === 'object' ? Object.values(x).some(Boolean) : Boolean(x))) return json({ error: 'Clear Faiz details before changing supplier' }, 409);
@@ -419,10 +422,10 @@ export class Transport extends DurableObject<Env> {
       const voucher = String(body.voucher ?? '').trim().slice(0, 40);
       const allocs = this.allocs();
       for (const id of ids) {
-        const [aid, nida] = id.split('#');
+        const [aid, extra] = id.split('#');
         const a = allocs.find((x) => x.id === aid);
         if (!a) continue;
-        if (nida) a.nidaVoucher = voucher; else a.voucher = voucher;
+        if (extra === 'amir') a.amirVoucher = voucher; else if (extra) a.nidaVoucher = voucher; else a.voucher = voucher;
         a.updatedAt = Date.now();
       }
       this.put('allocs', allocs);
@@ -443,11 +446,23 @@ export class Transport extends DurableObject<Env> {
       after();
       return reply();
     }
+    if (path === 'order' && req.method === 'POST') {
+      // The WhatsApp order as the desk edited it, kept per day, language and driver. No text = back to the generated one.
+      const only = typeof body.only === 'string' ? body.only : '';
+      if (!isDate(body.date) || !['en','ar'].includes(body.lang) || (only && !DRIVERS.some(d => d.id === only))) return json({ error: 'Invalid order' }, 400);
+      const orders = { ...this.get<Record<string, OrderEdit>>('orders', {}) };
+      const key = `${body.date}|${body.lang}|${only}`;
+      if (typeof body.text === 'string' && body.text.trim()) orders[key] = { text: body.text.slice(0, 8000), base: String(body.base ?? '').slice(0, 8000), at: Date.now() };
+      else delete orders[key];
+      this.put('orders', orders);
+      return reply();
+    }
     if (path === 'settings' && req.method === 'POST') {
       const cur = this.get<Partial<Settings>>('settings', {});
       if (body.prices) cur.prices = { ...(cur.prices ?? {}), ...body.prices };
       if (body.nida) cur.nida = { ...(cur.nida ?? {}), ...body.nida };
-      if (body.reset) { delete cur.prices; delete cur.nida; }
+      if (body.amir) cur.amir = { ...(cur.amir ?? {}), ...body.amir };
+      if (body.reset) { delete cur.prices; delete cur.nida; delete cur.amir; }
       this.put('settings', cur);
       this.snapshot();
       after();

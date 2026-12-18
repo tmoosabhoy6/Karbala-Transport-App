@@ -173,7 +173,8 @@ function DaySummary({ b, date, onSelect, flash }: { b: BoardState; date: string;
   }, [b, date]);
   const [msgLang, setMsgLang] = useState<Lang>(lang);
   useEffect(() => setMsgLang(lang), [lang]);
-  const text = useMemo(() => whatsapp(date, b.jobs, b.allocations, b.settings, msgLang), [b, date, msgLang]);
+  // the order as the desk edited it on the WhatsApp screen, else the one built from the bookings
+  const text = useMemo(() => b.orders?.[`${date}|${msgLang}|`]?.text ?? whatsapp(date, b.jobs, b.allocations, b.settings, msgLang), [b, date, msgLang]);
   const copy = async () => { try { await navigator.clipboard.writeText(text); flash(t.copied); } catch { flash(t.copied); } };
 
   return (

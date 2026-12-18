@@ -1,6 +1,7 @@
 import { airportPlan, fleet, returnProgram, returnQuantities, type VehicleCount } from '../shared/airport.ts';
 import { remainingSeats, seats, transferLoads } from '../shared/daily.ts';
 import { useEffect, useRef, useState } from 'react';
+import { AMIR_AR } from '../shared/accounts.ts';
 import { ampm, defaultNida, lineView, parseClock } from '../shared/barnamaj.ts';
 import { DRIVERS, PROGRAMS, VEHICLES, listPrice, type DriverId, type ProgramId, type VehicleId } from '../shared/catalog.ts';
 import type { Allocation, Job, Settings } from '../shared/types.ts';
@@ -12,6 +13,7 @@ export interface Actions {
   save: (a: Partial<Allocation>[]) => Promise<boolean>;
   remove: (id: string) => Promise<boolean>;
   setTime: (key: string, time: string | null) => Promise<boolean>;
+  setPickup: (key: string, time: string) => Promise<boolean>;
 }
 
 export const ICON: Record<string, IconName> = {
@@ -76,7 +78,7 @@ export function JobCard({ job, allocs, settings, selected, onSelect, index = 0, 
     if (booked && !wasBooked.current) { setFresh(true); const h = setTimeout(() => setFresh(false), 900); wasBooked.current = booked; return () => clearTimeout(h); }
     wasBooked.current = booked;
   }, [booked]);
-  const c = clock(job.time);
+  const c = clock(job.type === 'arrival' ? job.time : job.daily?.pickup || job.time);
   return (
     <button type="button" onClick={onSelect} aria-pressed={selected}
       className={cx('card', `tone-${TONE[job.type]}`, selected && 'is-sel', booked && 'is-booked', job.needsTime && 'needs-time', wide && 'wide')}
@@ -119,7 +121,7 @@ export function JobDetail({ jobs, job, allocs, settings, actions, onClose }: { j
   const [adding, setAdding] = useState(mine.length === 0);
   const [editing, setEditing] = useState<string | null>(null);
   useEffect(() => { setAdding(allocs.filter((a) => a.job === job.key).length === 0); setEditing(null); }, [job.key]); // eslint-disable-line react-hooks/exhaustive-deps
-  const c = clock(job.time);
+  const c = clock(job.type === 'arrival' ? job.time : job.daily?.pickup || job.time);
   return (
     <div className={cx('detail', `tone-${TONE[job.type]}`)}>
       <div className="detail-head">
@@ -136,6 +138,7 @@ export function JobDetail({ jobs, job, allocs, settings, actions, onClose }: { j
         <span><small>{t.route}</small><b dir="ltr">{job.route || '—'}</b></span>
         <span><small>{t.amount}</small><b className={cx('money-b', missing && 'warn')}>{vehicles ? (missing ? t.priceMissing : fmt(amount)) : '—'}</b></span>
       </div>
+      {job.type !== 'private' && <Pickup job={job} actions={actions} />}
       {job.type === 'departure' && job.flightTime && (
         <p className="detail-note"><Icon name="plane" size={14} /> {job.flight} · {t.flightAt} {(job.flightTimes ?? [job.flightTime]).map(ampm).join(" / ")} · {weekday(job.flightDate!, lang)} {dayMonth(job.flightDate!, lang)}</p>
       )}
@@ -162,8 +165,8 @@ export function JobDetail({ jobs, job, allocs, settings, actions, onClose }: { j
 
       <div className="detail-sec">
         <h3>{t.vehiclesTitle} {vehicles > 0 && <small>{vehicles}</small>}</h3>
-        {plan?.pairs.filter(p => p.out.job.key === job.key || p.back.job.key === job.key).map((p,i) => {
-          const other = job.type === 'departure' ? p.back.job : p.out.job;
+        {plan?.pairs.filter(p => p.out.job.key === job.key).map((p,i) => {
+          const other = p.back.job;
           const confirmed = p.out.booking && p.back.booking;
           const fare = listPrice(settings.prices,p.out.booking?.driver ?? p.back.booking?.driver ?? 'ammar',returnProgram(job),p.vehicle);
           return <p key={i} className="detail-note">
@@ -195,11 +198,12 @@ function LineSummary({ a, job, settings, onEdit }: { a: Allocation; job: Job; se
     <div className="line">
       <span className="line-veh"><Icon name="bus" size={16} /> <b>{a.qty} × {vName(a.vehicle, lang)}</b></span>
       <span className="line-drv">{dName(a.driver)}{lang === 'en' && <small> {dNameEn(a.driver)}</small>}</span>
-      <span className="line-prog">{pName(a.program, lang)}{!!a.returnQty && <> · مرجع {a.returnQty}/{a.qty} · {job.type==='departure' ? pName(returnProgram(job),lang) : lang==='ar'?'مشمول بالمغادرة':'Included in departure'}</>}</span>
+      <span className="line-prog">{pName(a.program, lang)}{!!a.returnQty && (job.type==='departure' ? <> · مرجع {a.returnQty}/{a.qty} · {pName(returnProgram(job),lang)}</> : <> · {lang==='ar'?'مشمول بالمغادرة':'Included in departure'} {a.returnQty}/{a.qty}</>)}</span>
       {a.tours?.length ? <span className="line-tours">{v.codes} · {v.pax} {t.pax}</span> : null}
       <span className="line-money">
         {v.price == null ? <em className="warn">{t.priceMissing}</em> : <>{fmt(v.amount)}</>}
         {a.nida && v.nidaAmount > 0 && <small> + {t.nida} {fmt(v.nidaAmount)}</small>}
+        {v.amirAmount > 0 && <small> + <span lang="ar">{AMIR_AR}</span> ${fmt(v.amirAmount)}</small>}
       </span>
       {a.note && <span className="line-note">{a.note}</span>}
       <button type="button" className="btn btn-ghost btn-sm" onClick={onEdit}>{t.edit}</button>
@@ -216,6 +220,8 @@ interface Choice {
   price: number | null;
   nida: boolean;
   nidaRate: number | null;
+  amir: boolean;
+  amirRate: number | null;
 }
 
 export function LineEditor({ job, initial, settings, actions, onDone, extra, remaining, suggested, jobs, allocs }: {
@@ -227,7 +233,7 @@ export function LineEditor({ job, initial, settings, actions, onDone, extra, rem
   const ar = lang === 'ar';
   const choice = (vehicle: VehicleId, driver: DriverId = 'ammar'): Choice => ({
     vehicle, driver, qty: job.type === 'kn' && vehicle === 'coaster' ? Math.max(1,Math.ceil((remaining ?? job.pax) / 20)) : 1,
-    price: null, nida: driver !== 'faiz' && defaultNida(job, vehicle), nidaRate: null,
+    price: null, nida: driver !== 'faiz' && defaultNida(job, vehicle), nidaRate: null, amir: false, amirRate: null,
   });
   const airport = job.type === 'arrival' || job.type === 'departure';
   const standalone = fleet(remaining ?? job.pax);
@@ -237,7 +243,7 @@ export function LineEditor({ job, initial, settings, actions, onDone, extra, rem
   const [noReturn,setNoReturn] = useState(initial?.noReturn ?? false);
   const [editedLines, setLines] = useState<Choice[] | null>(() => initial ? [{
     vehicle: initial.vehicle, qty: initial.qty, driver: initial.driver, price: initial.price,
-    nida: initial.nida, nidaRate: initial.nidaRate ?? null,
+    nida: initial.nida, nidaRate: initial.nidaRate ?? null, amir: !!initial.amir, amirRate: initial.amirRate ?? null,
   }] : null);
   const lines = editedLines ?? (airport ? choices(noReturn ? standalone : suggested ?? standalone) : [choice(job.vehicle)]);
   const [prog, setProg] = useState<ProgramId>(initial?.program ?? job.program);
@@ -259,7 +265,7 @@ export function LineEditor({ job, initial, settings, actions, onDone, extra, rem
   const update = (i: number, patch: Partial<Choice>) => setLines(lines.map((l,n) => n === i ? {...l,...patch} : l));
   const toggle = (v: VehicleId) => {
     const next = choice(v, lines[0]?.driver);
-    if (initial) setLines([{...next, qty: lines[0].qty}]);
+    if (initial) setLines([{...next, qty: lines[0].qty, amir: lines[0].amir}]);
     else if (lines.some(l => l.vehicle === v)) setLines(lines.filter(l => l.vehicle !== v));
     else setLines([...lines, next]);
   };
@@ -274,6 +280,7 @@ export function LineEditor({ job, initial, settings, actions, onDone, extra, rem
   }
   const views = preview.map(a=>lineView(a,job,settings));
   const total = views.reduce((sum,v)=>sum+v.amount+v.nidaAmount,0);
+  const usd = views.reduce((sum,v)=>sum+v.amirAmount,0);
 
   const submit = async () => {
     const clockTime = time.trim() ? parseClock(time) : '';
@@ -309,11 +316,11 @@ export function LineEditor({ job, initial, settings, actions, onDone, extra, rem
       )}
       {airport && <>
         <strong>{ar ? 'عدد الركاب مع السامان' : 'Passenger limits with full luggage'}</strong>
-        <label><input type="checkbox" checked={!noReturn} onChange={e=>setNoReturn(!e.target.checked)} /> {ar ? 'السماح بالمرجع · انتظار حتى ٥ ساعات' : 'Allow مرجع · up to 5 hours at the airport'}</label>
-        {!noReturn && prog === job.program && lines.some(l=>l.driver === 'ammar' && l.price == null) &&
+        {job.type === 'departure' && <label><input type="checkbox" checked={!noReturn} onChange={e=>setNoReturn(!e.target.checked)} /> {ar ? 'السماح بالمرجع · انتظار حتى ٥ ساعات' : 'Allow مرجع · up to 5 hours at the airport'}</label>}
+        {job.type === 'departure' && !noReturn && prog === job.program && lines.some(l=>l.driver === 'ammar' && l.price == null) &&
           <label><input type="checkbox" checked={returnFare} onChange={e=>setReturnFare(e.target.checked)} /> {ar ?
-            'سعر مرجع واحد عند تأكيد الطرفين بسعر القائمة. يُحسب النداء بشكل منفصل.' :
-            'One return fare on departure when both legs use this option and list prices. Nida stays separate.'}</label>}
+            'سعر مرجع واحد عندما ترجع نفس السيارة باستلام بسعر القائمة. يُحسب النداء بشكل منفصل.' :
+            'One return fare when the same vehicle brings an arrival back at list prices. Nida stays separate.'}</label>}
       </>}
       <fieldset className="f-veh">
         <legend>{initial ? (ar ? 'استبدال السيارة' : 'Replace vehicle') : (ar ? 'اختر سيارة أو أكثر' : 'Select one or more vehicles')}</legend>
@@ -347,7 +354,7 @@ export function LineEditor({ job, initial, settings, actions, onDone, extra, rem
               <input type="number" min="1" required value={l.qty || ''} onChange={e=>update(i,{qty:Number(e.target.value)})} />
             </label>
             <label className="field f-drv"><span>{t.driver}</span>
-              <select value={l.driver} onChange={e=>update(i,{...choice(l.vehicle,e.target.value as DriverId),qty:l.qty})}>
+              <select value={l.driver} onChange={e=>update(i,{...choice(l.vehicle,e.target.value as DriverId),qty:l.qty,amir:l.amir,amirRate:l.amirRate})}>
                 {DRIVERS.map(d => <option key={d.id} value={d.id}>{d[lang]}</option>)}
               </select>
             </label>
@@ -357,7 +364,7 @@ export function LineEditor({ job, initial, settings, actions, onDone, extra, rem
             <label className="field f-price"><span>{t.price} · IQD</span>
               <input type="number" min="0" placeholder={listed == null ? t.typePrice : fmt(listed)} value={l.price ?? ''}
                 onChange={e=>update(i,{price:e.target.value === '' ? null : Number(e.target.value)})} />
-              {preview[i].returnQty ? <small>مرجع {preview[i].returnQty}/{l.qty} · {fmt(views[i].amount)} IQD</small> :
+              {preview[i].returnQty ? <small>{job.type === 'departure' ? 'مرجع' : ar ? 'مشمول بالمغادرة' : 'Included in departure'} {preview[i].returnQty}/{l.qty} · {fmt(views[i].amount)} IQD</small> :
                 listed != null && l.price == null && <small>{t.listPrice} · {fmt(listed)}</small>}
             </label>
             <div className="field f-nida">
@@ -371,6 +378,17 @@ export function LineEditor({ job, initial, settings, actions, onDone, extra, rem
                     onChange={e=>update(i,{nidaRate:Number(e.target.value)})} />)}
               </span>
             </div>
+            {airport && <div className="field f-nida">
+              <span lang="ar">{AMIR_AR}</span>
+              <span className="nida">
+                <label className={cx('switch',l.amir && 'on')}>
+                  <input type="checkbox" aria-label={AMIR_AR} checked={l.amir} onChange={e=>update(i,{amir:e.target.checked})}/><i />
+                </label>
+                {l.amir && (settings.amir[l.vehicle] != null ? <small dir="ltr">${fmt(settings.amir[l.vehicle]!)} × {l.qty}</small> :
+                  <input type="number" min="0" required className="nida-rate" aria-label={t.amirPer} placeholder={t.amirPer} value={l.amirRate ?? ''}
+                    onChange={e=>update(i,{amirRate:e.target.value === '' ? null : Number(e.target.value)})} />)}
+              </span>
+            </div>}
           </div>}
         </fieldset>;
       })}
@@ -405,6 +423,7 @@ export function LineEditor({ job, initial, settings, actions, onDone, extra, rem
         <span className="editor-total">
           {!typedPax && <small>{pickedPax} {t.pax} · </small>}
           {views.some(v=>v.price==null) ? <em className="warn">{t.priceMissing}</em> : <><b>{fmt(total)}</b> <small>IQD</small></>}
+          {usd > 0 && <small dir="ltr"> + ${fmt(usd)}</small>}
         </span>
         <span className="editor-btns">
           {initial && (
@@ -419,6 +438,27 @@ export function LineEditor({ job, initial, settings, actions, onDone, extra, rem
         </span>
       </div>
     </form>
+  );
+}
+
+/* ---------------- the time the vehicles are ordered for ---------------- */
+
+/** A typed pickup replaces the worked-out time on the board, the Daily sheet and the WhatsApp order, for every vehicle on the job. */
+function Pickup({ job, actions }: { job: Job; actions: Actions }) {
+  const { t } = useT();
+  const typed = job.daily?.pickup ?? '';
+  return (
+    <div className="timefix compact pickup">
+      <Icon name="clock" size={15} />
+      <label className="timefix-in">{t.pickupTime}
+        <input type="time" key={typed} defaultValue={typed} aria-label={t.pickupTime}
+          onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
+          onBlur={async (e) => { const input = e.currentTarget; if (input.value !== typed && !await actions.setPickup(job.key, input.value)) input.value = typed; }} />
+      </label>
+      {typed
+        ? <button type="button" className="btn btn-ghost btn-sm" onClick={() => actions.setPickup(job.key, '')}>{job.time ? `${t.pickupClear} · ${ampm(job.time)}` : t.pickupClear}</button>
+        : <small>{job.time ? t.pickupAuto(ampm(job.time)) : t.pickupNone}</small>}
+    </div>
   );
 }
 

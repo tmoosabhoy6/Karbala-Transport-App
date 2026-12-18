@@ -4,10 +4,10 @@
  * Changes from the Transformer, as the desk asked: Najaf departures leave 5 hours before the flight (was 6),
  * Safwan is handled externally, and a departure sits on the day it leaves Karbala.
  */
-import { airportVehicle, AMMAR_PRICES, NIDA, isBigVehicle, listPrice, type ProgramId, type VehicleId } from './catalog.ts';
+import { airportVehicle, AMIR, AMMAR_PRICES, NIDA, isBigVehicle, listPrice, type ProgramId, type VehicleId } from './catalog.ts';
 import type { Allocation, Job, JobType, KrbDay, Port, Settings, TourRow } from './types.ts';
 
-export const DEFAULT_SETTINGS: Settings = { prices: AMMAR_PRICES, nida: NIDA, daysAhead: 10 };
+export const DEFAULT_SETTINGS: Settings = { prices: AMMAR_PRICES, nida: NIDA, amir: AMIR, daysAhead: 10 };
 
 /* ---------------- group names (Barnamaj rule 1, deterministic version) ---------------- */
 
@@ -250,6 +250,8 @@ export interface LineView {
   amount: number;
   nidaRate: number;
   nidaAmount: number;
+  amirRate: number;      // مع زيارة الامير, USD per vehicle
+  amirAmount: number;    // USD
 }
 
 export function lineView(a: Allocation, job: Job | undefined, s: Settings): LineView {
@@ -277,9 +279,11 @@ export function lineView(a: Allocation, job: Job | undefined, s: Settings): Line
     }
   }
   const nidaRate = a.nidaRate ?? s.nida[a.vehicle] ?? 0;
+  const amirRate = a.amirRate ?? s.amir?.[a.vehicle] ?? 0;
   return {
     groups, codes, pax, route, time, price, listed: listed != null, amount,
     nidaRate, nidaAmount: a.driver !== 'faiz' && a.nida ? nidaRate * a.qty : 0,
+    amirRate, amirAmount: a.driver !== 'faiz' && a.amir ? amirRate * a.qty : 0,
   };
 }
 
