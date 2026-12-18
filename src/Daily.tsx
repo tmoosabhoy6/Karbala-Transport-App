@@ -1,3 +1,4 @@
+import { returnTag } from '../shared/accounts.ts';
 import { airportPlan } from '../shared/airport.ts';
 import { useState } from 'react';
 import { ampm } from '../shared/barnamaj.ts';
@@ -61,6 +62,12 @@ export function Daily({ board, date, sel, select, save }: {
                         if (input.value !== (j.daily?.[field] ?? '') && !await save(j.key,{[field]:input.value})) input.value = j.daily?.[field] ?? '';
                       }} />
                     <span className="print-only">{j.daily?.[field]}</span>
+                    {field === (dep ? 'accommodation' : 'tags') && returns.map((pair,i)=>{
+                      const confirmed = pair.out.booking && pair.back.booking;
+                      return <div key={i} lang="ar" dir="rtl" className={confirmed ? 'return-tag' : 'return-tag no-print'}>
+                        {!confirmed && <strong>مقترح · </strong>}{returnTag(pair)}
+                      </div>;
+                    })}
                   </td>;
                 return <tr key={j.key} className={sel === j.key || active ? 'chosen' : ''} onClick={open}>
                   <td className="no-print" onClick={e=>e.stopPropagation()}>

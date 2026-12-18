@@ -10,6 +10,7 @@ export interface VehicleCount { vehicle: VehicleId; qty: number }
 interface Leg extends VehicleCount {
   job: Job;
   at: number;
+  time: string;
   booking?: Allocation;
 }
 export interface Pair extends VehicleCount {
@@ -34,10 +35,10 @@ function add(lines: VehicleCount[], vehicle: VehicleId, qty: number) {
 }
 
 function leg(job: Job, count: VehicleCount, booking?: Allocation): Leg {
-  const time = job.daily?.pickup || booking?.time || job.time;
+  const time = job.daily?.pickup || booking?.time || job.time || '';
   const drive = job.type === 'departure' && (job.port === 'BA' || job.port === 'NA') ? driveMinutes[job.port] : 0;
   const at = Date.parse(`${job.date}T${time}:00Z`) / 60000 + drive;
-  return {job, at, vehicle:count.vehicle, qty:count.qty, booking};
+  return {job, at, time, vehicle:count.vehicle, qty:count.qty, booking};
 }
 
 // A saved leg fixes the vehicle. Two drafts can share the larger of their two vehicles.

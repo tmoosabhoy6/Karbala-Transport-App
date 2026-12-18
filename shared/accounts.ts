@@ -1,4 +1,4 @@
-import { airportPlan } from './airport.ts';
+import { airportPlan, type Pair } from './airport.ts';
 import { faizTotal } from './faiz.ts';
 /** Accounts rows (the accounts workbook's columns) and the WhatsApp vehicle order, built from jobs and booked lines. */
 import { DRIVERS, vehicle } from './catalog.ts';
@@ -77,6 +77,15 @@ export function orderClock(time: string, lang: Lang, typed = false) {
   const h = Number(time.slice(0, 2)), m = Number(time.slice(3, 5));
   const part = lang === 'en' ? (h < 12 ? 'AM' : 'PM') : h === 0 ? 'ليلا' : h < 12 ? 'صباحا' : h < 15 ? 'ظهرا' : h < 18 ? 'عصرا' : 'ليلا';
   return `${h % 12 || 12}:${String(typed ? m : m - (m % 30)).padStart(2, '0')} ${part}`;
+}
+
+/** Daily sheet notes use the exact paired times and quantity, even for a single vehicle. */
+export function returnTag({out, back, vehicle: id, qty}: Pair) {
+  const airport = out.job.port === 'BA' ? W.ar.BA : W.ar.NA;
+  const dispatch = orderClock(out.time, 'ar', true).replace(':00 ', ' ');
+  const landing = orderClock(back.time, 'ar', true);
+  const nextDay = out.job.date === back.job.date ? '' : ' من اليوم التالي';
+  return `${qty} ${vehicle(id).ar} مغادرة ${airport} الساعة ${dispatch} ومرجع الساعة ${landing}${nextDay}`;
 }
 
 /**

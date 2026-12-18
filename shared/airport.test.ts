@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { airportPlan, fleet, returnQuantities } from './airport.ts';
-import { whatsapp } from './accounts.ts';
+import { returnTag, whatsapp } from './accounts.ts';
 import { buildJobs, DEFAULT_SETTINGS, lineView } from './barnamaj.ts';
 import { VEHICLES } from './catalog.ts';
 import { dailyJobs, seats } from './daily.ts';
@@ -97,4 +97,23 @@ test('missing flight numbers do not lump unrelated groups into one movement',()=
   const grouped = dailyJobs(jobs(rows,rows),{});
   assert.deepEqual(grouped.filter(j=>j.type==='departure').map(j=>j.pax),[14,7]);
   assert.equal(grouped.filter(j=>j.type==='arrival').length,3);
+});
+
+test('Arabic return tag shows the paired quantity, pickup override and exact landing',()=>{
+  const raw = jobs([row('D','13:00',9,'BA')],[row('A','11:00',9,'BA')]);
+  raw[0].daily = {pickup:'05:00',accommodation:'Hotel'};
+  raw[1].daily = {tags:'Keep'};
+  const lines = [book(raw[0],2),book(raw[1])];
+  assert.deepEqual(airportPlan(raw,lines).pairs.map(returnTag),
+    ['1 كوستر مغادرة مطار بغداد الساعة 5 صباحا ومرجع الساعة 11:00 صباحا']);
+  raw[1].time = '11:17';
+  assert.match(returnTag(airportPlan(raw,lines).pairs[0]),/11:17 صباحا/);
+  assert.equal(raw[0].daily.accommodation,'Hotel');
+  assert.equal(raw[1].daily.tags,'Keep');
+});
+
+test('overnight return tag identifies the next day',()=>{
+  const raw = jobs([row('D','03:15',7,'NA',next)],[row('A','01:10',7,'NA',next)]);
+  assert.deepEqual(airportPlan(raw,[]).pairs.map(returnTag),
+    ['1 هايس مغادرة مطار النجف الساعة 10:15 ليلا ومرجع الساعة 1:10 صباحا من اليوم التالي']);
 });

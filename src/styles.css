@@ -760,6 +760,11 @@ body { background: var(--ground); }
 .daily-grid tr:hover, .daily-grid .chosen { background: var(--warn-soft); }
 .daily-grid input:not([type=checkbox]) { width: 100%; min-width: 96px; padding: 5px; border: 1px solid var(--line); border-radius: 4px; background: transparent; }
 .daily-grid input[type=checkbox] { accent-color: var(--maroon); width: 17px; height: 17px; }
+.return-tag { margin-top: 5px; line-height: 1.55; text-align: start; cursor: text; user-select: text; }
+@media screen {
+  .return-tag { min-width: 175px; color: var(--maroon); font-weight: 600; }
+  .return-tag.no-print { color: var(--ink-2); font-weight: 400; }
+}
 .vehicle-cell { color: var(--maroon); font-weight: 600; min-width: 85px; }
 .faiz-grid td { white-space: nowrap; }
 .faiz-grid td:nth-child(21) { background: var(--ok-soft); color: var(--ok); font-weight: 600; }
