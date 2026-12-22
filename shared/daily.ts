@@ -98,6 +98,15 @@ export function assignLoads(job: Job, lines: Allocation[]) {
   }
 }
 
+// Vehicles work on the day their departure leaves Karbala, so a booking moves with it when a flight time moves that day.
+// Once both days have passed it stays where it was worked. Returns whether anything moved.
+export function followDeparture(job: Job, lines: Allocation[], today: string) {
+  if (job.type !== 'departure') return false;
+  const moved = lines.filter(a=>a.job===job.key && a.date!==job.date && (a.date>=today || job.date>=today));
+  for (const a of moved) a.date = job.date;
+  return moved.length > 0;
+}
+
 // Preserve tour order and split a group only when it crosses a coaster boundary.
 export function transferPlan(job: Job) {
   let index = 0, used = 0;

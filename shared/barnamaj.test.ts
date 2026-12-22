@@ -74,6 +74,32 @@ test('flights consolidate; departures leave 7h (Baghdad) / 5h (Najaf) before, on
   assert.equal(resolved[0].needsTime, false);
 });
 
+test('a departure still waiting for its flight time is on the day it would leave, not the day of the flight', () => {
+  const day = '2026-12-25', next = '2026-12-26';
+  const rows = (flight: string, port: 'BA' | 'NA', ...times: string[]) =>
+    times.map((time, i) => row({ date: next, flight, port, time, code: `${flight}-${i}`, pax: 10 }));
+  const lists = {
+    arrival: rows('MS 627', 'BA', '00:45', '03:20'), transfer: [],
+    departure: [...rows('MS 628', 'BA', '04:20', '04:55'), ...rows('G9 372', 'NA', '03:25', '03:30'),
+      ...rows('G9 367', 'BA', '16:40', '16:55'), ...rows('RJ 819', 'BA', '06:20', '11:05')],
+  };
+  const at = (flight: string, times: Record<string, string> = {}, today = '2026-12-22') => {
+    const j = buildJobs(lists, {}, times, [], day, next, today).find((x) => x.flight === flight)!;
+    return [j.date, j.time, j.flightDate, j.needsTime];
+  };
+  assert.deepEqual(at('MS 628'), [day, undefined, next, true], 'both times leave for Baghdad the evening before');
+  assert.deepEqual(at('G9 372'), [day, undefined, next, true], 'both times leave for Najaf the evening before');
+  assert.deepEqual(at('G9 367'), [next, undefined, next, true], 'an afternoon flight stays on its own day');
+  assert.deepEqual(at('RJ 819'), [day, undefined, next, true], 'times that leave on different days: the first of them');
+  // on the flight's own day a wrong early time must not push a departure that is still to come into yesterday
+  assert.deepEqual(at('RJ 819', {}, next), [next, undefined, next, true]);
+  assert.deepEqual(at('MS 628', {}, next), [day, undefined, next, true], 'one that can only have left yesterday stays there');
+  assert.deepEqual(at('MS 627'), [next, undefined, next, true], 'arrivals stay on the day they land');
+  // the time typed by the desk then settles both the day and the hour
+  assert.deepEqual(at('MS 628', { [`departure|${next}|BA|MS 628`]: '04:55' }), [day, '21:55', next, false]);
+  assert.deepEqual(at('RJ 819', { [`departure|${next}|BA|RJ 819`]: '11:05' }), [next, '04:05', next, false]);
+});
+
 test('lines price from Haji Ammar, add nida rows, and build the order', () => {
   const jobs = buildJobs({ arrival: [], departure: [row({ code: '3329', pax: 48 })], transfer: [] }, {}, {}, [], '2026-11-30', '2026-12-01');
   const a: Allocation = { id: 'L1', job: jobs[0].key, date: jobs[0].date, vehicle: 'bus', qty: 2, driver: 'ammar', program: 'baghdadAirport',

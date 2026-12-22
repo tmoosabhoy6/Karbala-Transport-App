@@ -42,7 +42,8 @@ KRB - 25 keeps explicit totals, including zero. The desk flags differences from 
 - Tours on one flight with different NKERP times → **needs a flight time**: the row offers a Google search for that
   flight and date, and the time typed in is used from then on.
 - Departures leave Karbala **7 hours** before a Baghdad flight and **5 hours** before a Najaf flight, and sit on the
-  day they leave Karbala (a 04:20 flight on the 2nd is a 21:20 departure on the 1st).
+  day they leave Karbala (a 04:20 flight on the 2nd is a 21:20 departure on the 1st). A flight that still needs its
+  time sits on the first day it could still leave. Booked vehicles move with their departure when its day changes.
 - Sub-venue: Karbala → Najaf pax only (Transport = Yes). Najaf → Karbala is not part of this app.
 - Safwan movements are handled externally and excluded from scheduling. Historical accounts remain intact.
 - Each arriving flight has its own transport. Unbooked departures to the same airport within 30 minutes

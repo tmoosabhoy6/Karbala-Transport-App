@@ -5,6 +5,7 @@ import { ampm } from '../shared/barnamaj.ts';
 import { remainingSeats, canJoin, movementTime, type DailyFields } from '../shared/daily.ts';
 import type { BoardState, Job } from '../shared/types.ts';
 import { useT, vName } from './i18n.ts';
+import { flightDay } from './util.ts';
 import { Signatures } from './Signatures.tsx';
 import { DispatchBreakdown, DispatchTotal } from './Movement.tsx';
 
@@ -87,7 +88,8 @@ export function Daily({ board, date, sel, select, save }: {
                       <br/>{p.out.booking && p.back.booking ? '' : ar?'مقترح ':'Suggested '}مرجع · {p.back.job.flight}
                     </small>)}
                     {!!lines.length && remainingSeats(j,lines)>0 && <small className="warn"> +{remainingSeats(j,lines)} {ar?'مقعد':'seats'}</small>}</button></td>
-                  <td>{j.needsTime ? t.needsTime : (j.flightTimes ?? [j.flightTime]).map(ampm).join(' / ')}</td>
+                  <td>{j.needsTime ? t.needsTime : (j.flightTimes ?? [j.flightTime]).map(ampm).join(' / ')}
+                    {flightDay(j,lang) && <small><br/>{flightDay(j,lang)}</small>}</td>
                   {cell('pickup','Pickup')}
                   <td>{lines.map(a=>a.qty).join(', ')}</td>
                   {cell('accommodation','Accommodation')}

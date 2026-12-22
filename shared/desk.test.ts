@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { accountRows, whatsapp } from './accounts.ts';
 import { buildJobs, DEFAULT_SETTINGS, lineView } from './barnamaj.ts';
-import { assignLoads, canJoin, dailyJobs, remainingSeats, seats, transferPlan, transferLoads } from './daily.ts';
+import { assignLoads, canJoin, dailyJobs, followDeparture, remainingSeats, seats, transferPlan, transferLoads } from './daily.ts';
 import { faizCells, faizHeaders, faizTotal, validFaiz } from './faiz.ts';
 import type { Allocation, TourRow } from './types.ts';
 
@@ -61,6 +61,26 @@ test('20 seats per Najaf coaster only, partial loads and cancellations reopen a 
   assignLoads(job,lines);
   assert.equal(lines[0].pax,18);
   assert.equal(remainingSeats(job,lines),52);
+});
+
+test('booked vehicles move with a departure whose flight time moves it to another day',()=>{
+  const early = {...tour,date:'2026-12-18',flight:'TK 803',time:'06:10'};
+  const leaving = (time:string) => buildJobs({arrival:[],departure:[{...early,time}],transfer:[]},{},{},[],'2026-12-16','2026-12-18')[0];
+  const before = leaving('06:10'), later = leaving('09:10');
+  assert.deepEqual([before.date,before.time,later.date,later.time],['2026-12-17','23:10','2026-12-18','02:10']);
+  const line = {...bus,job:before.key,date:before.date};
+  const other = {...bus,id:'c'};
+  const lines = [line,other];
+  assert.equal(followDeparture(before,lines,'2026-12-16'),false,'nothing to move');
+  assert.equal(followDeparture(later,lines,'2026-12-16'),true);
+  assert.deepEqual(lines.map(l=>l.date),['2026-12-18',date],'only this departure\'s vehicles move');
+  // the order goes out on the day they leave, and on no other
+  assert.match(whatsapp('2026-12-18',[later],lines,DEFAULT_SETTINGS,'en'),/2:00 AM/);
+  assert.doesNotMatch(whatsapp('2026-12-17',[later],[line],DEFAULT_SETTINGS,'en'),/Baghdad/);
+  assert.equal(followDeparture(before,lines,'2026-12-18'),true,'back again while one of the days is still open');
+  assert.equal(followDeparture(later,lines,'2026-12-19'),false,'accounts of days already worked stay put');
+  assert.equal(line.date,'2026-12-17');
+  assert.equal(followDeparture({...a,date:'2026-12-18'},[other],date),false,'arrivals and other jobs keep their day');
 });
 
 test('Faiz has zero hire and charges operating costs exactly once including Nida and taxi',()=>{

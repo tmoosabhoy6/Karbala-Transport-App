@@ -51,6 +51,18 @@ test('trace overnight dispatches per tour, Safwan departures and both transfer d
   assert.deepEqual(totals[date].transfer, { pax: 22, dispatch: 4, inbound: 10, noTransport: 8 });
 });
 
+test('next-day flights with disagreeing times count on the evening they leave, once', () => {
+  const [r] = rowsFromList('arrival', date, [raw]).arrival!;
+  const flight = { ...r, date: next, flight: 'MS 628' };
+  const { cache, jobs } = plan({ arrival: [], transfer: [], departure: [
+    { ...r, time: '16:55', pax: 5 }, { ...flight, time: '04:20', pax: 30 }, { ...flight, time: '04:55', pax: 9 },
+  ] });
+  assert.deepEqual(jobs.map(j => [j.date, j.flightDate, j.pax, j.needsTime]), [[date, date, 5, false], [date, next, 39, true]]);
+  const totals = reconcile([date, next], cache, jobs);
+  assert.deepEqual(totals[date].departure, { pax: 5, dispatch: 44, safwan: 0, dispatchedEarlier: 0, laterFlights: 39 });
+  assert.deepEqual(totals[next].departure, { pax: 39, dispatch: 0, safwan: 0, dispatchedEarlier: 39, laterFlights: 0 });
+});
+
 test('confirm a drop, retain the prior list on disagreement and accept a confirmed cancellation', async () => {
   const old = await readList({ list: async () => [raw] }, 'arrival', date);
   for (const first of [[], [{ ...raw, NoOfPax: 1 }]]) {

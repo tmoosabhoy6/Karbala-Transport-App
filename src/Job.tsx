@@ -7,7 +7,7 @@ import { DRIVERS, PROGRAMS, VEHICLES, listPrice, type DriverId, type ProgramId, 
 import type { Allocation, Job, Settings } from '../shared/types.ts';
 import { dName, dNameEn, pName, useT, vName } from './i18n.ts';
 import { Icon, type IconName } from './icons.tsx';
-import { clock, cx, dayMonth, fmt, googleFlightUrl, weekday } from './util.ts';
+import { clock, cx, dayMonth, flightDay, fmt, googleFlightUrl, weekday } from './util.ts';
 
 export interface Actions {
   save: (a: Partial<Allocation>[]) => Promise<boolean>;
@@ -57,6 +57,9 @@ export function jobSub(job: Job, t: ReturnType<typeof useT>['t']) {
   return job.groups;
 }
 
+/** Every flight time on a departure, empty while the real one is still to be found. */
+const flightTimes = (job: Job) => (job.flightTimes ?? [job.flightTime]).map(ampm).join(' / ');
+
 /** Booked lines of a job, worked out. */
 export function jobMoney(job: Job, allocs: Allocation[], settings: Settings) {
   const mine = allocs.filter((a) => a.job === job.key);
@@ -94,8 +97,8 @@ export function JobCard({ job, allocs, settings, selected, onSelect, index = 0, 
         <span className="card-title">{jobTitle(job, t)}</span>
         <span className="card-sub">{jobSub(job, t)}</span>
         {wide && job.codes && job.section !== 'atraf' && job.type !== 'private' && <span className="card-codes">{job.codes}</span>}
-        {job.type === 'departure' && job.flightTime && (
-          <span className="card-flight"><Icon name="plane" size={12} /> {t.flightAt} {(job.flightTimes ?? [job.flightTime]).map(ampm).join(" / ")}{job.flightDate !== job.date ? ` · ${weekday(job.flightDate!, lang)} ${dayMonth(job.flightDate!, lang)}` : ''}</span>
+        {job.type === 'departure' && (job.flightTime || flightDay(job, lang)) && (
+          <span className="card-flight"><Icon name="plane" size={12} /> {t.flightAt} {[flightTimes(job), flightDay(job, lang)].filter(Boolean).join(' · ')}</span>
         )}
         <span className="card-foot">
           {job.needsTime && <span className="flag"><Icon name="alert" size={12} /> {t.needsTime}</span>}
@@ -139,8 +142,8 @@ export function JobDetail({ jobs, job, allocs, settings, actions, onClose }: { j
         <span><small>{t.amount}</small><b className={cx('money-b', missing && 'warn')}>{vehicles ? (missing ? t.priceMissing : fmt(amount)) : '—'}</b></span>
       </div>
       {job.type !== 'private' && <Pickup job={job} actions={actions} />}
-      {job.type === 'departure' && job.flightTime && (
-        <p className="detail-note"><Icon name="plane" size={14} /> {job.flight} · {t.flightAt} {(job.flightTimes ?? [job.flightTime]).map(ampm).join(" / ")} · {weekday(job.flightDate!, lang)} {dayMonth(job.flightDate!, lang)}</p>
+      {job.type === 'departure' && job.flightDate && (
+        <p className="detail-note"><Icon name="plane" size={14} /> {job.flight} · {t.flightAt} {[flightTimes(job), `${weekday(job.flightDate, lang)} ${dayMonth(job.flightDate, lang)}`].filter(Boolean).join(' · ')}</p>
       )}
       {job.groups && job.section !== 'atraf' && job.type !== 'private' && <p className="detail-groups">{job.groups}</p>}
 

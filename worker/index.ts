@@ -5,7 +5,7 @@
  * and the booked vehicles → the accounts Google Sheet. All state lives in one SQLite-backed Durable Object.
  */
 import { DurableObject } from 'cloudflare:workers';
-import { assignLoads, dailyJobs, canJoin, movementTime, type DailyFields } from '../shared/daily.ts';
+import { assignLoads, dailyJobs, canJoin, followDeparture, movementTime, type DailyFields } from '../shared/daily.ts';
 import { returnQuantities } from '../shared/airport.ts';
 import { validFaiz } from '../shared/faiz.ts';
 import { accountRows } from '../shared/accounts.ts';
@@ -110,7 +110,7 @@ export class Transport extends DurableObject<Env> {
     const krb: Record<string, KrbDay> = {};
     for (const [d, v] of Object.entries(krbAll)) if (d >= from && d <= to) krb[d] = v;
     const start = addDays(from, -1), end = addDays(to, 1);
-    const jobs = buildJobs(this.lists(start, end, lists), krb, this.get('times', {}), this.allocs(), start, end);
+    const jobs = buildJobs(this.lists(start, end, lists), krb, this.get('times', {}), this.allocs(), start, end, today());
     return dailyJobs(jobs, this.get('daily', {}), this.allocs());
   }
 
@@ -123,12 +123,19 @@ export class Transport extends DurableObject<Env> {
     const allocs = this.allocs();
     if (!allocs.length) return;
     const dates = allocs.map((a) => a.date).sort();
-    const jobs = this.jobs(dates[0] < addDays(today(), -40) ? addDays(today(), -40) : dates[0], dates[dates.length - 1]);
+    const first = dates[0] < addDays(today(), -40) ? addDays(today(), -40) : dates[0];
+    // a day wider each way: a changed flight time can put a booked departure on the day before or after its booking
+    const jobs = this.jobs(addDays(first, -1), addDays(dates[dates.length - 1], 1));
     const byKey = new Map(jobs.map((j) => [j.key, j]));
     const s = this.settings();
     let changed = false;
     const returns = returnQuantities(jobs,allocs,s);
-    for (const job of jobs) assignLoads(job, allocs);
+    for (const job of jobs) {
+      assignLoads(job, allocs);
+      if (!followDeparture(job, allocs, today())) continue;
+      changed = true;
+      this.log('info', `${job.flight} now leaves Karbala on ${job.date}${job.time ? ` at ${job.time}` : ''}, its vehicles moved with it`);
+    }
     for (const a of allocs) {
       const job = byKey.get(a.job);
       if (!job) continue;

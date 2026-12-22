@@ -1,4 +1,5 @@
 import { addDays } from '../shared/barnamaj.ts';
+import type { Job } from '../shared/types.ts';
 import type { Lang } from './i18n.ts';
 
 export const fmt = (n: number) => n.toLocaleString('en-US');
@@ -9,6 +10,9 @@ export function weekday(d: string, lang: Lang, style: 'short' | 'long' = 'short'
 export function dayMonth(d: string, lang: Lang, month: 'short' | 'long' = 'short') {
   return new Date(d + 'T12:00:00Z').toLocaleDateString(lang === 'ar' ? 'ar-IQ-u-nu-latn' : 'en-GB', { day: 'numeric', month, timeZone: 'UTC' });
 }
+/** The flight's own day ("Sat 26 Dec") when the vehicles leave Karbala on another one, else empty. */
+export const flightDay = (j: Job, lang: Lang) =>
+  j.flightDate && j.flightDate !== j.date ? `${weekday(j.flightDate, lang)} ${dayMonth(j.flightDate, lang)}` : '';
 export function relDay(d: string, today: string, t: { today: string; tomorrow: string; yesterday: string }) {
   if (d === today) return t.today;
   if (d === addDays(today, 1)) return t.tomorrow;
