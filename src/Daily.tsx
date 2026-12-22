@@ -6,6 +6,7 @@ import { remainingSeats, canJoin, movementTime, type DailyFields } from '../shar
 import type { BoardState, Job } from '../shared/types.ts';
 import { useT, vName } from './i18n.ts';
 import { Signatures } from './Signatures.tsx';
+import { DispatchBreakdown, SourceTotal } from './Movement.tsx';
 
 type Save = (key: string, fields: DailyFields) => Promise<boolean>;
 
@@ -38,9 +39,11 @@ export function Daily({ board, date, sel, select, save }: {
     {(['arrival','departure'] as const).map(kind => {
       const dep = kind === 'departure';
       const rows = jobs.filter(j=>j.type === kind);
+      const total = board.nkerp?.[date]?.[kind];
       const headers = ['Tour ID','GROUP','PAX','ROUTE','FLIGHT','VEHICLE','TIME','PICKUP TIME','QTY','ACCOMMODATION',dep ? 'OUT TIMING' : 'TAGS'];
       return <section key={kind} dir="ltr">
-        <h2>{dep ? 'مغادرة' : 'استلام'} {date.split('-').reverse().join('/')} · {rows.reduce((n,j)=>n+j.pax,0)} {t.pax}</h2>
+        <h2>{dep ? 'مغادرة' : 'استلام'} {date.split('-').reverse().join('/')} · <SourceTotal total={total} /></h2>
+        <DispatchBreakdown total={total} />
         <div className="grid-scroll">
           <table className="daily-grid">
             <thead><tr><th className="no-print"/>{headers.map(h=><th key={h}>{h}</th>)}</tr></thead>
@@ -91,7 +94,7 @@ export function Daily({ board, date, sel, select, save }: {
                   {dep ? <td>{ampm(j.time)}</td> : cell('tags','Tags')}
                 </tr>;
               })}
-              {!rows.length && <tr><td colSpan={headers.length+1}>{t.nothingSection}</td></tr>}
+              {!rows.length && <tr><td colSpan={headers.length+1}>{total ? t.nothingDay : t.loading}</td></tr>}
             </tbody>
           </table>
         </div>

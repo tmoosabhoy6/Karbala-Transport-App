@@ -32,6 +32,19 @@ test('Daily excludes Safwan and keeps arrivals separate even with a legacy unboo
   assert.equal(dailyJobs(sample(),{[a.key]:{joined:[]}}).length,3);
 });
 
+test('overlapping saved departure joins count each tour once in either order',()=>{
+  const departure = [2,3,5].map(pax => ({...tour,pax,flight:'IA '+pax,code:String(pax)}));
+  const [first,second,third] = buildJobs({arrival:[],departure,transfer:[]},{},{},[],date,date);
+  const fields = {[first.key]:{joined:[second.key,second.key]},[second.key]:{joined:[third.key]}};
+  for (const jobs of [[first,second,third],[third,second,first]]) {
+    const grouped = dailyJobs(jobs,fields);
+    assert.equal(grouped.reduce((sum,j)=>sum+j.pax,0),10);
+    assert.deepEqual(grouped.flatMap(j=>j.tours.map(t=>t.code)).sort(),['2','3','5']);
+    const booked = dailyJobs(jobs,fields,[{...bus,job:first.key}]);
+    assert.equal(booked.find(j=>j.key===first.key)?.pax,5);
+  }
+});
+
 test('20 seats per Najaf coaster only, partial loads and cancellations reopen a run',()=>{
   assert.equal(seats({...a,type:'kn'},'coaster'),20);
   assert.equal(seats({...a,type:'atrafK'},'coaster'),21);

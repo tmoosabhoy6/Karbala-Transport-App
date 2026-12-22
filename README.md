@@ -19,6 +19,22 @@ BARNAMAJ sheet for this work.
 
 Nothing is ever written to NKERP or to the ziyarat sheet.
 
+## Reading the totals
+
+The day plan and the printed Daily sheet show **NKERP** passengers on the source date. The dispatch
+breakdown explains which passengers need vehicles from this desk. The day's **Dispatch pax** counts
+passenger movements across jobs, so a person taking two trips counts twice.
+
+- Safwan passengers count in NKERP arrivals and departures. Their transport is external.
+- Departures use the flight date for NKERP and the date vehicles leave Karbala for dispatch.
+- Sub-venue shows both directions in NKERP. Only Karbala → Najaf with Transport = Yes needs vehicles here.
+
+The sync checks the list and row fields, confirms passenger or row count drops with a second read and
+checks every tour against the grouped jobs before publishing. NKERP normally returns zero for its page
+and row counters. A reported partial response or an unconfirmed full page is rejected. If a check fails,
+the last good data stays visible with a warning. A dash means there is no verified total.
+KRB - 25 keeps explicit totals, including zero. The desk flags differences from the listed tours.
+
 ## Scheduling rules (from the Barnamaj Transformer)
 
 - Group names: Faiz-e-Husaini offices → `FH <PLACE>`; `Al …` keeps two words; everyone else the first word.
@@ -97,10 +113,11 @@ default for buses and coasters on Baghdad airport trips and switchable on any li
 ## Deploy
 
 ```bash
-npm install
-npm test
+npm ci
 npm run deploy
 ```
+
+The build runs type checks and tests before bundling the app.
 
 Secrets live on the Worker only: `NKERP_LOGIN_ID`, `NKERP_PASSWORD`, `GOOGLE_SERVICE_ACCOUNT_JSON` (that service
 account must be an editor of the accounts sheet and a reader of the NEW Karbala Ziyarat Sheet). Change one with

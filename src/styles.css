@@ -473,7 +473,9 @@ body { background: var(--ground); }
 .lane-head { flex: none; display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 11px; row-gap: 1px; align-items: center; padding: 12px 16px; background: var(--tone-soft); border-bottom: 1px solid color-mix(in srgb, var(--tone) 18%, transparent); }
 .lane-mark { grid-row: span 2; width: 38px; height: 38px; border-radius: 10px; display: grid; place-items: center; background: var(--tone); color: #fff; flex: none; box-shadow: 0 4px 10px color-mix(in srgb, var(--tone) 35%, transparent); }
 .lane-head h2 { font-size: 15.5px; font-weight: 650; color: var(--ink); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; align-self: end; }
-.lane-meta { align-self: start; font-size: 12.5px; color: var(--ink-2); white-space: nowrap; display: flex; align-items: center; gap: 4px; }
+.lane-meta { align-self: start; font-size: 12.5px; color: var(--ink-2); display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.dispatch-breakdown { grid-column: 1 / -1; font-size: 13px; line-height: 1.45; color: var(--ink-2); margin: 6px 0 0; }
+.daily .dispatch-breakdown { margin: 0; padding: 5px 12px; text-align: center; background: var(--surface-2); break-after: avoid; }
 .lane-meta b { font-size: 16px; color: var(--tone); font-weight: 700; }
 .lane-meta em { font-style: normal; font-weight: 600; color: var(--maroon); }
 .lane-meta em.ok { color: var(--ok); display: inline-flex; }

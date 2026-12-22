@@ -24,34 +24,50 @@ export function headingRows(colA: unknown[][]): { row: number; date: string }[] 
   return out;
 }
 
-const num = (v: unknown) => { const n = Number(String(v ?? '').replace(/,/g, '')); return Number.isFinite(n) ? n : 0; };
 const cell = (r: unknown[] | undefined, i: number) => String(r?.[i] ?? '').trim();
+
+function total(text: string, address: string) {
+  if (!text) return undefined;
+  const value = Number(text.replace(/,/g, ''));
+  if (!/^(?:\d+|\d{1,3}(?:,\d{3})+)$/.test(text) || !Number.isSafeInteger(value)) {
+    throw new Error(`invalid passenger total at ${address}`);
+  }
+  return value;
+}
 
 /** Parse the grid read from A{first}:T{last}; `first` is the sheet row of grid[0]. */
 export function parseKrb(grid: unknown[][], first: number, heads: { row: number; date: string }[]): Record<string, KrbDay> {
   const out: Record<string, KrbDay> = {};
-  const inGrid = heads.filter((h) => h.row >= first && h.row < first + grid.length);
-  inGrid.forEach((h, n) => {
-    const start = h.row - first, end = (inGrid[n + 1]?.row ?? first + grid.length) - first;
+  const actual = headingRows(grid);
+  if (actual.length !== heads.length || heads.some((h, i) => h.row !== first + actual[i].row - 1 || h.date !== actual[i].date)) {
+    throw new Error('date headings changed since column A was read');
+  }
+  heads.forEach((h, n) => {
+    if (out[h.date]) throw new Error(`duplicate date heading for ${h.date}`);
+    const start = h.row - first, end = (heads[n + 1]?.row ?? first + grid.length) - first;
     const day: KrbDay = { date: h.date, atraf: 0, baghdad: 0, atrafTours: [], baghdadTours: [] };
     let inEntries = false;
+    let atraf, baghdad;
     for (let i = start + 1; i < end; i++) {
       const r = grid[i] ?? [];
       if (cell(r, 1) === 'Tour ID') { inEntries = true; continue; }
       if (cell(r, 1).toLowerCase() === 'total' || cell(r, 6).toLowerCase() === 'total') {
-        day.atraf = num(r[9]); day.baghdad = num(r[14]);
+        atraf = total(cell(r, 9), `J${first + i}`);
+        baghdad = total(cell(r, 14), `O${first + i}`);
         break;
       }
       if (!inEntries) continue;
       for (const [at, list] of [[6, day.atrafTours], [11, day.baghdadTours]] as const) {
-        const pax = num(r[at + 3]);
         const code = cell(r, at), group = cell(r, at + 1), leader = cell(r, at + 2);
-        if (pax > 0 && (code || group)) list.push({ code: code.replace(/^\d{2}\//, ''), group: group || leader, leader, pax });
+        const value = cell(r, at + 3);
+        if (!group && !/\d/.test(code) && !/^[\d#-]/.test(value)) continue;
+        const pax = total(value, `${at === 6 ? 'J' : 'O'}${first + i}`);
+        if (pax && (code || group)) list.push({ code: code.replace(/^\d{2}\//, ''), group: group || leader, leader, pax });
       }
     }
-    // a block without a Total row: add up its entries
-    if (!day.atraf) day.atraf = day.atrafTours.reduce((s, t) => s + t.pax, 0);
-    if (!day.baghdad) day.baghdad = day.baghdadTours.reduce((s, t) => s + t.pax, 0);
+    if (!inEntries && (atraf == null || baghdad == null)) throw new Error(`missing tour list for ${h.date}`);
+    day.atraf = atraf ?? day.atrafTours.reduce((s, t) => s + t.pax, 0);
+    day.baghdad = baghdad ?? day.baghdadTours.reduce((s, t) => s + t.pax, 0);
     out[h.date] = day;
   });
   return out;

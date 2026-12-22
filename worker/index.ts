@@ -14,7 +14,8 @@ import { DRIVERS, PROGRAMS, VEHICLES } from '../shared/catalog.ts';
 import type { Allocation, BoardState, KrbDay, OrderEdit, Settings, SyncEvent, SyncStatus } from '../shared/types.ts';
 import { Sheets } from './google.ts';
 import { headingRows, KRB_TAB, parseKrb } from './krb.ts';
-import { LIST_NAMES, Nkerp, rowsFromList, type ListName } from './nkerp.ts';
+import { LIST_NAMES, Nkerp, type ListName } from './nkerp.ts';
+import { readList, reconcile, type ListCache } from './transport.ts';
 import { EMPTY_SHEET, ensureLayout, writeAll, type SheetMemory } from './sheet.ts';
 // @ts-expect-error: a Text module (wrangler rule), the built web app
 import APP from '../dist/app.html';
@@ -27,8 +28,6 @@ interface Env {
   SHEET_ID: string;
   KRB_SHEET_ID: string;
 }
-
-interface ListCache { rows: Partial<Lists>; at: number }
 
 const localNow = (t = Date.now()) => new Date(t + 3 * 3600_000).toISOString().slice(0, 16);
 const today = (t = Date.now()) => localNow(t).slice(0, 10);
@@ -93,8 +92,7 @@ export class Transport extends DurableObject<Env> {
 
   /* ---------- jobs ---------- */
 
-  private lists(from: string, to: string): Lists {
-    const lists = this.get<Record<string, ListCache>>('lists', {});
+  private lists(from: string, to: string, lists: Record<string, ListCache>): Lists {
     const out: Lists = { arrival: [], departure: [], transfer: [] };
     // departures a day later can leave Karbala on the last day of the window
     for (const [k, v] of Object.entries(lists)) {
@@ -107,12 +105,17 @@ export class Transport extends DurableObject<Env> {
     return out;
   }
 
-  jobs(from: string, to: string) {
+  private schedule(from: string, to: string, lists: Record<string, ListCache>) {
     const krbAll = this.get<Record<string, KrbDay>>('krb', {});
     const krb: Record<string, KrbDay> = {};
     for (const [d, v] of Object.entries(krbAll)) if (d >= from && d <= to) krb[d] = v;
-    const jobs = buildJobs(this.lists(addDays(from, -1), addDays(to, 1)), krb, this.get('times', {}), this.allocs(), addDays(from,-1), addDays(to,1));
-    return dailyJobs(jobs, this.get('daily', {}), this.allocs()).filter(j => j.date >= from && j.date <= to);
+    const start = addDays(from, -1), end = addDays(to, 1);
+    const jobs = buildJobs(this.lists(start, end, lists), krb, this.get('times', {}), this.allocs(), start, end);
+    return dailyJobs(jobs, this.get('daily', {}), this.allocs());
+  }
+
+  jobs(from: string, to: string) {
+    return this.schedule(from, to, this.get('lists', {})).filter(j => j.date >= from && j.date <= to);
   }
 
   /** Keep each booked line's labels (groups, tour IDs, pax, route) so the accounts stay right after NKERP forgets a day. */
@@ -144,15 +147,25 @@ export class Transport extends DurableObject<Env> {
     const s = this.settings();
     const t = today();
     const f = from ?? addDays(t, -PAST_DAYS), e = to ?? addDays(t, s.daysAhead);
+    const lists = this.get<Record<string, ListCache>>('lists', {});
+    const schedule = this.schedule(f, e, lists);
+    const sync = { ...this.get<SyncStatus>('sync', {}) };
+    let nkerp: BoardState['nkerp'] = {};
+    try { nkerp = reconcile(range(f, e), lists, schedule); }
+    catch (err) {
+      // A legacy cache mismatch must not turn a successful booking into a failed save response.
+      sync.error = [sync.error, `NKERP: ${(err as Error).message}`].filter(Boolean).join(' · ');
+    }
     const krbAll = this.get<Record<string, KrbDay>>('krb', {});
     const krb: Record<string, KrbDay> = {};
     for (const [d, v] of Object.entries(krbAll)) if (d >= f && d <= e) krb[d] = v;
     return {
-      now: Date.now(), today: t, from: f, to: e, jobs: this.jobs(f, e),
+      now: Date.now(), today: t, from: f, to: e, jobs: schedule.filter(j => j.date >= f && j.date <= e),
+      nkerp,
       orders: Object.fromEntries(Object.entries(this.get<Record<string, OrderEdit>>('orders', {})).filter(([k]) => k.slice(0, 10) >= f && k.slice(0, 10) <= e)),
       allocations: this.allocs().filter((a) => a.date >= f && a.date <= e),
       times: this.get('times', {}), krb, settings: s,
-      sync: { ...this.get<SyncStatus>('sync', {}), running: Boolean(this.running), sheetUrl: this.env.SHEET_ID ? `https://docs.google.com/spreadsheets/d/${this.env.SHEET_ID}/edit` : undefined },
+      sync: { ...sync, running: Boolean(this.running), sheetUrl: this.env.SHEET_ID ? `https://docs.google.com/spreadsheets/d/${this.env.SHEET_ID}/edit` : undefined },
       log: this.get<SyncEvent[]>('log', []).slice(0, 60),
     };
   }
@@ -191,7 +204,8 @@ export class Transport extends DurableObject<Env> {
   private async pullNkerp(force: boolean) {
     const s = this.settings();
     const t = today();
-    const lists = this.get<Record<string, ListCache>>('lists', {});
+    // Readers keep seeing the last complete board while the next batch is in flight.
+    const lists = { ...this.get<Record<string, ListCache>>('lists', {}) };
     const now = Date.now();
     type Job = { date: string; list: ListName; due: number; hot: boolean };
     const jobs: Job[] = [];
@@ -199,24 +213,27 @@ export class Transport extends DurableObject<Env> {
       const age = now - (lists[`${date}/${list}`]?.at ?? 0);
       const hot = date >= t && date <= addDays(t, 2);
       const every = hot ? 0 : date <= addDays(t, 4) ? 4 * 60_000 : 15 * 60_000;
-      if (force || age >= every) jobs.push({ date, list, due: age - every, hot });
+      if (force || age >= every || lists[`${date}/${list}`]?.error) jobs.push({ date, list, due: age - every, hot });
     }
     for (const date of range(addDays(t, -PAST_DAYS), addDays(t, -2))) for (const list of LIST_NAMES) {
       const age = now - (lists[`${date}/${list}`]?.at ?? 0);
-      if (age >= 6 * 3600_000) jobs.push({ date, list, due: age - 1e12, hot: false });
+      if (force || age >= 6 * 3600_000 || lists[`${date}/${list}`]?.error) jobs.push({ date, list, due: age - 1e12, hot: false });
     }
     jobs.sort((a, b) => Number(b.hot) - Number(a.hot) || b.due - a.due);
     const picked = jobs.slice(0, force ? 70 : 24);
     const before = new Set<string>();
     for (const [k, v] of Object.entries(lists)) if (k.split('/')[0] >= t && k.split('/')[0] <= addDays(t, 1)) for (const r of [...(v.rows.arrival ?? []), ...(v.rows.departure ?? [])]) before.add(`${r.code}|${k}`);
-    let failed: Error | null = null;
     await pool(picked, 6, async (j) => {
+      const key = `${j.date}/${j.list}`;
       try {
-        const rows = await this.nkerp.list(j.list, j.date);
-        lists[`${j.date}/${j.list}`] = { rows: rowsFromList(j.list, j.date, rows), at: Date.now() };
-      } catch (e) { failed ??= e as Error; }
+        lists[key] = await readList(this.nkerp, j.list, j.date, lists[key]);
+      } catch (e) {
+        lists[key] = { ...(lists[key] ?? { rows: {}, at: 0 }), error: (e as Error).message };
+      }
     });
     for (const k of Object.keys(lists)) if (k.split('/')[0] < addDays(t, -120)) delete lists[k];
+    const start = addDays(t, -PAST_DAYS), end = addDays(t, s.daysAhead);
+    reconcile(range(start, end), lists, this.schedule(start, end, lists));
     this.put('lists', lists);
     // new tours on today's and tomorrow's arrivals and departures
     if (before.size) {
@@ -228,7 +245,10 @@ export class Transport extends DurableObject<Env> {
       }
       if (fresh.length) this.log('info', `New in NKERP: ${fresh.slice(0, 8).join(', ')}${fresh.length > 8 ? ` and ${fresh.length - 8} more` : ''}`);
     }
-    if (failed && picked.length) throw failed;
+    for (const date of range(start, addDays(end, 1))) for (const list of LIST_NAMES) {
+      const entry = lists[`${date}/${list}`];
+      if (!entry || entry.error) throw new Error(`${date} ${list} · ${entry?.error || 'awaiting first read'}`);
+    }
   }
 
   /** KRB - 25: find the date headings (cached 10 minutes), then read the window's blocks. */
@@ -247,8 +267,13 @@ export class Transport extends DurableObject<Env> {
     const next = heads.rows.find((h) => h.row > want[want.length - 1].row);
     const first = want[0].row, last = (next?.row ?? want[want.length - 1].row + 120) - 1;
     const [grid] = await this.krbSheets.read([`'${KRB_TAB}'!A${first}:T${last}`]);
-    const parsed = parseKrb(grid, first, want);
+    let parsed: Record<string, KrbDay>;
+    try { parsed = parseKrb(grid, first, want); }
+    catch (err) { this.put('krbHeads', { at: 0, rows: [] }); throw err; }
     const krb = this.get<Record<string, KrbDay>>('krb', {});
+    for (const date of range(addDays(t, -PAST_DAYS), addDays(t, s.daysAhead))) {
+      if (krb[date] && !parsed[date]) throw new Error(`missing date block for ${date}`);
+    }
     const was = { ...krb };
     Object.assign(krb, parsed);
     for (const d of Object.keys(krb)) if (d < addDays(t, -120)) delete krb[d];

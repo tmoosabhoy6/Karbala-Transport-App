@@ -1,7 +1,7 @@
 /**
  * Read-only NKERP client (https://to.najafkarbala.com/NKERPApi/) for the Karbala sub-venue's Transport lists:
  * Arrivals, Departures and Sub-venue transfers. Only the read endpoints below can be called; this app never
- * writes to NKERP. The session lives in the Durable Object's memory and logs in again once on HTTP 401.
+ * writes to NKERP. The session lives in the Durable Object's memory and logs in again once on HTTP 401/403.
  */
 import { groupName, portOf, tourCode } from '../shared/barnamaj.ts';
 import type { Lists } from '../shared/barnamaj.ts';
@@ -53,7 +53,9 @@ export class Nkerp {
     }
     if (res.status >= 400) throw new NkerpError(`NKERP HTTP ${res.status} on ${path}`, res.status);
     const obj = await res.json().catch(() => null) as Rec | null;
-    if (!obj || typeof obj !== 'object' || obj.IsError) throw new NkerpError(`NKERP refused ${path}: ${obj?.ReturnMessage ?? 'no answer'}`);
+    // An expired session can also come back as HTTP 200 with an access-denied message.
+    if (/access denied/i.test(String(obj?.ReturnMessage))) throw new NkerpError(`NKERP denied ${path}`, 403);
+    if (!obj || typeof obj !== 'object' || obj.IsError) throw new NkerpError(`NKERP refused ${path}`);
     return obj;
   }
 
@@ -80,7 +82,7 @@ export class Nkerp {
       await this.signIn();
       try { return await this.req(path, body); }
       catch (err) {
-        if (err instanceof NkerpError && err.status === 401 && attempt === 0) { this.ready = false; continue; }
+        if (err instanceof NkerpError && (err.status === 401 || err.status === 403) && attempt === 0) { this.ready = false; continue; }
         if (attempt < 1 && !(err instanceof NkerpError)) { await new Promise((r) => setTimeout(r, 1500)); continue; }
         throw err;
       }
@@ -90,52 +92,71 @@ export class Nkerp {
   /** One day of one Transport list for Karbala. */
   async list(list: ListName, date: string): Promise<Rec[]> {
     const l = LISTS[list];
+    const itemsPerPage = 500;
     const r = await this.read(l.path, {
       Date: `${date}T00:00:00.000Z`, VenueId: VENUE, SubVenueId: KARBALA, TimeZone: null, Timezone: 3,
-      itemsPerPage: 500, maxSize: 10, totalItems: 0, currentPage: 1, reverse: false,
+      itemsPerPage, maxSize: 10, totalItems: 0, currentPage: 1, reverse: false,
       IsForRoomAccomDashboard: false, EntryPort: null, ExitPort: null, sortBy: l.sort,
       ...(list === 'transfer' ? {} : { TransportCode: null }),
     });
     const rows = r[l.field];
     if (r.ReturnStatus !== true || !Array.isArray(rows)) throw new NkerpError(`Unexpected NKERP ${list} list for ${date}`);
+    // NKERP normally sends zero for both counters even on a populated day.
+    if (![0, 1].includes(r.TotalPages ?? 0) || ![0, rows.length].includes(r.TotalRows ?? 0)
+      || (rows.length >= itemsPerPage && !r.TotalRows)) {
+      throw new NkerpError(`Incomplete NKERP ${list} list for ${date}`);
+    }
     return rows;
   }
 }
 
 /* ---------------- NKERP rows → tour rows ---------------- */
 
-const str = (v: unknown) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim() : v == null ? '' : String(v));
-const local = (v: unknown) => (typeof v === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d/.test(v) ? v.slice(0, 16) : '');
+const str = (v: unknown) => typeof v === 'string' ? v.replace(/\s+/g, ' ').trim() : '';
+const count = (n: unknown) => typeof n === 'number' && Number.isSafeInteger(n) && n >= 0;
 
-function base(row: Rec, at: string, flight: string, place: string): TourRow {
-  const ref = str(row.TourReferenceNo);
-  const office = str(row.OfficeName);
-  return {
-    tourId: Number(row.TourId) || 0, code: tourCode(ref), ref, office, group: groupName(office),
-    leader: str(row.GroupLeaderName ?? row.GroupLeadName), pax: Number(row.NoOfPax) || 0,
-    date: at.slice(0, 10), time: at.slice(11, 16), flight: flight || 'NA', port: portOf(place), transport: row.Transport !== false,
-  };
-}
-
-/** Rows of one list and date → the day's tour rows (only those whose own local date is that day). */
+/** The request already selects Karbala and the local date. A bad row invalidates the list. */
 export function rowsFromList(list: ListName, date: string, rows: Rec[]): Partial<Lists> {
-  if (list === 'transfer') {
-    const out: Lists['transfer'] = [];
-    for (const r of rows) {
-      if (!r.TourId) continue;
-      const at = local(r.ArrivalDepartureTime) || local(r.DepartureTime);
-      if (!at || (at.slice(0, 10) !== date && local(r.DepartureTime).slice(0, 10) !== date)) continue;
-      out.push({ ...base(r, `${date}T${at.slice(11, 16)}`, '', ''), from: str(r.SubVenueFrom), to: str(r.SubVenueTo) });
-    }
-    return { transfer: out };
-  }
   const arriving = list === 'arrival';
   const out: TourRow[] = [];
-  for (const r of rows) {
-    if (!r.TourId || str(r.SubVenue).toUpperCase() !== 'KARBALA') continue;
-    const at = local(arriving ? r.ArrivalTimeWithTimeZone : r.DepartureTimeWithTimeZone);
-    if (at.slice(0, 10) !== date) continue;
-    out.push(base(r, at, str(r.FlightCode).toUpperCase(), str(arriving ? r.ArrivalPort : r.DeparturePort)));
+  const transfers: Lists['transfer'] = [];
+  const seen = new Set<string>();
+  for (const [i, r] of rows.entries()) {
+    const invalid = (field: string) => new NkerpError(`NKERP ${list} ${date} row ${i + 1}: ${field}`);
+    if (!r || !count(r.TourId) || !r.TourId) throw invalid('invalid TourId');
+    const ref = str(r.TourReferenceNo), office = str(r.OfficeName);
+    if (!ref || !office) throw invalid('missing tour reference or office');
+    if (typeof r.Transport !== 'boolean') throw invalid('invalid Transport');
+    if (!count(r.NoOfPax) || !r.NoOfPax) throw invalid('invalid NoOfPax');
+    const { PaxRequiredAcc: required, PaxNotRequiredAcc: other } = r;
+    if (required != null && other != null && (!count(required) || !count(other) || required + other !== r.NoOfPax)) {
+      throw invalid('passenger counts disagree');
+    }
+    const at = list === 'transfer' ? r.ArrivalDepartureTime : arriving ? r.ArrivalTimeWithTimeZone : r.DepartureTimeWithTimeZone;
+    if (typeof at !== 'string' || at.slice(0, 10) !== date || !/^T([01]\d|2[0-3]):[0-5]\d(:[0-5]\d(\.\d+)?)?$/.test(at.slice(10))) {
+      throw invalid('invalid local date or time');
+    }
+    const key = JSON.stringify(r, Object.keys(r).sort());
+    if (seen.has(key)) throw invalid('duplicate row');
+    seen.add(key);
+    const leader = r.GroupLeaderName ?? r.GroupLeadName;
+    if (leader != null && typeof leader !== 'string') throw invalid('invalid group leader');
+    const tour = {
+      tourId: r.TourId, code: tourCode(ref), ref, office, group: groupName(office), leader: str(leader),
+      pax: r.NoOfPax, date, time: at.slice(11, 16), transport: r.Transport,
+    };
+    if (list === 'transfer') {
+      const from = str(r.SubVenueFrom).toUpperCase(), to = str(r.SubVenueTo).toUpperCase();
+      if (![from, to].includes('KARBALA') || ![from, to].includes('NAJAF')) throw invalid('invalid transfer direction');
+      transfers.push({ ...tour, flight: 'NA', port: 'OT', from, to });
+    } else {
+      if (str(r.SubVenue).toUpperCase() !== 'KARBALA') throw invalid('unexpected sub-venue');
+      const place = str(arriving ? r.ArrivalPort : r.DeparturePort);
+      if (!place) throw invalid('missing port');
+      if (r.FlightCode != null && typeof r.FlightCode !== 'string') throw invalid('invalid FlightCode');
+      out.push({ ...tour, flight: str(r.FlightCode).toUpperCase() || 'NA', port: portOf(place) });
+    }
   }
+  if (list === 'transfer') return { transfer: transfers };
   return arriving ? { arrival: out } : { departure: out };
 }

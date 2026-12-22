@@ -29,12 +29,14 @@ export function dailyJobs(jobs: Job[], fields: Record<string, DailyFields>, line
   const booked = new Set(lines.map(a => a.job));
   const hidden = new Set<string>();
   const groups = new Map<string, Job[]>();
-  for (const job of jobs) {
-    const keys = fields[job.key]?.joined;
-    if (!keys?.length) continue;
-    // Keep existing booked sets intact, including legacy manual joins.
-    const others = keys.map(k => byKey.get(k)).filter((j): j is Job =>
-      !!j && !booked.has(j.key) && !hidden.has(j.key) && (booked.has(job.key) ||
+  // Booked sets take priority. A hidden anchor would also hide every tour attached to it.
+  const saved = jobs.filter(j => fields[j.key]?.joined?.length);
+  saved.sort((a,b) => Number(booked.has(b.key)) - Number(booked.has(a.key)));
+  for (const job of saved) {
+    if (hidden.has(job.key)) continue;
+    const keys = new Set(fields[job.key].joined);
+    const others = [...keys].map(k => byKey.get(k)).filter((j): j is Job =>
+      !!j && !booked.has(j.key) && !hidden.has(j.key) && !groups.get(j.key)?.length && (booked.has(job.key) ||
         (canJoin(job,j) && movementTime(job) <= movementTime(j))));
     groups.set(job.key, others);
     others.forEach(j => hidden.add(j.key));

@@ -96,6 +96,19 @@ export interface SyncStatus {
   running?: boolean; sheetUrl?: string;
 }
 
+/** Source date in NKERP and the passengers the desk actually moves that day. */
+export interface MovementTotal {
+  pax: number;
+  dispatch: number;
+  safwan?: number;
+  dispatchedEarlier?: number;
+  laterFlights?: number;
+  inbound?: number;
+  noTransport?: number;
+}
+
+export type NkerpDay = Partial<Record<'arrival' | 'departure' | 'transfer', MovementTotal>>;
+
 /** Totals from KRB - 25 for one day. */
 export interface KrbDay {
   date: string;
@@ -139,6 +152,7 @@ export interface BoardState {
   jobs: Job[];
   allocations: Allocation[];
   times: Record<string, string>;
+  nkerp: Record<string, NkerpDay>;
   krb: Record<string, KrbDay>;
   settings: Settings;
   sync: SyncStatus;

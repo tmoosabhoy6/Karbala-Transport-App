@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "prebuild": "npm run typecheck && npm test",
     "build": "vite build && node scripts/inline.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p worker/tsconfig.json",
     "test": "node --import tsx --test 'shared/*.test.ts' 'worker/*.test.ts'",

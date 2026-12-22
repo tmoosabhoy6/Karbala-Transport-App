@@ -34,6 +34,10 @@ export default function App() {
   const t = STRINGS[lang];
   const [board, setBoard] = useState<BoardState | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const showBoard = useCallback((next: BoardState) => {
+    setBoard(old => old && old.now > next.now ? old : next);
+    setError(null);
+  }, []);
   const [tab, setTabRaw] = useState<Tab>(() => readHash().tab);
   const [date, setDateRaw] = useState<string | undefined>(() => readHash().date);
   const [sel, setSel] = useState<string | null>(null);
@@ -51,8 +55,8 @@ export default function App() {
   }, [lang]);
 
   const load = useCallback(async () => {
-    try { setBoard(await api.board()); setError(null); } catch (e) { setError((e as Error).message); }
-  }, []);
+    try { showBoard(await api.board()); } catch (e) { setError((e as Error).message); }
+  }, [showBoard]);
   useEffect(() => {
     void load();
     const h = setInterval(() => { if (document.visibilityState === 'visible') void load(); }, 20_000);
@@ -80,10 +84,10 @@ export default function App() {
   const flash = useCallback((text: string, bad = false) => setToast({ text, bad, n: Date.now() }), []);
   useEffect(() => { if (!toast) return; const h = setTimeout(() => setToast(null), toast.bad ? 6000 : 2200); return () => clearTimeout(h); }, [toast]);
 
-  const run = useCallback(async (p: Promise<BoardState>, ok = STRINGS[lang].saved) => {
-    try { setBoard(await p); flash(ok); return true; }
+  const run = useCallback(async (p: Promise<BoardState>) => {
+    try { showBoard(await p); flash(STRINGS[lang].saved); return true; }
     catch (e) { flash(STRINGS[lang].errorSave + (e as Error).message, true); return false; }
-  }, [lang, flash]);
+  }, [lang, flash, showBoard]);
 
   const actions: Actions = useMemo(() => ({
     save: (a: Partial<Allocation>[]) => run(api.save(a)),
@@ -92,22 +96,35 @@ export default function App() {
     setPickup: (key: string, time: string) => run(api.daily(key, { pickup: time })),
   }), [run]);
 
-  const syncNow = async () => { setSyncing(true); await run(api.sync(), t.synced); setSyncing(false); };
+  const syncNow = async () => {
+    setSyncing(true);
+    try {
+      const next = await api.sync();
+      showBoard(next);
+      if (next.sync.error) flash(t.syncProblem, true);
+      else flash(t.synced);
+    } catch (e) { setError((e as Error).message); flash(t.syncProblem, true); }
+    finally { setSyncing(false); }
+  };
   const isAcc = tab === 'accounts';
+  const stale = board && board.now - (board.sync.nkerpOk ?? 0) > 3 * 60_000;
+  const problem = error || board?.sync.error || (stale ? 'NKERP' : null);
 
   return (
     <LangCtx.Provider value={{ lang, t }}>
       <div className={cx('app', isAcc && 'is-acc', sel && 'has-sel')}>
-        <Rail tab={tab} setTab={setTab} board={board} syncing={syncing} onSync={syncNow} error={error}
+        <Rail tab={tab} setTab={setTab} board={board} syncing={syncing} onSync={syncNow} error={problem}
           lang={lang} setLang={setLang} onPrices={() => setPanel('prices')} />
 
         <div className="stage">
           {!board && !error && <Skeleton />}
           {error && !board && <div className="notice bad"><Icon name="alert" /> {t.offline} <small>{error}</small></div>}
+          {board && problem && <div className="notice bad" role="alert"><Icon name="alert" /> {t.stale} <small>{problem}</small></div>}
 
           {board && day && !isAcc && tab !== 'faiz' && (
             <>
               <Hero board={board} date={day} onPick={(d) => setDate(d === board.today ? undefined : d)} onOrder={() => setPanel('wa')} sel={sel} onSelect={setSel} />
+              {(tab === 'today' || tab === 'atraf') && <SheetCheck board={board} date={day} />}
               <div className={cx('work',tab==='airport' && 'daily-work')}>
                 <div className="board-wrap" key={`${tab}`}>
                   {tab === 'airport' ? <Daily key={day} board={board} date={day} sel={sel} select={setSel}
@@ -135,6 +152,19 @@ export default function App() {
       </div>
     </LangCtx.Provider>
   );
+}
+
+function SheetCheck({ board, date }: { board: BoardState; date: string }) {
+  const { lang, t } = useT();
+  const day = board.krb[date];
+  if (!day) return <div className="notice warn" role="alert">KRB - 25 · {date} · {t.stale}</div>;
+  return (['atraf', 'baghdad'] as const).map(key => {
+    const listed = day[`${key}Tours`].reduce((sum, tour) => sum + tour.pax, 0);
+    if (listed === day[key]) return null;
+    return <div key={key} className="notice warn" role="alert">
+      <Icon name="alert" /> {key === 'atraf' ? t.atrafK : t.atrafB} · KRB - 25 · {t.total} {day[key]} · {lang === 'ar' ? 'تفاصيل المجموعات' : 'Tour rows'} {listed}
+    </div>;
+  });
 }
 
 /* ---------------- the maroon rail ---------------- */
@@ -222,7 +252,7 @@ function Hero({ board, date, onPick, onOrder, sel, onSelect }: {
   const open = jobs.filter((j) => isOpen(j, board)).length;
   const pax = jobs.reduce((s, j) => s + j.pax, 0);
   const tot = dayTotal(board, date);
-  const nJobs = useCount(jobs.length), nOpen = useCount(open), nPax = useCount(pax), nIqd = useCount(tot.total, 900);
+  const nJobs = useCount(jobs.length), nOpen = useCount(open), nIqd = useCount(tot.total, 900);
   const rel = relDay(date, board.today, t);
   return (
     <header className="hero">
@@ -234,7 +264,7 @@ function Hero({ board, date, onPick, onOrder, sel, onSelect }: {
         <dl className="hero-stats">
           <div><dt>{t.total}</dt><dd>{nJobs}</dd></div>
           <div className={cx(open > 0 && 'hot')}><dt>{t.open}</dt><dd>{nOpen}</dd></div>
-          <div><dt>{t.pax}</dt><dd>{nPax}</dd></div>
+          <div><dt>{t.dispatchPax}</dt><dd>{pax}</dd></div>
           <div className="iqd"><dt>{t.dayTotal} · IQD</dt><dd>{fmt(nIqd)}</dd></div>
         </dl>
         <button type="button" className="btn btn-wa hero-wa" onClick={onOrder}><Icon name="whatsapp" size={19} /> {t.whatsapp}</button>

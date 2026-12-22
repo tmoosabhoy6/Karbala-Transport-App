@@ -4,7 +4,8 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { whatsapp } from '../shared/accounts.ts';
 import { ampm, lineView } from '../shared/barnamaj.ts';
 import { DRIVERS } from '../shared/catalog.ts';
-import type { BoardState, Job } from '../shared/types.ts';
+import type { BoardState, Job, NkerpDay } from '../shared/types.ts';
+import { DispatchBreakdown, SourceTotal } from './Movement.tsx';
 import { useT, type Lang } from './i18n.ts';
 import { Icon, type IconName } from './icons.tsx';
 import { JobCard, JobDetail, LineEditor, type Actions } from './Job.tsx';
@@ -29,22 +30,27 @@ export function dayTotal(b: BoardState, date: string) {
 
 /* ---------------- lanes ---------------- */
 
-interface LaneDef { id: string; title: string; icon: IconName; tone: string; jobs: Job[]; wide?: boolean; grid?: boolean; extra?: ReactNode; empty?: string; after?: ReactNode; pax?: number; dated?: boolean }
+interface LaneDef { id: string; title: string; icon: IconName; tone: string; jobs: Job[]; wide?: boolean; grid?: boolean; extra?: ReactNode; empty?: string; after?: ReactNode; list?: keyof NkerpDay; dated?: boolean }
 
-function Lane({ lane, b, sel, onSelect, n }: { lane: LaneDef; b: BoardState; sel: string | null; onSelect: (k: string | null) => void; n: number }) {
+function Lane({ lane, b, date, sel, onSelect, n }: { lane: LaneDef; b: BoardState; date: string; sel: string | null; onSelect: (k: string | null) => void; n: number }) {
   const { t } = useT();
-  const pax = useCount(lane.pax ?? lane.jobs.reduce((s, j) => s + j.pax, 0));
+  const total = lane.list && b.nkerp?.[date]?.[lane.list];
+  const pax = lane.jobs.reduce((s, j) => s + j.pax, 0);
   const open = lane.jobs.filter((j) => isOpen(j, b)).length;
   return (
     <section className={cx('lane', `tone-${lane.tone}`, lane.grid && 'lane-grid')} style={{ ['--lane' as string]: n }}>
       <header className="lane-head">
         <span className="lane-mark"><Icon name={lane.icon} size={18} /></span>
         <h2>{lane.title}</h2>
-        <span className="lane-meta"><b>{pax}</b> {t.pax}{lane.jobs.length > 0 && <> · {open ? <em>{open} {t.open.toLowerCase()}</em> : <em className="ok"><Icon name="check" size={12} /></em>}</>}</span>
+        <span className="lane-meta">
+          {lane.list ? <SourceTotal total={total} /> : <><b>{pax}</b> {t.pax}</>}
+          {lane.jobs.length > 0 && <> · {open ? <em>{t.stillOpen(open)}</em> : <em className="ok"><Icon name="check" size={12} /></em>}</>}
+        </span>
+        <DispatchBreakdown total={total} />
       </header>
       <div className="lane-body">
         {lane.extra}
-        {lane.jobs.length === 0 && !lane.extra && <p className="lane-empty">{lane.empty ?? t.nothingSection}</p>}
+        {lane.jobs.length === 0 && !lane.extra && <p className="lane-empty">{lane.list && !total ? t.loading : lane.empty ?? t.nothingDay}</p>}
         <div className="cards">
           {lane.jobs.map((j, i) => (
             <JobCard key={j.key} job={j} allocs={b.allocations} settings={b.settings} selected={sel === j.key} wide={lane.wide} dated={lane.dated}
@@ -89,8 +95,8 @@ export function BoardView({ tab, b, date, sel, onSelect }: { tab: Tab; b: BoardS
   let lanes: LaneDef[] = [];
   if (tab === 'today') {
     lanes = [
-      { id: 'arr', title: t.arrivals, icon: 'land', tone: 'arr', jobs: of('arrival') },
-      { id: 'dep', title: t.departures, icon: 'takeoff', tone: 'dep', jobs: of('departure') },
+      { id: 'arr', title: t.arrivals, icon: 'land', tone: 'arr', list: 'arrival', jobs: of('arrival') },
+      { id: 'dep', title: t.departures, icon: 'takeoff', tone: 'dep', list: 'departure', jobs: of('departure') },
       { id: 'other', title: `${t.section.atraf} · ${t.section.subvenue} · ${t.section.private}`, icon: 'dome', tone: 'atr', jobs: of('atrafK', 'atrafB', 'musayyab', 'kn', 'private') },
     ];
   } else if (tab === 'atraf') {
@@ -105,7 +111,7 @@ export function BoardView({ tab, b, date, sel, onSelect }: { tab: Tab; b: BoardS
   } else if (tab === 'subvenue') {
     const kn = of('kn');
     lanes = [
-      { id: 'kn', title: t.kn, icon: 'swap', tone: 'sub', jobs: kn, after: kn[0]?.tours.length ? <ToursTable job={kn[0]} /> : undefined },
+      { id: 'kn', title: t.section.subvenue, icon: 'swap', tone: 'sub', list: 'transfer', jobs: kn, after: kn[0]?.tours.length ? <ToursTable job={kn[0]} /> : undefined },
       { id: 'next', title: `${t.kn} · ${t.comingDays}`, icon: 'day', tone: 'sub', jobs: upcoming('kn'), wide: true, dated: true, empty: t.nothingComing },
     ];
   } else if (tab === 'private') {
@@ -118,7 +124,7 @@ export function BoardView({ tab, b, date, sel, onSelect }: { tab: Tab; b: BoardS
   }
   return (
     <div className={cx('lanes', `lanes-${lanes.length}`)} key={`${tab}-${date}`}>
-      {lanes.map((l, i) => <Lane key={l.id} lane={l} b={b} sel={sel} onSelect={onSelect} n={i} />)}
+      {lanes.map((l, i) => <Lane key={l.id} lane={l} b={b} date={date} sel={sel} onSelect={onSelect} n={i} />)}
     </div>
   );
 }
