@@ -42,7 +42,7 @@ export function Daily({ board, date, sel, select, save }: {
       const total = board.nkerp?.[date]?.[kind];
       const headers = ['Tour ID','GROUP','PAX','ROUTE','FLIGHT','VEHICLE','TIME','PICKUP TIME','QTY','ACCOMMODATION',dep ? 'OUT TIMING' : 'TAGS'];
       return <section key={kind} dir="ltr">
-        <h2>{dep ? 'مغادرة' : 'استلام'} {date.split('-').reverse().join('/')} · <DispatchTotal total={total} /></h2>
+        <h2>{dep ? 'مغادرة' : 'استلام'} {date.split('-').reverse().join('/')} · <DispatchTotal total={total} jobs={rows} /></h2>
         <DispatchBreakdown total={total} />
         <div className="grid-scroll">
           <table className="daily-grid">

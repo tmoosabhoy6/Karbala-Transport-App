@@ -1,9 +1,11 @@
-import type { MovementTotal } from '../shared/types.ts';
+import type { Job, MovementTotal } from '../shared/types.ts';
 import { useT } from './i18n.ts';
 
-export function DispatchTotal({ total }: { total?: MovementTotal }) {
+export function DispatchTotal({ total, jobs }: { total?: MovementTotal; jobs: Job[] }) {
   const { t } = useT();
-  return <><b>{total?.dispatch ?? '—'}</b> {t.dispatchPax}</>;
+  // The page and its Durable Object can briefly run different versions during rollout.
+  const count = jobs.length ? jobs.reduce((sum, job) => sum + job.pax, 0) : total?.dispatch;
+  return <><b>{count ?? '—'}</b> {t.dispatchPax}</>;
 }
 
 export function DispatchBreakdown({ total }: { total?: MovementTotal }) {

@@ -43,7 +43,7 @@ function Lane({ lane, b, date, sel, onSelect, n }: { lane: LaneDef; b: BoardStat
         <span className="lane-mark"><Icon name={lane.icon} size={18} /></span>
         <h2>{lane.title}</h2>
         <span className="lane-meta">
-          {lane.list ? <DispatchTotal total={total} /> : <><b>{pax}</b> {t.pax}</>}
+          {lane.list ? <DispatchTotal total={total} jobs={lane.jobs} /> : <><b>{pax}</b> {t.pax}</>}
           {lane.jobs.length > 0 && <> · {open ? <em>{t.stillOpen(open)}</em> : <em className="ok"><Icon name="check" size={12} /></em>}</>}
         </span>
         <DispatchBreakdown total={total} />
