@@ -21,8 +21,8 @@ Nothing is ever written to NKERP or to the ziyarat sheet.
 
 ## Reading the totals
 
-The day plan and the printed Daily sheet show **NKERP** passengers on the source date. The dispatch
-breakdown explains which passengers need vehicles from this desk. The day's **Dispatch pax** counts
+The day plan and the printed Daily sheet lead with passengers needing dispatch. When the **NKERP**
+total differs, the breakdown shows the source count and explains the difference. The day's **Dispatch pax** counts
 passenger movements across jobs, so a person taking two trips counts twice.
 
 - Safwan passengers count in NKERP arrivals and departures. Their transport is external.

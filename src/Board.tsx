@@ -5,7 +5,7 @@ import { whatsapp } from '../shared/accounts.ts';
 import { ampm, lineView } from '../shared/barnamaj.ts';
 import { DRIVERS } from '../shared/catalog.ts';
 import type { BoardState, Job, NkerpDay } from '../shared/types.ts';
-import { DispatchBreakdown, SourceTotal } from './Movement.tsx';
+import { DispatchBreakdown, DispatchTotal } from './Movement.tsx';
 import { useT, type Lang } from './i18n.ts';
 import { Icon, type IconName } from './icons.tsx';
 import { JobCard, JobDetail, LineEditor, type Actions } from './Job.tsx';
@@ -43,7 +43,7 @@ function Lane({ lane, b, date, sel, onSelect, n }: { lane: LaneDef; b: BoardStat
         <span className="lane-mark"><Icon name={lane.icon} size={18} /></span>
         <h2>{lane.title}</h2>
         <span className="lane-meta">
-          {lane.list ? <SourceTotal total={total} /> : <><b>{pax}</b> {t.pax}</>}
+          {lane.list ? <DispatchTotal total={total} /> : <><b>{pax}</b> {t.pax}</>}
           {lane.jobs.length > 0 && <> · {open ? <em>{t.stillOpen(open)}</em> : <em className="ok"><Icon name="check" size={12} /></em>}</>}
         </span>
         <DispatchBreakdown total={total} />
@@ -111,7 +111,7 @@ export function BoardView({ tab, b, date, sel, onSelect }: { tab: Tab; b: BoardS
   } else if (tab === 'subvenue') {
     const kn = of('kn');
     lanes = [
-      { id: 'kn', title: t.section.subvenue, icon: 'swap', tone: 'sub', list: 'transfer', jobs: kn, after: kn[0]?.tours.length ? <ToursTable job={kn[0]} /> : undefined },
+      { id: 'kn', title: t.kn, icon: 'swap', tone: 'sub', list: 'transfer', jobs: kn, after: kn[0]?.tours.length ? <ToursTable job={kn[0]} /> : undefined },
       { id: 'next', title: `${t.kn} · ${t.comingDays}`, icon: 'day', tone: 'sub', jobs: upcoming('kn'), wide: true, dated: true, empty: t.nothingComing },
     ];
   } else if (tab === 'private') {
