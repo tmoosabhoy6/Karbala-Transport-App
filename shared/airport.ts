@@ -24,14 +24,10 @@ export function fleet(pax: number): VehicleCount[] {
   const buses = Math.floor(pax / LUGGAGE.bus);
   if (buses) lines.push({vehicle:'bus', qty:buses});
   const rest = pax % LUGGAGE.bus;
-  if (rest) add(lines, airportVehicle(rest), 1);
+  // For 60–68 passengers the desk often orders two buses instead of a bus and a Coaster 28.
+  if (buses && rest >= 10) lines[0].qty++;
+  else if (rest) lines.push({vehicle:airportVehicle(rest),qty:1});
   return lines;
-}
-
-function add(lines: VehicleCount[], vehicle: VehicleId, qty: number) {
-  const line = lines.find(l => l.vehicle === vehicle);
-  if (line) line.qty += qty;
-  else lines.push({vehicle,qty});
 }
 
 function leg(job: Job, count: VehicleCount, booking?: Allocation): Leg {
@@ -41,15 +37,21 @@ function leg(job: Job, count: VehicleCount, booking?: Allocation): Leg {
   return {job, at, time, vehicle:count.vehicle, qty:count.qty, booking};
 }
 
-// A saved leg fixes the vehicle. Two drafts can share the larger of their two vehicles.
 function compatible(out: Leg, back: Leg) {
-  if (!out.qty || out.job.port !== back.job.port || !(back.at >= out.at && back.at-out.at <= maxWait)) return false;
+  if (!out.qty || out.job.port !== back.job.port || out.vehicle !== back.vehicle) return false;
   if ((out.booking?.driver ?? 'ammar') !== (back.booking?.driver ?? 'ammar')) return false;
-  if (out.vehicle === back.vehicle) return true;
-  if (out.booking && back.booking) return false;
-  if (out.booking) return LUGGAGE[out.vehicle] >= LUGGAGE[back.vehicle];
-  if (back.booking) return LUGGAGE[back.vehicle] >= LUGGAGE[out.vehicle];
-  return true;
+  const wait = back.at - out.at;
+  if (wait < 0 || wait > maxWait) return false;
+  // Keep the full five-hour allowance for booked vehicles, including manual exceptions.
+  if (out.booking && back.booking) return true;
+
+  // Desk orders cluster around night and morning runs. Measure from Karbala pickup to landing.
+  if (out.vehicle === 'taxi') return false;
+  const baghdad = out.job.port === 'BA';
+  const elapsed = wait + (baghdad ? driveMinutes.BA : driveMinutes.NA);
+  return baghdad
+    ? (out.time >= '21:00' || (out.time >= '04:00' && out.time < '08:00')) && elapsed >= 300 && elapsed <= 420
+    : (out.time >= '22:00' || out.time < '11:00') && elapsed >= 120 && elapsed <= 360;
 }
 
 export function airportPlan(jobs: Job[], allocations: Allocation[], suggest = true) {
@@ -66,8 +68,9 @@ export function airportPlan(jobs: Job[], allocations: Allocation[], suggest = tr
     const mine = byJob.get(j.key) ?? [];
     for (const a of mine) if (!a.noReturn) legs.push(leg(j,a,a));
     if (suggest) {
-      defaults.set(j.key,[]);
-      for (const line of fleet(remainingSeats(j,mine))) legs.push(leg(j,line));
+      const lines = fleet(remainingSeats(j,mine));
+      defaults.set(j.key,lines);
+      for (const line of lines) legs.push(leg(j,line));
     }
   }
   const timed = legs.filter(l => !l.job.needsTime && (l.job.port === 'BA' || l.job.port === 'NA') && Number.isFinite(l.at))
@@ -80,24 +83,17 @@ export function airportPlan(jobs: Job[], allocations: Allocation[], suggest = tr
     for (const back of arrivals) {
       if (!back.qty || (confirmed && !back.booking)) continue;
       const candidates = departures.filter(out => (Boolean(out.booking && back.booking) === confirmed) && compatible(out,back));
-      // For equal drop times, avoid putting a small group on a bus while a car is free.
-      const gap = (out: Leg) => Math.abs(LUGGAGE[out.vehicle] - LUGGAGE[back.vehicle]);
-      candidates.sort((a,b) => a.at-b.at || gap(a)-gap(b));
+      // Preserve saved pair ordering for accounts. Prefer shorter waits for suggestions.
+      if (!confirmed) candidates.sort((a,b) => b.at-a.at);
       for (const out of candidates) {
         if (!back.qty) break;
-        const vehicle = out.booking ? out.vehicle : back.booking ? back.vehicle :
-          LUGGAGE[out.vehicle] >= LUGGAGE[back.vehicle] ? out.vehicle : back.vehicle;
         const qty = Math.min(out.qty,back.qty);
         out.qty -= qty;
         back.qty -= qty;
-        pairs.push({out,back,vehicle,qty,wait:back.at-out.at});
-        // مرجع is planned from the departure: an arrival is always suggested its own vehicle
-        if (!out.booking) add(defaults.get(out.job.key)!, vehicle,qty);
-        if (!back.booking) add(defaults.get(back.job.key)!, back.vehicle,qty);
+        pairs.push({out,back,vehicle:out.vehicle,qty,wait:back.at-out.at});
       }
     }
   }
-  for (const l of legs) if (!l.booking && l.qty) add(defaults.get(l.job.key)!,l.vehicle,l.qty);
   return {defaults,pairs};
 }
 

@@ -24,12 +24,14 @@ export const VEHICLES: Vehicle[] = [
   { id: 'taxi', en: 'Taxi', ar: 'تاكسي', seats: 3, sheet: 'TAXI' },
 ];
 
-// Full luggage on airport runs. Prefer the priced Tucson over a taxi at equal capacity.
+// Full luggage on airport runs.
 export const LUGGAGE: Record<VehicleId, number> = {
   bus: 50, coaster28: 18, coaster: 9, hiace: 7, staria: 5, carnival: 4, tucson: 3, taxi: 3,
 };
 
 export function airportVehicle(pax: number): VehicleId {
+  // Taxi is the usual desk order for one or two. Its fare is entered by hand.
+  if (pax === 1 || pax === 2) return 'taxi';
   return VEHICLES.findLast(v => v.id !== 'taxi' && LUGGAGE[v.id] >= pax)?.id ?? 'bus';
 }
 

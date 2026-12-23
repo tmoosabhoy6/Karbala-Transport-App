@@ -53,14 +53,20 @@ KRB - 25 keeps explicit totals, including zero. The desk flags differences from 
   in its panel, and arrivals and departures also have one on the Daily sheet. A typed pickup replaces the
   worked-out time on the board, in the accounts and on the WhatsApp order, where it is written exactly as typed.
 - Airport passenger limits with full luggage are Bus 50, Coaster 28 18, Coaster 21 9, HiAce 7,
-  Staria 5, Carnival 4, Tucson 3 and Taxi 3. The editor suggests Haji Ammar and prefers a priced
-  Tucson over an unpriced taxi. Edit the selection before saving. Suggestions alone incur no charges.
-- **مرجع** belongs to the departure: it pairs a drop-off with a landing at the same airport up to five
-  hours later. Estimated travel from Karbala is 2.5 hours to Baghdad and 1.5 hours to Najaf. Confirmed
-  vehicles are matched by supplier and type before suggestions. Each vehicle can serve one return. Uncheck
-  Allow مرجع on the departure to keep it independent. An arrival has no مرجع option, suggestion or note and
-  is always suggested its own vehicle; when a departure's vehicle of the same supplier and type collects it,
-  the arrival reads "Included in departure".
+  Staria 5, Carnival 4, Tucson 3 and Taxi 3. The desk usually orders a taxi for one or two
+  passengers (enter its fare by hand) and a Tucson for three. After each full bus, ten or more
+  remaining passengers get another bus. Suggestions follow the selected tours or typed passenger
+  count until the vehicle lines are edited. Smaller historical choices are flagged with their luggage limits.
+- **مرجع** is optional on each departure vehicle line. New lines start one-way. Check Allow مرجع
+  on the vehicle that will collect an arrival. Both bookings must match in airport, supplier and
+  vehicle type. Each vehicle can serve one return, with up to five hours of waiting after the
+  estimated drive from Karbala (2.5 hours to Baghdad, 1.5 hours to Najaf).
+- Return suggestions follow the desk's night and morning orders. Baghdad pickups from 21:00
+  to before midnight or 04:00 to before 08:00 pair with landings 5–7 hours after pickup.
+  Najaf pickups from 22:00 to before 11:00 the next morning pair with landings 2–6 hours later.
+  Taxi returns are manual. Suggestions never change the vehicles needed on either leg.
+  The wider five-hour waiting allowance still applies to saved bookings. An arrival has no
+  return control and reads "Included in departure" when its hire is covered.
 - When both bookings use automatic return pricing, the matched Haji Ammar vehicles incur one
   listed return fare on departure and zero hire on arrival. Nida remains separate on each leg.
   Unmatched units retain one-way pricing. Partial matches show an average unit price.

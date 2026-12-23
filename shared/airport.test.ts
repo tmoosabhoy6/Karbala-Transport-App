@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { airportPlan, fleet, returnQuantities } from './airport.ts';
 import { accountRows, returnTag, whatsapp } from './accounts.ts';
 import { buildJobs, DEFAULT_SETTINGS, lineView } from './barnamaj.ts';
-import { VEHICLES } from './catalog.ts';
+import { LUGGAGE, VEHICLES } from './catalog.ts';
 import { dailyJobs, seats } from './daily.ts';
 import type { Allocation, Job, TourRow } from './types.ts';
 
@@ -46,17 +46,61 @@ test('luggage is limited to arrivals and departures and fleet covers each thresh
   assert.deepEqual(fleet(90),[{vehicle:'bus',qty:2}]);
 });
 
-test('wait starts at estimated airport drop-off, honors pickup edits and ends at five hours',()=>{
+test('desk choices for small parties and mixed fleets still cover full luggage',()=>{
+  assert.deepEqual([1,2,3,4,5,6,7].map(n=>fleet(n)[0].vehicle),
+    ['taxi','taxi','tucson','carnival','staria','hiace','hiace']);
+  assert.deepEqual(fleet(58),[{vehicle:'bus',qty:1},{vehicle:'coaster',qty:1}]);
+  for (const n of [60,63,66]) assert.deepEqual(fleet(n),[{vehicle:'bus',qty:2}]);
+  for (let n=0;n<=250;n++) {
+    assert.ok(fleet(n).reduce((sum,l)=>sum+l.qty*LUGGAGE[l.vehicle],0)>=n);
+  }
+});
+
+test('a possible return never changes either fleet, even with one leg booked',()=>{
+  for (const [d,a] of [[2,41],[41,2],[9,4],[4,9],[2,2]]) {
+    const raw = jobs([row('D','10:00',d)],[row('A','09:00',a)]);
+    const plan = airportPlan(raw,[]);
+    assert.deepEqual(plan.defaults.get(raw[0].key),fleet(d));
+    assert.deepEqual(plan.defaults.get(raw[1].key),fleet(a));
+    assert.equal(plan.pairs.length,0);
+    for (const j of raw) assert.equal(airportPlan(raw,[book(j)]).pairs.length,0);
+  }
+});
+
+test('only the bus returns overnight, leaving the extra coaster and separate car independent',()=>{
+  const raw = jobs([row('D','04:20',58,'BA',next)],
+    [row('A','03:05',3,'BA',next),row('B','03:20',51,'BA',next)]);
+  raw[0].daily = {pickup:'22:00'};
+  const plan = airportPlan(raw,[]);
+  assert.deepEqual(plan.pairs.map(p=>[p.back.job.flight,p.vehicle,p.qty,p.wait]),[['B','bus',1,170]]);
+  assert.deepEqual(plan.defaults.get(raw[0].key),fleet(58));
+  assert.deepEqual(plan.defaults.get(raw[2].key),fleet(51));
+  const out = {...book(raw[0]),noReturn:true};
+  assert.equal(airportPlan(raw,[out]).pairs.length,0);
+  assert.doesNotMatch(whatsapp(day,raw,[out,book(raw[2])],DEFAULT_SETTINGS,'ar'),/مرجع/);
+});
+
+test('desk windows use actual dispatch, favor the shorter wait and skip afternoon coincidences',()=>{
+  for (const [port,early,start,end,late] of [['NA','06:59','07:00','11:00','11:01'],['BA','09:59','10:00','12:00','12:01']] as const) {
+    for (const [landing,n] of [[early,0],[start,1],[end,1],[late,0]] as const) {
+      const raw = jobs([row('D','13:00',9,port)],[row('A',landing,9,port)]);
+      raw.find(j=>j.type==='departure')!.daily = {pickup:'05:00'};
+      assert.equal(airportPlan(raw,[]).pairs.length,n);
+    }
+  }
+  const raw = jobs([row('D1','09:00'),row('D2','10:00')],[row('A','09:00')]);
+  assert.equal(airportPlan(raw,[]).pairs[0].out.job.flight,'D2');
+  const afternoon = jobs([row('D','21:00',34)],[row('A','20:00',40)]);
+  assert.equal(airportPlan(afternoon,[]).pairs.length,0);
+  assert.equal(airportPlan(afternoon,afternoon.map(j=>book(j))).pairs.length,1);
+});
+
+test('booked vehicles still allow zero to five hours after estimated drop-off',()=>{
   for (const [port,early,start,end,late] of [['NA','06:29','06:30','11:30','11:31'],['BA','07:29','07:30','12:30','12:31']] as const) {
     for (const [landing,n] of [[early,0],[start,1],[end,1],[late,0]] as const) {
-      const raw = jobs([row('D','15:00',9,port)],[row('A',landing,4,port)]);
+      const raw = jobs([row('D','15:00',9,port)],[row('A',landing,9,port)]);
       raw.find(j=>j.type==='departure')!.daily = {pickup:'05:00'};
-      const plan = airportPlan(raw,[]);
-      assert.equal(plan.pairs.length,n);
-      const arrival = raw.find(j=>j.type==='arrival')!;
-      // the arrival keeps its own vehicle: مرجع is planned and shown on the departure only
-      assert.equal(plan.defaults.get(arrival.key)![0].vehicle,'carnival');
-      assert.equal(plan.defaults.get(raw.find(j=>j.type==='departure')!.key)![0].vehicle,'coaster');
+      assert.equal(airportPlan(raw,raw.map(j=>book(j))).pairs.length,n);
     }
   }
 });
