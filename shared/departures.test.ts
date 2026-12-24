@@ -1,0 +1,43 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { buildJobs, DEFAULT_SETTINGS } from './barnamaj.ts';
+import { departureCards } from './departures.ts';
+import type { Allocation, TourRow } from './types.ts';
+
+const day = '2026-12-25';
+const row = (code: string, group: string, pax: number, flight: string, port: 'BA' | 'NA', time: string, date = day): TourRow =>
+  ({ tourId: 1, code, ref: '', office: '', group, leader: '', pax, date, time, flight, port, transport: true });
+const jobs = buildJobs({
+  arrival: [row('1', 'Pearl', 4, 'IA 442', 'NA', '07:00')],
+  departure: [
+    row('4070', 'Zavvare', 4, 'FZ 222 MOR', 'NA', '10:10'), row('4382', 'Havra', 2, 'FZ 222 MOR', 'NA', '10:10'),
+    row('3810', 'Maimoon', 14, 'IA 409', 'BA', '22:40'), row('4135', 'Maimoon', 4, 'IA 409', 'BA', '22:40'),
+    row('3892', 'Oxford', 14, 'IA 441', 'NA', '21:30'),
+    row('2677', 'Havra', 2, 'TK 803', 'BA', '06:10', '2026-12-26'),
+  ],
+  transfer: [{ ...row('9', 'Shahi', 9, '', 'NA', '08:00'), from: 'KARBALA', to: 'NAJAF' }],
+}, {}, {}, [], day, day);
+const key = (flight: string) => jobs.find(j => j.flight === flight)!.key;
+const book = (id: string, job: string, vehicle: Allocation['vehicle'], more: Partial<Allocation> = {}): Allocation => ({ id, job, date: day, vehicle, qty: 1,
+  driver: 'ammar', program: 'baghdadAirport', price: null, nida: false, createdAt: 1, updatedAt: 1, ...more });
+jobs.find(j => j.flight === 'TK 803')!.daily = { pickup: '00:00', location: 'Al Emarah Hotel' };
+const lines = [
+  book('a', key('TK 803'), 'tucson'), book('b', key('IA 409'), 'bus'), book('c', key('IA 409'), 'staria', { qty: 2 }),
+  book('d', key('FZ 222 MOR'), 'carnival', { tours: ['4070'] }), book('e', key('IA 442'), 'carnival'),
+  book('f', jobs.find(j => j.type === 'kn')!.key, 'coaster'), book('g', 'private|x', 'taxi'), book('h', 'faiz|x', 'taxi'),
+];
+
+test('the image has booked departures only, in the order they leave, at the times on the order', () => {
+  const { cards, left } = departureCards(day, jobs, lines, DEFAULT_SETTINGS, '2026-12-24');
+  assert.deepEqual(cards.map(({ key: _, ...c }) => c), [
+    { flight: 'FZ 222', port: 'NA', location: 'FAIZ', vehicle: 'CARNIVAL', time: '5:10 AM', groups: [['ZAVVARE', 4]] }, // exact: it returns with IA 442
+    { flight: 'IA 409', port: 'BA', location: 'FAIZ', vehicle: 'BUS + 2 × STARIA', time: '3:30 PM', groups: [['MAIMOON', 18]] },
+    { flight: 'TK 803', port: 'BA', location: 'AL EMARAH HOTEL', vehicle: 'TUCSON', time: '12:00 AM (26/12)', groups: [['HAVRA', 2]] },
+  ]);
+  assert.deepEqual(left.map(l => [l.flight, l.groups]), [['FZ 222', [['HAVRA', 2]]], ['IA 441', [['OXFORD', 14]]]]);
+});
+
+test('TONIGHT is written only on the day itself, for the evening', () => {
+  const { cards } = departureCards(day, jobs, lines, DEFAULT_SETTINGS, day);
+  assert.deepEqual(cards.map(c => c.time), ['5:10 AM', '3:30 PM', '12:00 AM TONIGHT']);
+});

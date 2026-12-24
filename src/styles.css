@@ -767,6 +767,11 @@ body { background: var(--ground); }
 .daily-grid tr:hover, .daily-grid .chosen { background: var(--warn-soft); }
 .daily-grid input:not([type=checkbox]) { width: 100%; min-width: 96px; padding: 5px; border: 1px solid var(--line); border-radius: 4px; background: transparent; }
 .daily-grid input[type=checkbox] { accent-color: var(--maroon); width: 17px; height: 17px; }
+/* Departure images */
+.dep-page { display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start; }
+.dep-page img { width: min(100%, 400px); border-radius: var(--r-md); box-shadow: 0 0 0 1px var(--line-2); }
+.dep-page .dep-list { flex: 1 1 260px; max-width: 420px; display: grid; gap: 14px; }
+@media (max-width: 640px) { .dep-page .dep-list { order: -1; flex-basis: 100%; } }
 .return-tag { margin-top: 5px; line-height: 1.55; text-align: start; cursor: text; user-select: text; }
 @media screen {
   .return-tag { min-width: 175px; color: var(--maroon); font-weight: 600; }

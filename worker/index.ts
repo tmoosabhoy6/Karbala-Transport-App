@@ -360,8 +360,8 @@ export class Transport extends DurableObject<Env> {
     if (path === 'daily' && req.method === 'POST') {
       const board = this.board();
       const job = board.jobs.find(j => j.key === body.key);
-      // A pickup time can be typed for any job; joins, accommodation and tags belong to the airport sheet.
-      if (!job || (job.section !== 'airport' && ['joined','accommodation','tags'].some(k => k in body))) return json({ error: 'Movement unavailable' }, 400);
+      // A pickup time can be typed for any job; joins, accommodation, tags and location belong to airport jobs.
+      if (!job || (job.section !== 'airport' && ['joined','accommodation','tags','location'].some(k => k in body))) return json({ error: 'Movement unavailable' }, 400);
       const records = this.get<Record<string, DailyFields>>('daily', {});
       const fields = { ...records[job.key] };
       if (Array.isArray(body.joined)) {
@@ -382,7 +382,7 @@ export class Transport extends DurableObject<Env> {
         }
         fields.joined = keys;
       }
-      for (const k of ['accommodation','tags','pickup'] as const) {
+      for (const k of ['accommodation','tags','pickup','location'] as const) {
         if (typeof body[k] === 'string') fields[k] = body[k].trim().slice(0,500);
       }
       if (fields.pickup && !/^([01]\d|2[0-3]):[0-5]\d$/.test(fields.pickup)) return json({ error: 'Invalid pickup time' }, 400);

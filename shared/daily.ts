@@ -7,6 +7,7 @@ export interface DailyFields {
   accommodation?: string;
   tags?: string;
   pickup?: string;
+  location?: string; // where a departure's passengers board, for the departure image
   joined?: string[];
 }
 

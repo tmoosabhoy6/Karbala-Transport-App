@@ -78,6 +78,10 @@ KRB - 25 keeps explicit totals, including zero. The desk flags differences from 
   The message can be edited on the WhatsApp order screen before it is copied or sent. The edited wording is
   saved per day, language and driver, and stays until Rebuild from bookings is pressed; a note appears when
   the bookings have changed since the edit.
+- **Departure images** draws the day's booked airport departures as pictures to send to the groups: flight, groups and
+  pax, location, vehicle and time, at the times on the WhatsApp order, six departures per picture at most. Arrivals,
+  Atraf, sub-venue and private bookings are never on it. Departures without a vehicle are listed above the picture and
+  left out. The location is FAIZ until the desk types another one. TONIGHT is written from 18:00 on the day itself.
 - **مع زيارة الامير** is a switch on each vehicle of an arrival or departure. It adds 30 USD per coaster and
   20 USD per bus (editable under Prices); any other vehicle takes a typed USD amount. The dinar fare is
   unchanged: the add-on is its own `ZIYARAT AL-AMIR` line in the accounts, in the USD column, with its own

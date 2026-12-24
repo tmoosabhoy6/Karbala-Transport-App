@@ -12,7 +12,7 @@ import { JobCard, JobDetail, LineEditor, type Actions } from './Job.tsx';
 import { useCount } from './motion.ts';
 import { cx, fmt } from './util.ts';
 
-export type Tab = 'today' | 'airport' | 'atraf' | 'subvenue' | 'private' | 'accounts' | 'faiz';
+export type Tab = 'today' | 'airport' | 'departures' | 'atraf' | 'subvenue' | 'private' | 'accounts' | 'faiz';
 export const NEW_PRIVATE = 'new:private';
 export const NEW_MUSAYYAB = 'new:musayyab';
 

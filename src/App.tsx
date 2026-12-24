@@ -1,4 +1,5 @@
 import { Daily } from './Daily.tsx';
+import { Departures } from './Departures.tsx';
 import { FaizLedger } from './Faiz.tsx';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { addDays, ampm } from '../shared/barnamaj.ts';
@@ -15,7 +16,7 @@ import { Band, PricesPanel, WhatsAppPanel } from './Panels.tsx';
 import { cx, dayMonth, fmt, relDay, weekday } from './util.ts';
 
 const TABS: { id: Tab; icon: IconName }[] = [
-  { id: 'today', icon: 'day' }, { id: 'airport', icon: 'land' }, { id: 'atraf', icon: 'dome' },
+  { id: 'today', icon: 'day' }, { id: 'airport', icon: 'land' }, { id: 'departures', icon: 'takeoff' }, { id: 'atraf', icon: 'dome' },
   { id: 'subvenue', icon: 'swap' }, { id: 'private', icon: 'car' }, { id: 'faiz', icon: 'bus' }, { id: 'accounts', icon: 'receipt' },
 ];
 
@@ -125,10 +126,12 @@ export default function App() {
             <>
               <Hero board={board} date={day} onPick={(d) => setDate(d === board.today ? undefined : d)} onOrder={() => setPanel('wa')} sel={sel} onSelect={setSel} />
               {(tab === 'today' || tab === 'atraf') && <SheetCheck board={board} date={day} />}
-              <div className={cx('work',tab==='airport' && 'daily-work')}>
+              <div className={cx('work',(tab==='airport' || tab==='departures') && 'daily-work')}>
                 <div className="board-wrap" key={`${tab}`}>
                   {tab === 'airport' ? <Daily key={day} board={board} date={day} sel={sel} select={setSel}
-                    save={(key,patch)=>run(api.daily(key,patch))} /> : <BoardView tab={tab} b={board} date={day} sel={sel} onSelect={setSel} />}
+                    save={(key,patch)=>run(api.daily(key,patch))} /> :
+                    tab === 'departures' ? <Departures key={day} board={board} date={day} select={setSel} flash={flash}
+                      save={(key,patch)=>run(api.daily(key,patch))} /> : <BoardView tab={tab} b={board} date={day} sel={sel} onSelect={setSel} />}
                 </div>
                 <aside className={cx('inspector', sel && 'open')} aria-label={t.dayView}>
                   <div className="insp-scrim" onClick={() => setSel(null)} aria-hidden="true" />

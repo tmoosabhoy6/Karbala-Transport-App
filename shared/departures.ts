@@ -1,0 +1,68 @@
+import { orderClock } from './accounts.ts';
+import { airportPlan } from './airport.ts';
+import { addDays, isNoFlight, lineView } from './barnamaj.ts';
+import { vehicle } from './catalog.ts';
+import type { Allocation, Job, Port, Settings } from './types.ts';
+
+/** One card of the "Transport Barnamaj" departure image: the vehicles that leave together for one flight. */
+export interface DepartureCard {
+  key: string;
+  flight: string;      // empty when the tour has no flight number
+  port: Port;
+  location: string;
+  vehicle: string;
+  time: string;
+  groups: [name: string, pax: number][];
+}
+
+export const DEFAULT_LOCATION = 'FAIZ';
+
+const flightLabel = (f = '') => isNoFlight(f) ? '' : f.replace(/ (MOR|EVE)\b/g, ''); // NKERP's own morning/evening mark
+
+function sumGroups(tours: Job['tours']): DepartureCard['groups'] {
+  const m = new Map<string, number>();
+  for (const t of tours) m.set(t.group.toUpperCase(), (m.get(t.group.toUpperCase()) ?? 0) + t.pax);
+  return [...m];
+}
+
+/** The booked departures of one day, at the times on the WhatsApp order, and the tours no vehicle has been booked for. */
+export function departureCards(date: string, jobs: Job[], allocs: Allocation[], s: Settings, today: string) {
+  const byKey = new Map(jobs.map(j => [j.key, j]));
+  const hired = allocs.filter(a => !a.job.startsWith('faiz|'));
+  const { pairs } = airportPlan(jobs, hired, false);
+  const cards = new Map<string, { card: DepartureCard; at: string; vehicles: Map<string, number> }>();
+  for (const a of hired) {
+    const [type, , port, flight] = a.job.split('|');
+    if (type !== 'departure' || a.date !== date) continue;
+    const job = byKey.get(a.job), v = lineView(a, job, s);
+    // the same rounding as the order: typed and paired times stay exact
+    const exact = Boolean(job?.daily?.pickup || a.time) || pairs.some(p => p.out.booking?.id === a.id);
+    // a 23:10 departure with a typed 00:00 pickup leaves after midnight
+    const next = Boolean(v.time && job?.time && v.time < '06:00' && job.time >= '18:00');
+    const tonight = date === today && Boolean(v.time) && (next || v.time! >= '18:00');
+    const day = next ? addDays(date, 1) : '';
+    const time = v.time ? orderClock(v.time, 'en', exact) + (tonight ? ' TONIGHT' : day && ` (${day.slice(8)}/${day.slice(5, 7)})`) : 'TO CONFIRM';
+    const key = [a.job, time, ...[...a.tours ?? []].sort()].join('|');
+    let c = cards.get(key);
+    if (!c) {
+      const tours = job?.tours.filter(t => !a.tours?.length || a.tours.includes(t.code));
+      c = { at: v.time ? (next ? 1 : 0) + v.time : '9', vehicles: new Map(), card: {
+        key, flight: flightLabel(job?.flight ?? flight), port: port as Port, vehicle: '', time,
+        location: (job?.daily?.location || DEFAULT_LOCATION).toUpperCase(),
+        groups: tours ? sumGroups(tours) : [[v.groups.toUpperCase(), v.pax]],
+      } };
+      cards.set(key, c);
+    }
+    c.vehicles.set(a.vehicle, (c.vehicles.get(a.vehicle) ?? 0) + a.qty);
+  }
+  const left = jobs.filter(j => j.type === 'departure' && j.date === date).flatMap(j => {
+    const lines = hired.filter(a => a.job === j.key);
+    const tours = j.tours.filter(t => !lines.some(a => !a.tours?.length || a.tours.includes(t.code)));
+    return tours.length ? [{ key: j.key, flight: flightLabel(j.flight), groups: sumGroups(tours) }] : [];
+  });
+  return {
+    cards: [...cards.values()].sort((a, b) => a.at.localeCompare(b.at)).map(c => ({ ...c.card,
+      vehicle: [...c.vehicles].map(([id, qty]) => (qty > 1 ? `${qty} × ` : '') + vehicle(id).en.toUpperCase()).join(' + ') })),
+    left,
+  };
+}
