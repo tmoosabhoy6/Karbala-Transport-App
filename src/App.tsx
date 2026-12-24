@@ -13,17 +13,12 @@ import { Icon, type IconName } from './icons.tsx';
 import { TONE, type Actions } from './Job.tsx';
 import { transition, useCount, useIndicator, usePrevious } from './motion.ts';
 import { Band, PricesPanel, WhatsAppPanel } from './Panels.tsx';
-import { cx, dayMonth, fmt, relDay, weekday } from './util.ts';
+import { cx, dayMonth, fmt, relDay, store, weekday } from './util.ts';
 
 const TABS: { id: Tab; icon: IconName }[] = [
   { id: 'today', icon: 'day' }, { id: 'airport', icon: 'land' }, { id: 'departures', icon: 'takeoff' }, { id: 'atraf', icon: 'dome' },
   { id: 'subvenue', icon: 'swap' }, { id: 'private', icon: 'car' }, { id: 'faiz', icon: 'bus' }, { id: 'accounts', icon: 'receipt' },
 ];
-
-const store = {
-  get: (k: string) => { try { return localStorage.getItem(k); } catch { return null; } },
-  set: (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* private mode */ } },
-};
 
 function readHash(): { tab: Tab; date?: string } {
   const [tab, date] = location.hash.replace(/^#\/?/, '').split('/');

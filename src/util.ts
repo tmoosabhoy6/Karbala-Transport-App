@@ -2,6 +2,11 @@ import { addDays } from '../shared/barnamaj.ts';
 import type { Job } from '../shared/types.ts';
 import type { Lang } from './i18n.ts';
 
+export const store = {
+  get: (k: string) => { try { return localStorage.getItem(k); } catch { return null; } },
+  set: (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* private mode */ } },
+};
+
 export const fmt = (n: number) => n.toLocaleString('en-US');
 
 export function weekday(d: string, lang: Lang, style: 'short' | 'long' = 'short') {

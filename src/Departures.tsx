@@ -5,14 +5,30 @@ import type { BoardState } from '../shared/types.ts';
 import { drawDepartures } from './departureImage.ts';
 import { useT } from './i18n.ts';
 import { Icon } from './icons.tsx';
-import { cx } from './util.ts';
+import { Najaf } from './Najaf.tsx';
+import { cx, store } from './util.ts';
 
 const PER_IMAGE = 6; // WhatsApp shrinks taller pictures until the text cannot be read
 
-export function Departures({ board, date, select, save, flash }: {
+interface Props {
   board: BoardState; date: string; select: (key: string) => void;
   save: (key: string, fields: DailyFields) => Promise<boolean>; flash: (text: string, bad?: boolean) => void;
-}) {
+}
+
+export function Departures(props: Props) {
+  const ar = useT().lang === 'ar';
+  const [najaf, setNajaf] = useState(() => store.get('images') === 'najaf');
+  const show = (on: boolean) => { setNajaf(on); store.set('images', on ? 'najaf' : 'airport'); };
+  return <div>
+    <div className="seg dep-tabs" role="group" aria-label={ar ? 'الصور والملفات' : 'Images and PDF'}>
+      <button type="button" className={cx(!najaf && 'on')} aria-pressed={!najaf} onClick={() => show(false)}>{ar ? 'صور المطار' : 'Airport images'}</button>
+      <button type="button" className={cx(najaf && 'on')} aria-pressed={najaf} onClick={() => show(true)}>{ar ? 'ملف نزول نجف' : 'Najaf PDF'}</button>
+    </div>
+    {najaf ? <Najaf board={props.board} date={props.date} flash={props.flash} /> : <AirportImages {...props} />}
+  </div>;
+}
+
+function AirportImages({ board, date, select, save, flash }: Props) {
   const { t, lang } = useT();
   const ar = lang === 'ar';
   const { cards, left } = departureCards(date, board.jobs, board.allocations, board.settings, board.today);
