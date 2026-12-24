@@ -15,7 +15,8 @@ export interface DepartureCard {
   groups: [name: string, pax: number][];
 }
 
-export const DEFAULT_LOCATION = 'FAIZ';
+/** Where departures board; the first is used until the desk picks another. */
+export const LOCATIONS = ['Faiz', 'Al Emarah Hotel'];
 
 const flightLabel = (f = '') => isNoFlight(f) ? '' : f.replace(/ (MOR|EVE)\b/g, ''); // NKERP's own morning/evening mark
 
@@ -48,7 +49,7 @@ export function departureCards(date: string, jobs: Job[], allocs: Allocation[], 
       const tours = job?.tours.filter(t => !a.tours?.length || a.tours.includes(t.code));
       c = { at: v.time ? (next ? 1 : 0) + v.time : '9', vehicles: new Map(), card: {
         key, flight: flightLabel(job?.flight ?? flight), port: port as Port, vehicle: '', time,
-        location: (job?.daily?.location || DEFAULT_LOCATION).toUpperCase(),
+        location: (job?.daily?.location || LOCATIONS[0]).toUpperCase(),
         groups: tours ? sumGroups(tours) : [[v.groups.toUpperCase(), v.pax]],
       } };
       cards.set(key, c);

@@ -771,6 +771,7 @@ body { background: var(--ground); }
 .dep-page { display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start; }
 .dep-page img { width: min(100%, 400px); border-radius: var(--r-md); box-shadow: 0 0 0 1px var(--line-2); }
 .dep-page .dep-list { flex: 1 1 260px; max-width: 420px; display: grid; gap: 14px; }
+.dep-list .seg button { flex: 1; padding-block: 9px; }
 @media (max-width: 640px) { .dep-page .dep-list { order: -1; flex-basis: 100%; } }
 .return-tag { margin-top: 5px; line-height: 1.55; text-align: start; cursor: text; user-select: text; }
 @media screen {

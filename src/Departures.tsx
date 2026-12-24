@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { DailyFields } from '../shared/daily.ts';
-import { DEFAULT_LOCATION, departureCards, type DepartureCard } from '../shared/departures.ts';
+import { departureCards, LOCATIONS, type DepartureCard } from '../shared/departures.ts';
 import type { BoardState } from '../shared/types.ts';
 import { drawDepartures } from './departureImage.ts';
 import { useT } from './i18n.ts';
 import { Icon } from './icons.tsx';
+import { cx } from './util.ts';
 
 const PER_IMAGE = 6; // WhatsApp shrinks taller pictures until the text cannot be read
 
@@ -62,15 +63,15 @@ export function Departures({ board, date, select, save, flash }: {
       <div className="dep-page">
         {list.map((x, i) => <img key={x.url} src={x.url} alt={`${t.tabs.departures} ${date} ${i + 1}`} />)}
         <div className="dep-list">
-          {jobs.map(j => <label className="field" key={j.key}>
+          {jobs.map(j => <div className="field" key={j.key}>
             <span>{ar ? 'مكان الانطلاق' : 'Location'} · <bdi>{j.flight} · {j.groups}</bdi></span>
-            <input key={j.daily?.location} dir="auto" maxLength={60} placeholder={DEFAULT_LOCATION} defaultValue={j.daily?.location ?? ''}
-              onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }}
-              onBlur={async e => {
-                const input = e.currentTarget, was = j.daily?.location ?? '';
-                if (input.value.trim() !== was && !await save(j.key, { location: input.value })) input.value = was;
-              }} />
-          </label>)}
+            <div className="seg" role="group" aria-label={`${ar ? 'مكان الانطلاق' : 'Location'} ${j.flight}`}>
+              {LOCATIONS.map(l => {
+                const on = (j.daily?.location || LOCATIONS[0]) === l;
+                return <button type="button" key={l} className={cx(on && 'on')} aria-pressed={on} onClick={() => { if (!on) void save(j.key, { location: l }); }}>{l}</button>;
+              })}
+            </div>
+          </div>)}
         </div>
       </div>}
   </div>;
