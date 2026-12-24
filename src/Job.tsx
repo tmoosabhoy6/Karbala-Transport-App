@@ -170,7 +170,7 @@ export function JobDetail({ jobs, job, allocs, settings, actions, onClose }: { j
         {plan?.pairs.filter(p => p.out.job.key === job.key).map((p,i) => {
           const other = p.back.job;
           const confirmed = p.out.booking && p.back.booking;
-          const fare = listPrice(settings.prices,p.out.booking?.driver ?? p.back.booking?.driver ?? 'ammar',returnProgram(job),p.vehicle);
+          const fare = listPrice(settings.prices,p.out.booking?.driver ?? p.back.booking?.driver ?? 'ammar',returnProgram(job),p.vehicle,job.date);
           return <p key={i} className="detail-note">
             <span>{confirmed ? 'مرجع' : lang === 'ar' ? 'مرجع مقترح' : 'Suggested مرجع'} · {p.qty} × {vName(p.vehicle,lang)}
               {' · '}{other.flight} · {dayMonth(other.date,lang)} {ampm(other.daily?.pickup || other.time)}
@@ -345,7 +345,7 @@ export function LineEditor({ job, initial, settings, actions, onDone, extra, rem
         ? `استُخدم ${vName(lighter,lang)} سابقاً لهذا العدد. الحد مع السامان ${seats(job,lighter)} ركاب.`
         : `Past orders also used a ${vName(lighter,lang)} for this group size. Its full-luggage limit is ${seats(job,lighter)}.`}</small>}
       {lines.map((l,i) => {
-        const listed = listPrice(settings.prices,l.driver,prog,l.vehicle);
+        const listed = listPrice(settings.prices,l.driver,prog,l.vehicle,job.date);
         return <fieldset className="vehicle-choice" key={l.vehicle}>
           <legend>{vName(l.vehicle,lang)}</legend>
           <div className="f-row">

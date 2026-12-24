@@ -7,7 +7,8 @@ export type VehicleId = 'bus' | 'coaster28' | 'coaster' | 'hiace' | 'staria' | '
 export type DriverId = 'faiz' | 'ammar' | 'abuali' | 'ayad' | 'safa' | 'sayyidmuhammad' | 'abuhassan' | 'abuibrahim';
 export type ProgramId =
   | 'atraf' | 'musayyab' | 'najafDrop' | 'najafReturn' | 'ziyaratNajafAirport' | 'najafKufa'
-  | 'baghdadAirport' | 'baghdadReturn' | 'baghdadProgram' | 'safwan' | 'internal';
+  | 'baghdadAirport' | 'baghdadReturn' | 'baghdadProgram' | 'safwan' | 'internal'
+  | 'najafCity' | 'najafCityReturn' | 'musayyabReturn' | 'oldCemetery' | 'newCemetery' | 'hurr';
 
 export interface Vehicle { id: VehicleId; en: string; ar: string; seats: number; sheet: string }
 export interface Driver { id: DriverId; en: string; ar: string; defaultPrices: boolean }
@@ -30,7 +31,7 @@ export const LUGGAGE: Record<VehicleId, number> = {
 };
 
 export function airportVehicle(pax: number): VehicleId {
-  // Taxi is the usual desk order for one or two. Its fare is entered by hand.
+  // Taxi is the usual desk order for one or two.
   if (pax === 1 || pax === 2) return 'taxi';
   return VEHICLES.findLast(v => v.id !== 'taxi' && LUGGAGE[v.id] >= pax)?.id ?? 'bus';
 }
@@ -57,26 +58,48 @@ export const PROGRAMS: Program[] = [
   { id: 'baghdadReturn', en: 'Baghdad airport return', ar: 'مرجع مطار بغداد' },
   { id: 'baghdadProgram', en: 'Baghdad program', ar: 'برنامج بغداد' },
   { id: 'safwan', en: 'Safwan', ar: 'سفان' },
+  { id: 'najafCity', en: 'Najaf drop', ar: 'نزول نجف' },
+  { id: 'najafCityReturn', en: 'Najaf drop, return', ar: 'نزول نجف مرجع' },
+  { id: 'musayyabReturn', en: 'Musayyab, return', ar: 'مسيب مرجع' },
+  { id: 'oldCemetery', en: 'Old cemetery', ar: 'مقبرة قديم' },
+  { id: 'newCemetery', en: 'New cemetery', ar: 'مقبرة جديد' },
+  { id: 'hurr', en: 'Al-Hurr only', ar: 'الحر فقط' },
   { id: 'internal', en: 'Internal transport', ar: 'النقل الداخلي' },
 ];
 
 type PriceRow = Partial<Record<VehicleId, number>>;
-const row = (bus: number, coaster28: number, coaster: number, hiace: number, staria: number, carnival: number, tucson: number): PriceRow =>
-  ({ bus, coaster28, coaster, hiace, staria, carnival, tucson });
+const row = (bus: number, coaster28: number, coaster: number, hiace: number, staria: number, carnival: number, tucson: number, taxi?: number): PriceRow =>
+  ({ bus, coaster28, coaster, hiace, staria, carnival, tucson, taxi });
 
-/** Haji Ammar's list, thousands of IQD per vehicle. Taxi is not on it. */
+/**
+ * Haji Ammar's lists, thousands of IQD per vehicle. Taxi and carnival are from his taxi list (أسعار مواصلات التكسي) of
+ * 24/12/2026, which has no Baghdad return or Safwan: those carnival fares are still the older list's.
+ */
 export const AMMAR_PRICES: Record<ProgramId, PriceRow> = {
-  atraf: row(100, 60, 55, 50, 50, 50, 35),
-  musayyab: row(150, 85, 85, 70, 70, 60, 40),
-  najafDrop: row(220, 105, 100, 90, 85, 75, 55),
-  najafReturn: row(300, 155, 150, 130, 120, 110, 80),
-  ziyaratNajafAirport: row(250, 155, 150, 120, 115, 110, 75),
-  najafKufa: row(300, 150, 150, 130, 120, 110, 80),
-  baghdadAirport: row(280, 160, 155, 130, 120, 110, 90),
+  atraf: row(100, 60, 55, 50, 50, 30, 35, 25),
+  musayyab: row(150, 85, 85, 70, 70, 30, 40, 25),
+  najafDrop: row(220, 105, 100, 90, 85, 50, 55, 40),
+  najafReturn: row(300, 155, 150, 130, 120, 75, 80, 65),
+  ziyaratNajafAirport: row(250, 155, 150, 120, 115, 65, 75, 50),
+  najafKufa: row(300, 150, 150, 130, 120, 75, 80, 65),
+  baghdadAirport: row(280, 160, 155, 130, 120, 70, 90, 65),
   baghdadReturn: row(400, 200, 195, 180, 165, 135, 110),
-  baghdadProgram: row(300, 160, 150, 135, 130, 125, 115),
+  baghdadProgram: row(300, 160, 150, 135, 130, 110, 115, 100),
   safwan: row(560, 390, 380, 350, 320, 300, 250),
-  internal: row(100, 60, 60, 50, 50, 50, 35),
+  internal: row(100, 60, 60, 50, 50, 35, 35, 25),
+  najafCity: row(220, 105, 100, 90, 85, 50, 55, 30),
+  najafCityReturn: { carnival: 70, taxi: 60 },
+  musayyabReturn: { carnival: 40, taxi: 35 },
+  oldCemetery: { carnival: 15, taxi: 15 },
+  newCemetery: { carnival: 25, taxi: 20 },
+  hurr: { carnival: 20, taxi: 15 },
+};
+
+/** Trips before the taxi list keep the carnival fares they were booked at; taxis had no list price. */
+const TAXI_LIST_FROM = '2026-12-24';
+const OLD_CARNIVAL: Partial<Record<string, number>> = {
+  atraf: 50, musayyab: 60, najafDrop: 75, najafReturn: 110, ziyaratNajafAirport: 110, najafKufa: 110,
+  baghdadAirport: 110, baghdadReturn: 135, baghdadProgram: 125, safwan: 300, internal: 50,
 };
 
 /** Nida per vehicle, IQD. Buses and coasters are flat; other vehicles take a typed amount. */
@@ -90,9 +113,10 @@ export const driver = (id: string) => DRIVERS.find((d) => d.id === id) ?? DRIVER
 export const program = (id: string) => PROGRAMS.find((p) => p.id === id) ?? PROGRAMS[PROGRAMS.length - 1];
 
 /** Price per vehicle in IQD from a (possibly edited) price table; null when the driver or vehicle has no list price. */
-export function listPrice(table: Record<string, PriceRow>, drv: string, prog: string, veh: string): number | null {
+export function listPrice(table: Record<string, PriceRow>, drv: string, prog: string, veh: string, date: string): number | null {
   if (!driver(drv).defaultPrices) return null;
-  const k = table[prog]?.[veh as VehicleId];
+  const old = date < TAXI_LIST_FROM;
+  const k = old && veh === 'taxi' ? null : old && veh === 'carnival' ? OLD_CARNIVAL[prog] : table[prog]?.[veh as VehicleId];
   return typeof k === 'number' && k > 0 ? k * 1000 : null;
 }
 

@@ -96,7 +96,7 @@ export const ROUTE: Record<string, string> = {
 
 export function defaultProgram(type: JobType, port?: Port): ProgramId {
   if (type === 'arrival' || type === 'departure') return port === 'BA' ? 'baghdadAirport' : port === 'SF' ? 'safwan' : 'najafDrop';
-  if (type === 'kn') return 'najafDrop';
+  if (type === 'kn') return 'najafCity';
   if (type === 'atrafK') return 'atraf';
   if (type === 'atrafB') return 'baghdadProgram';
   if (type === 'musayyab') return 'musayyab';
@@ -271,12 +271,12 @@ export function lineView(a: Allocation, job: Job | undefined, s: Settings): Line
   }
   if (job?.daily?.pickup) time = job.daily.pickup;
   if (a.pax != null) pax = a.pax;
-  const listed = a.price == null ? listPrice(s.prices, a.driver, a.program, a.vehicle) : null;
+  const listed = a.price == null ? listPrice(s.prices, a.driver, a.program, a.vehicle, a.date) : null;
   let price = a.driver === 'faiz' ? 0 : a.price ?? listed;
   let amount = (price ?? 0) * a.qty;
   if (a.returnQty && listed != null) {
     const [type,,port] = a.job.split('|');
-    const roundTrip = listPrice(s.prices,a.driver,port === 'BA' ? 'baghdadReturn' : 'najafReturn',a.vehicle);
+    const roundTrip = listPrice(s.prices,a.driver,port === 'BA' ? 'baghdadReturn' : 'najafReturn',a.vehicle,a.date);
     if (roundTrip != null) {
       amount = listed * (a.qty - a.returnQty) + (type === 'departure' ? roundTrip * a.returnQty : 0);
       price = amount / a.qty; // blended unit price for a partially matched quantity

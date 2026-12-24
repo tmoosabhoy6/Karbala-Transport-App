@@ -141,7 +141,7 @@ function OrderText({ generated, edit, rtl, flash, save }: {
 
 /* ---------------- Haji Ammar's prices ---------------- */
 
-const PRICED: VehicleId[] = ['bus', 'coaster28', 'coaster', 'hiace', 'staria', 'carnival', 'tucson'];
+const PRICED: VehicleId[] = ['bus', 'coaster28', 'coaster', 'hiace', 'staria', 'carnival', 'tucson', 'taxi'];
 
 export function PricesPanel({ board, onClose, save }: { board: BoardState; onClose: () => void; save: (s: Record<string, unknown>) => Promise<boolean> }) {
   const { t, lang } = useT();

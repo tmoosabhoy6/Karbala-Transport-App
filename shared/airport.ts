@@ -104,9 +104,9 @@ export function returnQuantities(jobs: Job[], lines: Allocation[], settings: Set
   const counts = new Map<string,number>();
   const automatic = (l: Leg) => l.booking?.returnFare && l.booking.driver === 'ammar'
     && l.booking.price == null && l.booking.program === l.job.program
-    && listPrice(settings.prices,'ammar',l.job.program,l.vehicle) != null;
+    && listPrice(settings.prices,'ammar',l.job.program,l.vehicle,l.job.date) != null;
   for (const {out,back,vehicle,qty} of airportPlan(jobs,lines,false).pairs) {
-    if (!automatic(out) || !automatic(back) || !listPrice(settings.prices,'ammar',returnProgram(out.job),vehicle)) continue;
+    if (!automatic(out) || !automatic(back) || !listPrice(settings.prices,'ammar',returnProgram(out.job),vehicle,out.job.date)) continue;
     for (const leg of [out,back]) {
       const id = leg.booking!.id;
       counts.set(id,(counts.get(id) ?? 0) + qty);

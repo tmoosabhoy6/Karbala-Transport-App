@@ -107,7 +107,8 @@ so the accounts stay right. The accounts workbook is a second copy of every book
 ## Prices
 
 Haji Ammar's list (thousands of IQD per vehicle) fills the price for him; every other driver is priced on the
-booking. The list is editable in the app (sliders icon). Nida is 200,000 per bus and 180,000 per coaster, on by
+booking. Taxi and carnival follow his taxi list from trips on 24/12/2026; earlier trips keep the fares they
+were booked at. The list is editable in the app (sliders icon). Nida is 200,000 per bus and 180,000 per coaster, on by
 default for buses and coasters on Baghdad airport trips and switchable on any line.
 
 ## Code

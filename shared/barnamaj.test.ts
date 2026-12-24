@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { accountRows, whatsapp } from './accounts.ts';
 import { ampm, buildJobs, DEFAULT_SETTINGS, groupName, lineView, parseClock, shift } from './barnamaj.ts';
+import { listPrice } from './catalog.ts';
 import type { Allocation, TourRow } from './types.ts';
 
 test('group names follow the Barnamaj rules', () => {
@@ -215,4 +216,13 @@ test('the order for 19/12/2026 comes out exactly as the desk sent it', () => {
   // the same wording when the switch is used instead of a typed note
   const switched = lines.map((l) => (l.note ? { ...l, note: '', amir: true } : l));
   assert.equal(whatsapp(day, jobs, switched, DEFAULT_SETTINGS, 'ar'), sent);
+});
+
+test('the taxi list applies from 24/12/2026 and earlier trips keep their fares', () => {
+  const p = DEFAULT_SETTINGS.prices;
+  assert.equal(listPrice(p, 'ammar', 'baghdadAirport', 'carnival', '2026-12-23'), 110_000);
+  assert.equal(listPrice(p, 'ammar', 'baghdadAirport', 'taxi', '2026-12-23'), null);
+  assert.equal(listPrice(p, 'ammar', 'baghdadAirport', 'carnival', '2026-12-24'), 70_000);
+  assert.equal(listPrice(p, 'ammar', 'baghdadAirport', 'taxi', '2026-12-24'), 65_000);
+  assert.equal(listPrice(p, 'ammar', 'baghdadAirport', 'bus', '2026-12-23'), 280_000);
 });
