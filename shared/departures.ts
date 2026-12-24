@@ -15,7 +15,7 @@ export interface DepartureCard {
   groups: [name: string, pax: number][];
 }
 
-/** Where departures board; the first is used until the desk picks another. */
+/** Where departures board: buses from the hotel, everything else from Faiz, unless the desk picks. */
 export const LOCATIONS = ['Faiz', 'Al Emarah Hotel'];
 
 const flightLabel = (f = '') => isNoFlight(f) ? '' : f.replace(/ (MOR|EVE)\b/g, ''); // NKERP's own morning/evening mark
@@ -49,7 +49,7 @@ export function departureCards(date: string, jobs: Job[], allocs: Allocation[], 
       const tours = job?.tours.filter(t => !a.tours?.length || a.tours.includes(t.code));
       c = { at: v.time ? (next ? 1 : 0) + v.time : '9', vehicles: new Map(), card: {
         key, flight: flightLabel(job?.flight ?? flight), port: port as Port, vehicle: '', time,
-        location: (job?.daily?.location || LOCATIONS[0]).toUpperCase(),
+        location: job?.daily?.location ?? '',
         groups: tours ? sumGroups(tours) : [[v.groups.toUpperCase(), v.pax]],
       } };
       cards.set(key, c);
@@ -63,6 +63,7 @@ export function departureCards(date: string, jobs: Job[], allocs: Allocation[], 
   });
   return {
     cards: [...cards.values()].sort((a, b) => a.at.localeCompare(b.at)).map(c => ({ ...c.card,
+      location: (c.card.location || LOCATIONS[c.vehicles.has('bus') ? 1 : 0]).toUpperCase(),
       vehicle: [...c.vehicles].map(([id, qty]) => (qty > 1 ? `${qty} × ` : '') + vehicle(id).en.toUpperCase()).join(' + ') })),
     left,
   };

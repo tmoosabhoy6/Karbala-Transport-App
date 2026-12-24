@@ -31,10 +31,16 @@ test('the image has booked departures only, in the order they leave, at the time
   const { cards, left } = departureCards(day, jobs, lines, DEFAULT_SETTINGS, '2026-12-24');
   assert.deepEqual(cards.map(({ key: _, ...c }) => c), [
     { flight: 'FZ 222', port: 'NA', location: 'FAIZ', vehicle: 'CARNIVAL', time: '5:10 AM', groups: [['ZAVVARE', 4]] }, // exact: it returns with IA 442
-    { flight: 'IA 409', port: 'BA', location: 'FAIZ', vehicle: 'BUS + 2 × STARIA', time: '3:30 PM', groups: [['MAIMOON', 18]] },
+    { flight: 'IA 409', port: 'BA', location: 'AL EMARAH HOTEL', vehicle: 'BUS + 2 × STARIA', time: '3:30 PM', groups: [['MAIMOON', 18]] },
     { flight: 'TK 803', port: 'BA', location: 'AL EMARAH HOTEL', vehicle: 'TUCSON', time: '12:00 AM (26/12)', groups: [['HAVRA', 2]] },
   ]);
   assert.deepEqual(left.map(l => [l.flight, l.groups]), [['FZ 222', [['HAVRA', 2]]], ['IA 441', [['OXFORD', 14]]]]);
+});
+
+test('buses board at the hotel unless the desk picks Faiz', () => {
+  const picked = jobs.map(j => j.flight === 'IA 409' ? { ...j, daily: { location: 'Faiz' } } : j);
+  const { cards } = departureCards(day, picked, lines, DEFAULT_SETTINGS, day);
+  assert.equal(cards.find(c => c.flight === 'IA 409')!.location, 'FAIZ');
 });
 
 test('TONIGHT is written only on the day itself, for the evening', () => {

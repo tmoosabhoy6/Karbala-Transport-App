@@ -83,7 +83,7 @@ export async function drawDepartures(date: string, cards: DepartureCard[]): Prom
     });
     y += height + GAP;
   }
-  return new Promise((ok, no) => canvas.toBlob(b => b ? ok(b) : no(new Error('image')), 'image/jpeg', 0.95));
+  return new Promise((ok, no) => canvas.toBlob(b => b ? ok(b) : no(new Error('image'))));
 }
 
 /** Soft blotches and grain, darker towards the sides. Seeded, so a redraw looks the same. */

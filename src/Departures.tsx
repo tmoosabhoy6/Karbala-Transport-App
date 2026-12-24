@@ -26,7 +26,7 @@ export function Departures({ board, date, select, save, flash }: {
     Promise.all(pages.map(p => drawDepartures(date, p))).then(blobs => {
       if (!current) return;
       const list = blobs.map((b, i) => {
-        const file = new File([b], `departures-${date}${blobs.length > 1 ? `-${i + 1}` : ''}.jpg`, { type: b.type });
+        const file = new File([b], `departures-${date}${blobs.length > 1 ? `-${i + 1}` : ''}.png`, { type: b.type });
         return { file, url: URL.createObjectURL(file) };
       });
       urls = list.map(x => x.url);
@@ -39,10 +39,10 @@ export function Departures({ board, date, select, save, flash }: {
   const files = list.map(x => x.file);
   const canShare = useMemo(() => files.length > 0 && Boolean(navigator.canShare?.({ files })), [images]);
   const share = () => navigator.share({ files }).catch((e: Error) => { if (e.name !== 'AbortError') flash(e.message, true); });
-  const download = () => list.forEach(x => {
-    const a = document.createElement('a');
-    a.href = x.url; a.download = x.file.name; a.click();
-  });
+  const copy = async (file: File) => { // one at a time: the clipboard holds a single picture
+    try { await navigator.clipboard.write([new ClipboardItem({ [file.type]: file })]); flash(t.copied); }
+    catch { flash(ar ? 'تعذّر نسخ الصورة' : 'Could not copy the image', true); }
+  };
   const names = (groups: DepartureCard['groups']) => groups.map(([g, pax]) => `${g} ${pax}`).join(', ');
   const jobs = board.jobs.filter(j => j.type === 'departure' && j.date === date && cards.some(c => c.key.startsWith(j.key + '|')));
 
@@ -51,7 +51,8 @@ export function Departures({ board, date, select, save, flash }: {
       <strong>{t.tabs.departures}</strong>
       <span>{ar ? 'المغادرات المحجوزة لهذا اليوم فقط، بنفس أوقات طلب واتساب.' : 'Only this day\'s booked departures, at the same times as the WhatsApp order.'}</span>
       {canShare && <button className="btn btn-wa" onClick={share}><Icon name="external" size={16} /> {ar ? 'مشاركة' : 'Share'}</button>}
-      <button className="btn btn-primary" disabled={!list.length} onClick={download}>{ar ? 'تنزيل' : 'Download'}{list.length > 1 && ` (${list.length})`}</button>
+      {list.map((x, i) => <button className="btn btn-primary" key={x.url} onClick={() => copy(x.file)}>
+        <Icon name="copy" size={16} /> {ar ? 'نسخ الصورة' : 'Copy image'}{list.length > 1 && ` ${i + 1}`}</button>)}
     </div>
     {left.length > 0 && <div className="notice warn" role="status">
       <Icon name="alert" />
@@ -67,7 +68,7 @@ export function Departures({ board, date, select, save, flash }: {
             <span>{ar ? 'مكان الانطلاق' : 'Location'} · <bdi>{j.flight} · {j.groups}</bdi></span>
             <div className="seg" role="group" aria-label={`${ar ? 'مكان الانطلاق' : 'Location'} ${j.flight}`}>
               {LOCATIONS.map(l => {
-                const on = (j.daily?.location || LOCATIONS[0]) === l;
+                const on = cards.every(c => !c.key.startsWith(j.key + '|') || c.location === l.toUpperCase());
                 return <button type="button" key={l} className={cx(on && 'on')} aria-pressed={on} onClick={() => { if (!on) void save(j.key, { location: l }); }}>{l}</button>;
               })}
             </div>
