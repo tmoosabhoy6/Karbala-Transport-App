@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { buildJobs, DEFAULT_SETTINGS } from './barnamaj.ts';
 import { departureCards } from './departures.ts';
+import { followUp } from './followup.ts';
 import type { Allocation, TourRow } from './types.ts';
 
 const day = '2026-12-25';
@@ -46,4 +47,30 @@ test('buses board at the hotel unless the desk picks Faiz', () => {
 test('TONIGHT is written only on the day itself, for the evening', () => {
   const { cards } = departureCards(day, jobs, lines, DEFAULT_SETTINGS, day);
   assert.deepEqual(cards.map(c => c.time), ['5:10 AM', '3:30 PM', '12:00 AM TONIGHT']);
+});
+
+test('follow-up uses the order clock, including paired dispatch and midnight pickups, in Iraq time', () => {
+  const now = Date.parse(day + 'T02:10:59Z'); // 05:10 in Karbala
+  const board = { jobs, allocations: lines, now };
+  const { rows, next } = followUp(board, day);
+  assert.deepEqual(rows.map(r => [r.job.flight, r.time]), [
+    ['FZ 222 MOR', '05:10'], ['IA 442', '07:00'], ['IA 409', '15:30'], ['IA 441', '16:30'], ['TK 803', '00:00'],
+  ]);
+  assert.equal(next, rows[0]);
+  assert.equal(followUp({ ...board, now: now + 1000 }, day).next?.job.flight, 'IA 442');
+  assert.equal(rows[2].lines.length, 2);
+  assert.equal(rows[3].lines.length, 0);
+  assert.equal(rows[4].at, '2026-12-26T00:00');
+  assert.equal(followUp(board, '2026-12-26').rows.length, 0);
+});
+
+test('follow-up skips checked and untimed trips, with completion tied to the dispatch day', () => {
+  const now = Date.parse(day + 'T00:00Z');
+  const board = { jobs: jobs.map(j => ({ ...j, daily: { completedOn: day } })), allocations: lines, now };
+  assert.equal(followUp(board, day).next, undefined);
+  const job = { ...board.jobs[0], daily: { completedOn: '2026-12-24' } };
+  assert.equal(followUp({ ...board, jobs: [job] }, day).next?.job.key, job.key);
+  const untimed = followUp({ ...board, jobs: [{ ...job, time: undefined }] }, day);
+  assert.equal(untimed.rows[0].done, false);
+  assert.equal(untimed.next, undefined);
 });
