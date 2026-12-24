@@ -58,17 +58,33 @@ test('other ways of writing a line, and a name that has to be picked', () => {
   assert.equal(readList('نزول نجف ٢/١', [], '2026-12-31').day, '2027-01-02');
 });
 
-test('25/12: two buses and a coaster, Mumbai divided by its tour IDs', () => {
-  const pages = loadVehicles(readList(MESSAGE, jobs, '2026-12-25').groups);
+test('four coasters first, then full buses, then a coaster only for a remainder of 1–10', () => {
+  const loads = (pax: number) => loadVehicles([group('A', pax)]).map(p => [p.label, paxOf(p)]);
+  const four = Array.from({ length: 4 }, (_, i) => ['#COASTER-' + (i + 1), 21]);
+  assert.deepEqual(loadVehicles([]), []);
+  assert.deepEqual(loads(40), four.map(([label]) => [label, 10]));
+  assert.deepEqual(loads(84), four);
+  assert.deepEqual(loads(85), [...four, ['#COASTER-5', 1]]);
+  assert.deepEqual(loads(94), [...four, ['#COASTER-5', 10]]);
+  assert.deepEqual(loads(95), [...four, ['#BUS-1', 11]]);
+  assert.deepEqual(loads(134), [...four, ['#BUS-1', 50]]);
+  assert.deepEqual(loads(144), [...four, ['#BUS-1', 50], ['#COASTER-5', 10]]);
+  assert.deepEqual(loads(145), [...four, ['#BUS-1', 50], ['#BUS-2', 11]]);
+});
+
+test('25/12: four coasters and one bus by default, with an editable bus count and tour IDs', () => {
+  const { groups } = readList(MESSAGE, jobs, '2026-12-25');
+  assert.deepEqual(loadVehicles(groups).map(paxOf), [21, 21, 21, 21, 28]);
+  const pages = loadVehicles(groups, 2);
   assert.deepEqual(pages.map(p => [p.label, paxOf(p)]), [['#BUS-1', 50], ['#BUS-2', 41], ['#COASTER-1', 21]]);
   assert.deepEqual(pages[0].lines, [{ name: 'FH MUMBAI', pax: '50', codes: '2355' }]);
   assert.deepEqual(pages[2].lines[0], { name: 'FH MUMBAI', pax: '11', codes: '4616' });
 });
 
-test('up to 3 over the seats stay together, more go to another vehicle', () => {
-  const loads = (...g: Found[]) => loadVehicles(g).map(p => [p.label, paxOf(p)]);
+test('manual bus counts keep the three-passenger allowance', () => {
+  const loads = (g: Found, buses = 1) => loadVehicles([g], buses).map(p => [p.label, paxOf(p)]);
   assert.deepEqual(loads(group('A', 53)), [['#BUS-1', 53]]);
-  assert.deepEqual(loads(group('A', 24)), [['#COASTER-1', 24]]);
+  assert.deepEqual(loads(group('A', 24), 0), [['#COASTER-1', 24]]);
   assert.deepEqual(loads(group('A', 55)), [['#BUS-1', 50], ['#COASTER-1', 5]]);
   assert.deepEqual(fleet(183, 2), { buses: 2, coasters: 4 }, 'the desk\'s own sheet of 23/12');
 });
@@ -81,7 +97,8 @@ test('every split keeps all pax and never goes past the limit', () => {
     const pax = groups.reduce((n, g) => n + g.pax, 0), buses = i % 3 ? undefined : random(5) - 1;
     const pages = loadVehicles(groups, buses), f = fleet(pax, buses);
     assert.equal(pages.reduce((n, p) => n + paxOf(p), 0), pax);
-    assert.ok(pages.length <= f.buses + f.coasters);
+    if (buses === undefined) assert.equal(pages.length, f.buses + f.coasters);
+    else assert.ok(pages.length <= f.buses + f.coasters);
     assert.ok(pages.every(p => paxOf(p) <= seatsOf(p.label) + OVER && p.lines.every(l => Number(l.pax) > 0)));
   }
 });

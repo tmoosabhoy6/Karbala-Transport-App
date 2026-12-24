@@ -72,22 +72,26 @@ export interface Line { name: string; pax: string; codes: string }
 export interface Page { title: string; lines: Line[]; label: string; driver: string }
 
 const SEATS = { BUS: vehicle('bus').seats, COASTER: vehicle('coaster').seats };
-export const seatsOf = (label: string) => /BUS/i.test(label) ? SEATS.BUS : SEATS.COASTER;
+const FIRST_COASTERS = 4;
+export const isCoaster = (p: Page) => /COASTER|كوستر/i.test(p.label);
+export const seatsOf = (label: string) => /BUS|باص/i.test(label) ? SEATS.BUS : SEATS.COASTER;
 export const paxOf = (p: Page) => p.lines.reduce((n, l) => n + (Number(l.pax) || 0), 0);
 
-/** The fewest vehicles, buses first, or the desk's own number of buses with coasters for everyone else. */
+/** Reserve four coasters first. After full buses, a final 1–10 pax ride in one more coaster. */
 export function fleet(pax: number, buses?: number) {
-  const bus = SEATS.BUS + OVER, coaster = SEATS.COASTER + OVER;
-  if (buses === undefined) {
-    buses = Math.floor(pax / SEATS.BUS);
-    if (pax - buses * bus > coaster) buses++;
+  if (buses !== undefined) {
+    // A manual bus count keeps the desk's existing three-passenger allowance.
+    return { buses, coasters: Math.max(0, Math.ceil((pax - buses * (SEATS.BUS + OVER)) / (SEATS.COASTER + OVER))) };
   }
-  return { buses, coasters: Math.max(0, Math.ceil((pax - buses * bus) / coaster)) };
+  const first = Math.min(FIRST_COASTERS, pax);
+  const rest = Math.max(0, pax - first * SEATS.COASTER);
+  const tail = rest % SEATS.BUS;
+  return { buses: Math.floor(rest / SEATS.BUS) + Number(tail > 10), coasters: first + Number(tail > 0 && tail <= 10) };
 }
 
 /**
  * Largest groups first, each kept whole in the tightest vehicle it fits, else divided by tour ID, else by pax.
- * Vehicles fill to their seats; the extra pax are used only to keep people together or to save a vehicle.
+ * Automatic loads follow the planned counts. Manual splits can use the extra seats.
  * Each group also gets a turn at going first, and the split that divides the fewest groups is used.
  */
 export function loadVehicles(groups: Found[], buses?: number): Page[] {
@@ -99,9 +103,21 @@ export function loadVehicles(groups: Found[], buses?: number): Page[] {
 function fill(groups: Found[], buses?: number): Page[] {
   type Part = { code: string; pax: number };
   type Load = { type: 'BUS' | 'COASTER'; free: number; lines: Map<string, { pax: number; codes: Set<string> }> };
-  const f = fleet(groups.reduce((n, g) => n + g.pax, 0), buses);
+  const paxTotal = groups.reduce((n, g) => n + g.pax, 0);
+  const f = fleet(paxTotal, buses);
   const make = (n: number, type: Load['type']) => Array.from({ length: n }, (): Load => ({ type, free: SEATS[type], lines: new Map() }));
-  const all = [...make(f.buses, 'BUS'), ...make(f.coasters, 'COASTER')];
+  const coasters = make(f.coasters, 'COASTER');
+  const busLoads = make(f.buses, 'BUS');
+  const all = buses === undefined ? [...coasters.slice(0, FIRST_COASTERS), ...busLoads, ...coasters.slice(FIRST_COASTERS)] : [...busLoads, ...coasters];
+  const extra = buses === undefined ? 0 : OVER;
+  if (buses === undefined) {
+    // Give each page a target so a large group cannot take a bus and leave the first coasters empty.
+    let left = paxTotal;
+    for (const [i, v] of all.entries()) {
+      v.free = Math.min(v.free, Math.ceil(left / Math.max(1, FIRST_COASTERS - i)));
+      left -= v.free;
+    }
+  }
   const put = (v: Load, name: string, parts: Part[]) => {
     const l = v.lines.get(name) ?? { pax: 0, codes: new Set<string>() };
     for (const p of parts) { l.pax += p.pax; v.free -= p.pax; if (p.code) l.codes.add(p.code); }
@@ -110,10 +126,10 @@ function fill(groups: Found[], buses?: number): Page[] {
   const place = (name: string, parts: Part[]): void => {
     const pax = parts.reduce((n, p) => n + p.pax, 0);
     const rank = (v: Load) => (v.free < pax ? 1e6 : 0) + (v.lines.has(name) ? 0 : 1e3) + v.free;
-    const fit = all.filter(v => v.free + OVER >= pax).sort((a, b) => rank(a) - rank(b))[0];
+    const fit = all.filter(v => v.free + extra >= pax).sort((a, b) => rank(a) - rank(b))[0];
     if (fit) return put(fit, name, parts);
     if (parts.length > 1) return [...parts].sort((a, b) => b.pax - a.pax).forEach(p => place(name, [p]));
-    const roomy = all.reduce((a, b) => b.free > a.free ? b : a), take = roomy.free > 0 ? roomy.free : roomy.free + OVER;
+    const roomy = all.reduce((a, b) => b.free > a.free ? b : a), take = roomy.free > 0 ? roomy.free : roomy.free + extra;
     put(roomy, name, [{ ...parts[0], pax: take }]);
     place(name, [{ ...parts[0], pax: pax - take }]);
   };
