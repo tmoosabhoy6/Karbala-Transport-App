@@ -83,7 +83,8 @@ KRB - 25 keeps explicit totals, including zero. The desk flags differences from 
   Atraf, sub-venue and private bookings are never on it. Departures without a vehicle are listed above the picture and
   left out. Buses leave from Al Emarah Hotel and other vehicles from Faiz, unless the desk picks the other one. TONIGHT is written from 18:00 on the day itself.
 - **Najaf PDF** (inside Departure images) takes the pasted نزول نجف list, matches each group to that day's sub-venue tour IDs
-  and fills buses (50) and coasters (21), up to 3 over, splitting a group by tour ID when it must. Every page can be edited
+  and loads the groups in list order, up to 3 over the seats: Faiz's four coasters (21) are used first and buses (50) are
+  hired only for the rest. A divided group is split by tour ID where it can be. Coaster drivers are remembered. Every page can be edited
   before the KARBALA TO NAJAF sheet is downloaded. The list and edits stay on the device, and nothing here changes bookings.
 - **مع زيارة الامير** is a switch on each vehicle of an arrival or departure. It adds 30 USD per coaster and
   20 USD per bus (editable under Prices); any other vehicle takes a typed USD amount. The dinar fare is

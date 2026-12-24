@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { fleet, loadVehicles, OVER, paxOf, pdfName, plain, readList, seatsOf, type Line, type Page } from '../shared/najaf.ts';
+import { COASTERS, DRIVERS, fewestBuses, fleet, loadVehicles, OVER, paxOf, pdfName, plain, readList, seatsOf, type Line, type Page } from '../shared/najaf.ts';
 import type { BoardState } from '../shared/types.ts';
 import { useT } from './i18n.ts';
 import { Icon } from './icons.tsx';
@@ -7,10 +7,10 @@ import { najafPdf } from './najafPdf.ts';
 import { cx, store } from './util.ts';
 
 /** The pasted list and the pages as edited, kept on this device so leaving the tab or the page loses nothing. */
-interface Work { text: string; buses?: number; pages: Page[]; picks: Record<string, string> }
+interface Work { text: string; buses?: number; pages: Page[]; picks: Record<string, string>; drivers: string[] }
 const saved = (): Work => {
-  const empty = { text: '', pages: [], picks: {} };
-  try { return { ...empty, ...JSON.parse(store.get('najaf') ?? '{}') }; } catch { return empty; }
+  const empty = { text: '', pages: [], picks: {}, drivers: DRIVERS };
+  try { return { ...empty, ...JSON.parse(store.get('najaf2') ?? '{}') }; } catch { return empty; }
 };
 
 /** Pax Grouper for the Karbala → Najaf sub-venue: the WhatsApp list in, one editable page per bus or coaster out. */
@@ -20,17 +20,25 @@ export function Najaf({ board, date, flash }: { board: BoardState; date: string;
   const [work, setWork] = useState(saved);
   const [held, setHeld] = useState<{ line: Line; page: number; at: number; cut: boolean }>();
   const [busy, setBusy] = useState(false);
-  const { text, buses, pages, picks } = work;
+  const { text, buses, pages, picks, drivers } = work;
   const list = readList(text, board.jobs, date, picks);
 
-  const keep = (next: Work) => { setWork(next); setHeld(undefined); store.set('najaf', JSON.stringify(next)); };
+  const keep = (next: Work) => { setWork(next); setHeld(undefined); store.set('najaf2', JSON.stringify(next)); };
   const split = (change: Partial<Work>) => {
     const next = { ...work, ...change };
-    keep({ ...next, pages: loadVehicles(readList(next.text, board.jobs, date, next.picks).groups, next.buses) });
+    keep({ ...next, pages: loadVehicles(readList(next.text, board.jobs, date, next.picks).groups, next.buses, drivers) });
   };
   const setPages = (next: Page[]) => keep({ ...work, pages: next });
   const setPage = (i: number, patch: Partial<Page>) => setPages(pages.map((p, k) => k === i ? { ...p, ...patch } : p));
   const setLine = (i: number, at: number, patch: Partial<Line>) => setPage(i, { lines: pages[i].lines.map((l, k) => k === at ? { ...l, ...patch } : l) });
+  const setDriver = (i: number, driver: string) => { // a coaster keeps its driver on the next list
+    const n = Number(pages[i].label.match(/COASTER-([1-9])$/i)?.[1]);
+    keep({ ...work, pages: pages.map((p, k) => k === i ? { ...p, driver } : p), drivers: n ? Object.assign([...drivers], { [n - 1]: driver }) : drivers });
+  };
+  const addPage = () => {
+    const count = (type: string) => pages.filter(p => p.label.toUpperCase().includes(type)).length, coasters = count('COASTER');
+    setPages([...pages, { title: pages[0].title, lines: [], ...coasters < COASTERS ? { label: `#COASTER-${coasters + 1}`, driver: drivers[coasters] ?? '' } : { label: `#BUS-${count('BUS') + 1}`, driver: '' } }]);
+  };
   const paste = (to: number) => {
     if (!held) return;
     const { line } = held;
@@ -59,7 +67,7 @@ export function Najaf({ board, date, flash }: { board: BoardState; date: string;
   };
 
   const onPages = pages.reduce((n, p) => n + paxOf(p), 0);
-  const nBuses = buses ?? fleet(list.pax).buses;
+  const { buses: nBuses, coasters: nCoasters } = fleet(list.pax, buses);
   const dm = `${list.day.slice(8)}/${list.day.slice(5, 7)}`;
   const options = [...new Set([...list.missing.map(m => m.group), ...Object.values(picks)])];
 
@@ -77,10 +85,10 @@ export function Najaf({ board, date, flash }: { board: BoardState; date: string;
         </label>
         <div className="njf-row">
           <span>{say('Buses', 'الباصات')}</span>
-          <button className="btn btn-sm icon-btn" aria-label={say('One bus less', 'باص أقل')} disabled={!nBuses || !list.pax} onClick={() => split({ buses: nBuses - 1 })}><Icon name="minus" size={14} /></button>
+          <button className="btn btn-sm icon-btn" aria-label={say('One bus less', 'باص أقل')} disabled={nBuses <= fewestBuses(list.pax)} onClick={() => split({ buses: nBuses - 1 })}><Icon name="minus" size={14} /></button>
           <b>{nBuses}</b>
           <button className="btn btn-sm icon-btn" aria-label={say('One bus more', 'باص إضافي')} disabled={!list.pax || nBuses * seatsOf('BUS') >= list.pax} onClick={() => split({ buses: nBuses + 1 })}><Icon name="plus" size={14} /></button>
-          <span>{say('coasters', 'كوستر')} <b>{fleet(list.pax, nBuses).coasters}</b></span>
+          <span>{say('coasters', 'كوستر')} <b>{nCoasters}</b></span>
           <button className="btn btn-sm" disabled={!list.pax} onClick={() => split({})}><Icon name="sync" size={14} /> {say('Split again', 'إعادة التوزيع')}</button>
           <button className="btn btn-sm btn-danger" disabled={!text} onClick={() => split({ text: '', buses: undefined })}><Icon name="trash" size={14} /> {say('Clear', 'مسح')}</button>
         </div>
@@ -134,12 +142,12 @@ export function Najaf({ board, date, flash }: { board: BoardState; date: string;
                 {l.codes && <small>{l.codes.replaceAll('/', ' / ')}</small>}
               </div>)}</div>
               <input className="njf-label" aria-label={say('Vehicle', 'السيارة')} value={p.label} onChange={e => setPage(i, { label: e.target.value })} />
-              <input className="njf-driver" dir="auto" aria-label={t.driver} placeholder={`${t.driver}…`} value={p.driver} onChange={e => setPage(i, { driver: e.target.value })} />
+              <input className="njf-driver" dir="auto" aria-label={t.driver} placeholder={`${t.driver}…`} value={p.driver} onChange={e => setDriver(i, e.target.value)} />
             </div>
           </section>;
         })}
-        {pages.length > 0 && <button className="btn btn-add" onClick={() => setPages([...pages, { title: pages[0].title, lines: [], driver: '', label: `#COASTER-${pages.filter(p => /COASTER/i.test(p.label)).length + 1}` }])}>
-          <Icon name="plus" size={16} /> {say('Add a coaster', 'إضافة كوستر')}</button>}
+        {pages.length > 0 && <button className="btn btn-add" onClick={addPage}>
+          <Icon name="plus" size={16} /> {say('Add a vehicle', 'إضافة سيارة')}</button>}
       </div>
     </div>
   </>;

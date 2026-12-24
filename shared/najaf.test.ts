@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { fleet, loadVehicles, OVER, paxOf, pdfName, readList, seatsOf, type Found } from './najaf.ts';
+import { COASTERS, fewestBuses, fleet, loadVehicles, OVER, paxOf, pdfName, readList, seatsOf, type Found } from './najaf.ts';
 import { pdfOf } from './pdf.ts';
 import type { Job } from './types.ts';
 
@@ -58,19 +58,34 @@ test('other ways of writing a line, and a name that has to be picked', () => {
   assert.equal(readList('نزول نجف ٢/١', [], '2026-12-31').day, '2027-01-02');
 });
 
-test('25/12: two buses and a coaster, Mumbai divided by its tour IDs', () => {
+const sheet = (groups: Found[], buses?: number) => loadVehicles(groups, buses).map(p => `${p.label} ${p.lines.map(l => `${l.name} ${l.pax}`).join(', ')}`);
+
+test('25/12 as the desk made it: one bus and the four Faiz coasters', () => {
+  // the desk's own numbers: Mumbai 60 and UK 4 where the message had 61 and 3
+  const list = [group('MUMBAI', 50, 10), group('FRANCE', 2, 3, 7, 1, 3, 2), group('KENYA', 11), group('KUWAIT', 2, 5), group('ALMAS', 7),
+    group('AMERICA', 3), group('SHAHI', 2), group('UK', 4)];
+  assert.deepEqual(sheet(list), ['#BUS-1 MUMBAI 50', '#COASTER-1 MUMBAI 10, FRANCE 11', '#COASTER-2 FRANCE 7, KENYA 11', '#COASTER-3 KUWAIT 7, ALMAS 7',
+    '#COASTER-4 AMERICA 3, SHAHI 2, UK 4']);
+  assert.deepEqual(loadVehicles(list).map(p => p.driver), ['', 'فراس', 'ابراهيم', 'عباس', 'وسام']);
+  assert.equal(loadVehicles(list)[2].lines[0].codes, 'FRANCE4/FRANCE0/FRANCE5', 'the other 7 are whole tours');
   const pages = loadVehicles(readList(MESSAGE, jobs, '2026-12-25').groups);
-  assert.deepEqual(pages.map(p => [p.label, paxOf(p)]), [['#BUS-1', 50], ['#BUS-2', 41], ['#COASTER-1', 21]]);
-  assert.deepEqual(pages[0].lines, [{ name: 'FH MUMBAI', pax: '50', codes: '2355' }]);
-  assert.deepEqual(pages[2].lines[0], { name: 'FH MUMBAI', pax: '11', codes: '4616' });
+  assert.deepEqual(pages.map(p => [p.label, paxOf(p)]), [['#BUS-1', 50], ['#COASTER-1', 21], ['#COASTER-2', 19], ['#COASTER-3', 14], ['#COASTER-4', 8]]);
+  assert.equal(pages[0].lines[0].codes, '2355');
 });
 
-test('up to 3 over the seats stay together, more go to another vehicle', () => {
-  const loads = (...g: Found[]) => loadVehicles(g).map(p => [p.label, paxOf(p)]);
-  assert.deepEqual(loads(group('A', 53)), [['#BUS-1', 53]]);
-  assert.deepEqual(loads(group('A', 24)), [['#COASTER-1', 24]]);
-  assert.deepEqual(loads(group('A', 55)), [['#BUS-1', 50], ['#COASTER-1', 5]]);
-  assert.deepEqual(fleet(183, 2), { buses: 2, coasters: 4 }, 'the desk\'s own sheet of 23/12');
+test('23/12 as the desk made it: two buses and the four coasters', () => {
+  assert.deepEqual(sheet([group('VANA', 54), group('CHAIRMAN', 8), group('UAE', 40), group('ZIYARAT', 41), group('EZZI', 20), group('ALMAS', 12),
+    group('KUWAIT', 4), group('KERAI', 4)]), ['#BUS-1 VANA 50', '#BUS-2 VANA 4, CHAIRMAN 8, UAE 40', '#COASTER-1 ZIYARAT SHOHADA 21', '#COASTER-2 ZIYARAT SHOHADA 20',
+    '#COASTER-3 EZZI TOURS 20', '#COASTER-4 ALMAS 12, KUWAIT 4, KERAI 4']);
+});
+
+test('a bus is hired only when four coasters, 3 over each, are not enough', () => {
+  assert.deepEqual(fleet(24), { buses: 0, coasters: 1 });
+  assert.deepEqual(fleet(96), { buses: 0, coasters: 4 });
+  assert.deepEqual(fleet(97), { buses: 1, coasters: 4 });
+  assert.deepEqual(fleet(112, 0), { buses: 1, coasters: 4 }, 'never a fifth coaster');
+  assert.deepEqual(fleet(112, 2), { buses: 2, coasters: 1 });
+  assert.deepEqual(sheet([group('A', 26)]), ['#COASTER-1 A 21', '#COASTER-2 A 5']);
 });
 
 test('every split keeps all pax and never goes past the limit', () => {
@@ -81,7 +96,7 @@ test('every split keeps all pax and never goes past the limit', () => {
     const pax = groups.reduce((n, g) => n + g.pax, 0), buses = i % 3 ? undefined : random(5) - 1;
     const pages = loadVehicles(groups, buses), f = fleet(pax, buses);
     assert.equal(pages.reduce((n, p) => n + paxOf(p), 0), pax);
-    assert.ok(pages.length <= f.buses + f.coasters);
+    assert.ok(pages.length <= f.buses + f.coasters && f.coasters <= COASTERS && f.buses >= fewestBuses(pax));
     assert.ok(pages.every(p => paxOf(p) <= seatsOf(p.label) + OVER && p.lines.every(l => Number(l.pax) > 0)));
   }
 });
