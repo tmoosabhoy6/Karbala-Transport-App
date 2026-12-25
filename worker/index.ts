@@ -404,10 +404,23 @@ export class Transport extends DurableObject<Env> {
       after();
       return reply();
     }
+    if (path === 'cancel' && req.method === 'POST') {
+      // One flight, by its own key: it may be travelling together with others under another flight's key.
+      const { key, cancelled } = body;
+      const job = this.board().jobs.find(j => j.section === 'airport' && (j.key === key || j.daily?.joined?.includes(key)));
+      if (!job || typeof cancelled !== 'boolean') return json({ error: 'Movement unavailable' }, 400);
+      if (cancelled && this.allocs().some(a => a.job === key)) return json({ error: 'Cancel its vehicles first' }, 409);
+      const records = this.get<Record<string, DailyFields>>('daily', {});
+      this.put('daily', { ...records, [key]: { ...records[key], cancelled: cancelled || undefined } });
+      this.log('info', `${key.split('|')[3]} on ${key.split('|')[1]} ${cancelled ? 'cancelled' : 'is back on'}`);
+      this.snapshot();
+      after();
+      return reply();
+    }
     if (path === 'alloc' && req.method === 'POST') {
       // Validate the entire selection before changing any persisted or cached line.
       const lines: Partial<Allocation>[] = body.lines ?? [body];
-      if (!Array.isArray(lines) || !lines.length || lines.length > VEHICLES.length) return json({ error: 'Invalid selection' }, 400);
+      if (!Array.isArray(lines) || !lines.length || lines.length > 30) return json({ error: 'Invalid selection' }, 400);
       const allocs = [...this.allocs()];
       const now = Date.now();
       const newJob = crypto.randomUUID();
@@ -425,6 +438,7 @@ export class Transport extends DurableObject<Env> {
         if (!VEHICLES.some(v => v.id === line.vehicle) || !DRIVERS.some(d => d.id === line.driver)
           || !PROGRAMS.some(p => p.id === line.program) || !Number.isSafeInteger(line.qty) || line.qty < 1
           || ![line.price,line.pax,line.nidaRate,line.amirRate].every(x => x == null || (Number.isSafeInteger(x) && x >= 0))
+          || (line.split != null && (typeof line.split !== 'object' || !Object.values(line.split).every(x => Number.isSafeInteger(x) && x > 0)))
           || (line.faiz != null && !validFaiz(line.faiz))) return json({ error: 'Invalid booking' }, 400);
         if (line.driver !== 'faiz' && a.faiz) return json({ error: 'Faiz expenses require a Faiz vehicle' }, 400);
         if (line.driver === 'faiz') {

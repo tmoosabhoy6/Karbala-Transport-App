@@ -16,6 +16,7 @@ export const api = {
   sync: () => call<BoardState>('sync', {}),
   save: (lines: Partial<Allocation>[]) => call<BoardState>('alloc', { lines }),
   complete: (key: string, date: string, done: boolean) => call<BoardState>('complete', { key, date, done }),
+  cancelFlight: (key: string, cancelled: boolean) => call<BoardState>('cancel', { key, cancelled }),
   daily: (key: string, patch: import('../shared/daily.ts').DailyFields) => call<BoardState>('daily', {key, ...patch}),
   order: (o: { date: string; lang: string; only?: string; text: string | null; base?: string }) => call<BoardState>('order', o),
   remove: (id: string) => call<BoardState>('alloc/delete', { id }),

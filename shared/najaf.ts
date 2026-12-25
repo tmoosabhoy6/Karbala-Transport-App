@@ -94,8 +94,8 @@ type Part = { code: string; pax: number };
 const sum = (parts: Part[]) => parts.reduce((n, p) => n + p.pax, 0);
 
 /** Takes this many pax out of a group: whole tours first, and one tour divided only for what is still short. */
-function take(parts: Part[], pax: number) {
-  const out: Part[] = [], rest: Part[] = [];
+export function take<T extends Part>(parts: T[], pax: number): [T[], T[]] {
+  const out: T[] = [], rest: T[] = [];
   let short = pax;
   for (const p of [...parts].sort((a, b) => b.pax - a.pax)) {
     if (p.pax <= short) { out.push(p); short -= p.pax; } else rest.push(p);

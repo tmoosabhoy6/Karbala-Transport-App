@@ -485,6 +485,53 @@ body { background: var(--ground); }
 .inbound b { margin-inline-start: auto; font-size: 32px; line-height: 1; font-weight: 700; color: var(--tone); }
 .lane-help { text-align: start; border-style: solid; border-width: 1px; }
 .cards { display: flex; flex-direction: column; gap: 10px; }
+
+/* ---------- Karbala → Najaf: which tour rides where ---------- */
+.lanes-plan { grid-template-columns: minmax(0, 2.2fr) minmax(0, 1fr); }
+.plan { display: flex; flex-direction: column; gap: 12px; }
+.plan header { display: flex; align-items: center; gap: 10px; }
+.plan header > div { flex: 1; min-width: 0; }
+.plan h3 { margin: 0; font-size: 15.5px; font-weight: 650; }
+.plan header p { margin: 2px 0 0; font-size: 13px; color: var(--ink-2); }
+.plan-grid { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); }
+.ride { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid var(--line-2); border-radius: 14px; background: var(--surface); }
+.ride.faiz { background: var(--tone-soft); border-color: color-mix(in srgb, var(--tone) 28%, transparent); }
+.ride.target { border-color: var(--maroon); }
+.ride.over { border-color: var(--warn); }
+.ride-head { display: flex; align-items: center; gap: 7px; font-size: 14px; }
+.ride-head > span { margin-inline-start: auto; color: var(--ink-2); font-size: 13px; white-space: nowrap; }
+.ride-head strong { font-size: 19px; color: var(--ink); }
+.ride-head .warn strong { color: var(--warn); }
+.ride-bar { height: 6px; border-radius: 3px; background: color-mix(in srgb, var(--tone) 16%, var(--surface)); overflow: hidden; }
+.ride-bar i { display: block; height: 100%; border-radius: 3px; background: var(--tone); transition: width 0.35s var(--ease); }
+.ride.over .ride-bar i { background: var(--warn); }
+.ride-tours { display: flex; flex-direction: column; gap: 4px; }
+.ride ul { margin: 0; padding: 0; list-style: none; font-size: 13px; }
+.ride li { display: flex; gap: 8px; padding: 3px 0; }
+.ride li small { color: var(--ink-3); }
+.ride li b { margin-inline-start: auto; white-space: nowrap; }
+.ride-tours button { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 4px 10px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); color: var(--ink); font: inherit; font-size: 13px; text-align: start; cursor: pointer; }
+.ride-tours button:hover { border-color: var(--maroon); }
+.ride-tours button.on { background: var(--maroon); border-color: var(--maroon); color: #fff; }
+.ride-tours button > span { overflow-wrap: anywhere; }
+.ride-tours button > small { color: var(--ink-3); }
+.ride-tours button.on small { color: inherit; }
+.ride-tours b { margin-inline-start: auto; white-space: nowrap; }
+.ride-tours b small { font-weight: 500; }
+.ride-driver { display: flex; align-items: center; gap: 8px; margin-top: auto; }
+.ride-driver select { flex: 1; min-width: 0; height: 34px; padding: 0 8px; border: 1px solid var(--line-2); border-radius: var(--r-sm); background: var(--surface); color: var(--ink); font: inherit; font-size: 13px; }
+.ride-driver small { color: var(--money); font-weight: 600; white-space: nowrap; }
+.ride-driver small.warn { color: var(--warn); }
+.plan-add { display: flex; flex-wrap: wrap; gap: 8px; }
+.plan footer { position: sticky; bottom: -12px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding: 12px 0; background: var(--surface); border-top: 1px solid var(--line); font-size: 14px; }
+
+/* ---------- cancelled flights ---------- */
+.card.is-cancelled .card-face { background: var(--surface-2); box-shadow: none; }
+.card.is-cancelled :is(.card-time b, .card-pax, .card-title, .card-sub) { color: var(--ink-3); text-decoration: line-through; }
+.flag.cancelled { color: var(--ink-2); background: var(--line); animation: none; }
+.cancel-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; color: var(--ink-2); }
+.cancel-row.off { padding: 10px 12px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--line-2); }
+.cancel-row.off b { flex: 1; font-weight: 600; }
 .lane-grid .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); }
 .lane .btn-add.on { background: var(--maroon); color: #fff; border-style: solid; border-color: var(--maroon); }
 
@@ -767,6 +814,7 @@ body { background: var(--ground); }
 .daily-grid th, .daily-grid tfoot { background: var(--surface-2); color: var(--ink-2); font-weight: 600; font-size: 12px; }
 .daily-grid tbody tr { cursor: pointer; }
 .daily-grid tr:hover, .daily-grid .chosen { background: var(--warn-soft); }
+.daily-grid .cancelled td { color: var(--ink-3); text-decoration: line-through; }
 .daily-grid input:not([type=checkbox]) { width: 100%; min-width: 96px; padding: 5px; border: 1px solid var(--line); border-radius: 4px; background: transparent; }
 .daily-grid input[type=checkbox] { accent-color: var(--maroon); width: 17px; height: 17px; }
 /* Departure images */

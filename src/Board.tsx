@@ -1,4 +1,4 @@
-import { remainingSeats, transferPlan } from '../shared/daily.ts';
+import { dispatchPax, remainingSeats } from '../shared/daily.ts';
 import { faizTotal } from '../shared/faiz.ts';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { whatsapp } from '../shared/accounts.ts';
@@ -9,6 +9,7 @@ import { DispatchBreakdown, DispatchTotal } from './Movement.tsx';
 import { useT, type Lang } from './i18n.ts';
 import { Icon, type IconName } from './icons.tsx';
 import { JobCard, JobDetail, LineEditor, type Actions } from './Job.tsx';
+import { SubvenuePlan } from './Subvenue.tsx';
 import { useCount } from './motion.ts';
 import { cx, fmt } from './util.ts';
 
@@ -16,9 +17,9 @@ export type Tab = 'today' | 'followup' | 'airport' | 'departures' | 'atraf' | 's
 export const NEW_PRIVATE = 'new:private';
 export const NEW_MUSAYYAB = 'new:musayyab';
 
-const byTime = (a: Job, b: Job) => (a.time ?? '99').localeCompare(b.time ?? '99') || a.key.localeCompare(b.key);
+const byTime = (a: Job, b: Job) => Number(!!a.cancelled) - Number(!!b.cancelled) || (a.time ?? '99').localeCompare(b.time ?? '99') || a.key.localeCompare(b.key);
 export const dayJobs = (b: BoardState, date: string) => b.jobs.filter((j) => j.date === date);
-export const isOpen = (j: Job, b: BoardState) => remainingSeats(j,b.allocations)>0 || !b.allocations.some((a) => a.job === j.key);
+export const isOpen = (j: Job, b: BoardState) => !j.cancelled && (remainingSeats(j,b.allocations)>0 || !b.allocations.some((a) => a.job === j.key));
 
 /** Booked total for a day (vehicles + nida). */
 export function dayTotal(b: BoardState, date: string) {
@@ -35,7 +36,7 @@ interface LaneDef { id: string; title: string; icon: IconName; tone: string; job
 function Lane({ lane, b, date, sel, onSelect, n }: { lane: LaneDef; b: BoardState; date: string; sel: string | null; onSelect: (k: string | null) => void; n: number }) {
   const { t } = useT();
   const total = lane.list && b.nkerp?.[date]?.[lane.list];
-  const pax = lane.jobs.reduce((s, j) => s + j.pax, 0);
+  const pax = dispatchPax(lane.jobs);
   const open = lane.jobs.filter((j) => isOpen(j, b)).length;
   return (
     <section className={cx('lane', `tone-${lane.tone}`, lane.grid && 'lane-grid')} style={{ ['--lane' as string]: n }}>
@@ -64,15 +65,7 @@ function Lane({ lane, b, date, sel, onSelect, n }: { lane: LaneDef; b: BoardStat
 }
 
 function ToursTable({ job }: { job: Job }) {
-  const { t, lang } = useT();
-  if (job.type === 'kn') return <div className="tours-table">
-    <table>
-      <thead><tr><th>{lang === 'ar' ? 'كوستر' : 'Coaster'} · 20</th><th>{t.tours}</th><th>{t.pax}</th></tr></thead>
-      <tbody>{transferPlan(job).map(({load,groups},i)=>
-        <tr key={i}><td>#{i+1}</td><td>{groups.map(g=>g.code+' '+g.group+' × '+g.pax).join(' / ')}</td><td className="num">{load}</td></tr>
-      )}</tbody>
-    </table>
-  </div>;
+  const { t } = useT();
   return (
     <div className="tours-table">
       <table>
@@ -87,7 +80,7 @@ function ToursTable({ job }: { job: Job }) {
   );
 }
 
-export function BoardView({ tab, b, date, sel, onSelect }: { tab: Tab; b: BoardState; date: string; sel: string | null; onSelect: (k: string | null) => void }) {
+export function BoardView({ tab, b, date, sel, onSelect, actions }: { actions: Actions; tab: Tab; b: BoardState; date: string; sel: string | null; onSelect: (k: string | null) => void }) {
   const { t } = useT();
   const jobs = dayJobs(b, date).sort(byTime);
   const of = (...types: string[]) => jobs.filter((j) => types.includes(j.type));
@@ -111,7 +104,7 @@ export function BoardView({ tab, b, date, sel, onSelect }: { tab: Tab; b: BoardS
   } else if (tab === 'subvenue') {
     const kn = of('kn');
     lanes = [
-      { id: 'kn', title: t.kn, icon: 'swap', tone: 'sub', list: 'transfer', jobs: kn, extra: <p className="inbound">{t.nk} <b>{b.nkerp?.[date]?.transfer?.inboundTransport ?? '—'}</b> {t.withTransport}</p>, after: kn[0]?.tours.length ? <ToursTable job={kn[0]} /> : undefined },
+      { id: 'kn', title: t.kn, icon: 'swap', tone: 'sub', list: 'transfer', jobs: kn, extra: <p className="inbound">{t.nk} <b>{b.nkerp?.[date]?.transfer?.inboundTransport ?? '—'}</b> {t.withTransport}</p>, after: kn[0] && <SubvenuePlan job={kn[0]} b={b} actions={actions} onEdit={() => onSelect(kn[0].key)} /> },
       { id: 'next', title: `${t.kn} · ${t.comingDays}`, icon: 'day', tone: 'sub', jobs: upcoming('kn'), wide: true, dated: true, empty: t.nothingComing },
     ];
   } else if (tab === 'private') {
@@ -123,7 +116,7 @@ export function BoardView({ tab, b, date, sel, onSelect }: { tab: Tab; b: BoardS
     ];
   }
   return (
-    <div className={cx('lanes', `lanes-${lanes.length}`)} key={`${tab}-${date}`}>
+    <div className={cx('lanes', `lanes-${lanes.length}`, tab === 'subvenue' && 'lanes-plan')} key={`${tab}-${date}`}>
       {lanes.map((l, i) => <Lane key={l.id} lane={l} b={b} date={date} sel={sel} onSelect={onSelect} n={i} />)}
     </div>
   );
@@ -160,7 +153,7 @@ export function Inspector({ tab, b, date, sel, onSelect, actions, flash }: {
 
 function DaySummary({ b, date, onSelect, flash }: { b: BoardState; date: string; onSelect: (k: string | null) => void; flash: (s: string) => void }) {
   const { t, lang } = useT();
-  const jobs = dayJobs(b, date).sort(byTime);
+  const jobs = dayJobs(b, date).filter((j) => !j.cancelled).sort(byTime);
   const open = jobs.filter((j) => isOpen(j, b));
   const needTime = jobs.filter((j) => j.needsTime);
   const booked = jobs.length - open.length;

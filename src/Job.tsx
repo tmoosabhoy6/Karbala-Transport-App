@@ -1,8 +1,8 @@
 import { airportPlan, fleet, returnProgram, returnQuantities } from '../shared/airport.ts';
-import { remainingSeats, seats, transferLoads } from '../shared/daily.ts';
+import { openTours, remainingSeats, seats } from '../shared/daily.ts';
 import { useEffect, useRef, useState } from 'react';
 import { AMIR_AR } from '../shared/accounts.ts';
-import { ampm, defaultNida, lineView, parseClock } from '../shared/barnamaj.ts';
+import { ampm, carried, defaultNida, lineView, parseClock } from '../shared/barnamaj.ts';
 import { DRIVERS, PROGRAMS, VEHICLES, listPrice, type DriverId, type ProgramId, type VehicleId } from '../shared/catalog.ts';
 import type { Allocation, Job, Settings } from '../shared/types.ts';
 import { dName, dNameEn, pName, useT, vName } from './i18n.ts';
@@ -13,6 +13,7 @@ export interface Actions {
   save: (a: Partial<Allocation>[]) => Promise<boolean>;
   remove: (id: string) => Promise<boolean>;
   setTime: (key: string, time: string | null) => Promise<boolean>;
+  cancelFlight: (key: string, cancelled: boolean) => Promise<boolean>;
   setPickup: (key: string, time: string) => Promise<boolean>;
 }
 
@@ -84,7 +85,7 @@ export function JobCard({ job, allocs, settings, selected, onSelect, index = 0, 
   const c = clock(job.type === 'arrival' ? job.time : job.daily?.pickup || job.time);
   return (
     <button type="button" onClick={onSelect} aria-pressed={selected}
-      className={cx('card', `tone-${TONE[job.type]}`, selected && 'is-sel', booked && 'is-booked', job.needsTime && 'needs-time', wide && 'wide')}
+      className={cx('card', `tone-${TONE[job.type]}`, selected && 'is-sel', job.cancelled && 'is-cancelled', booked && 'is-booked', job.needsTime && 'needs-time', wide && 'wide')}
       style={{ ['--i' as string]: Math.min(index, 10) }}>
       <span className="card-face">
         <span className="card-top">
@@ -102,7 +103,7 @@ export function JobCard({ job, allocs, settings, selected, onSelect, index = 0, 
         )}
         <span className="card-foot">
           {job.needsTime && <span className="flag"><Icon name="alert" size={12} /> {t.needsTime}</span>}
-          {mine.length ? (
+          {job.cancelled ? <span className="flag cancelled"><Icon name="x" size={12} /> {t.cancelled}</span> : mine.length ? (
             <span className="booked-sum">
               <span>{mine.map((a) => `${a.qty} × ${vName(a.vehicle, lang)}`).join(', ')}</span>
               <small className={cx((short > 0 || missing) && 'warn')}>{short ? '+' + short + ' ' + t.pax : missing ? t.priceMissing : `${fmt(amount)} IQD`}</small>
@@ -120,9 +121,9 @@ export function JobDetail({ jobs, job, allocs, settings, actions, onClose }: { j
   const { t, lang } = useT();
   const { mine, amount, missing, vehicles } = jobMoney(job, allocs, settings);
   const plan = job.section === 'airport' ? airportPlan(jobs,allocs) : undefined;
-  const [adding, setAdding] = useState(mine.length === 0);
+  const [adding, setAdding] = useState(mine.length === 0 && job.type !== 'kn'); // Najaf runs are planned on the Sub-venue tab
   const [editing, setEditing] = useState<string | null>(null);
-  useEffect(() => { setAdding(allocs.filter((a) => a.job === job.key).length === 0); setEditing(null); }, [job.key]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setAdding(job.type !== 'kn' && !allocs.some((a) => a.job === job.key)); setEditing(null); }, [job.key]); // eslint-disable-line react-hooks/exhaustive-deps
   const c = clock(job.type === 'arrival' ? job.time : job.daily?.pickup || job.time);
   return (
     <div className={cx('detail', `tone-${TONE[job.type]}`)}>
@@ -140,16 +141,16 @@ export function JobDetail({ jobs, job, allocs, settings, actions, onClose }: { j
         <span><small>{t.route}</small><b dir="ltr">{job.route || '—'}</b></span>
         <span><small>{t.amount}</small><b className={cx('money-b', missing && 'warn')}>{vehicles ? (missing ? t.priceMissing : fmt(amount)) : '—'}</b></span>
       </div>
-      {job.type !== 'private' && <Pickup job={job} actions={actions} />}
+      {job.section === 'airport' && <CancelFlight job={job} booked={mine.length > 0} actions={actions} />}
+      {job.type !== 'private' && !job.cancelled && <Pickup job={job} actions={actions} />}
       {job.type === 'departure' && job.flightDate && (
         <p className="detail-note"><Icon name="plane" size={14} /> {job.flight} · {t.flightAt} {[flightTimes(job), `${weekday(job.flightDate, lang)} ${dayMonth(job.flightDate, lang)}`].filter(Boolean).join(' · ')}</p>
       )}
       {job.groups && job.section !== 'atraf' && job.type !== 'private' && <p className="detail-groups">{job.groups}</p>}
 
       {mine.length > 0 && remainingSeats(job,mine)>0 && <p className="detail-note warn">{remainingSeats(job,mine)} {lang==='ar'?'مقعد مطلوب':'more seats needed'}</p>}
-      {job.type === 'kn' && <p className="detail-note">{lang === 'ar' ? 'توزيع الكوسترات' : 'Coaster loads'} · {transferLoads(job.pax).length} × 20 · {transferLoads(job.pax).join(' + ')}</p>}
       {job.needsTime && <TimeFix job={job} actions={actions} />}
-      {!job.needsTime && job.timeTyped && <TimeFix job={job} actions={actions} compact />}
+      {!job.needsTime && !job.cancelled && job.timeTyped && <TimeFix job={job} actions={actions} compact />}
 
       {job.tours.length > 0 && (
         <div className="detail-sec">
@@ -165,7 +166,8 @@ export function JobDetail({ jobs, job, allocs, settings, actions, onClose }: { j
         </div>
       )}
 
-      <div className="detail-sec">
+      {job.type === 'kn' && remainingSeats(job, mine) > 0 && <p className="detail-note"><Icon name="swap" size={14} /> {t.planHint}</p>}
+      {!job.cancelled && <div className="detail-sec">
         <h3>{t.vehiclesTitle} {vehicles > 0 && <small>{vehicles}</small>}</h3>
         {plan?.pairs.filter(p => p.out.job.key === job.key).map((p,i) => {
           const other = p.back.job;
@@ -188,9 +190,26 @@ export function JobDetail({ jobs, job, allocs, settings, actions, onClose }: { j
                 <Icon name="plus" size={16} /> {mine.length ? t.addAnother : t.addVehicle}
               </button>}
         </div>
-      </div>
+      </div>}
     </div>
   );
+}
+
+/** Cancels a flight, or one flight of a set that leaves together. Its vehicles are cancelled first, so no charge is dropped unseen. */
+function CancelFlight({ job, booked, actions }: { job: Job; booked: boolean; actions: Actions }) {
+  const { t, lang } = useT();
+  const [busy, setBusy] = useState(false);
+  const act = async (key: string, on: boolean) => { setBusy(true); await actions.cancelFlight(key, on); setBusy(false); };
+  if (job.cancelled) return <div className="cancel-row off" role="status">
+    <Icon name="x" size={16} /><b>{t.flightCancelled}</b>
+    <button type="button" className="btn btn-sm" disabled={busy} onClick={() => act(job.key, false)}>{t.uncancel}</button>
+  </div>;
+  const keys = [job.key, ...job.daily?.joined ?? []];
+  return <div className="cancel-row">
+    {keys.map((key) => <button type="button" key={key} className="btn btn-sm btn-danger" disabled={busy || (booked && key === job.key)} onClick={() => act(key, true)}>
+      <Icon name="x" size={14} /> {t.cancelFlight}{keys.length > 1 && <bdi>{key.split('|')[3]}</bdi>}</button>)}
+    {booked && <small>{lang === 'ar' ? 'ألغِ سيارات الرحلة أولاً.' : `Cancel its vehicles first${keys.length > 1 ? ` to cancel ${job.key.split('|')[3]}` : ''}.`}</small>}
+  </div>;
 }
 
 function LineSummary({ a, job, settings, onEdit }: { a: Allocation; job: Job; settings: Settings; onEdit: () => void }) {
@@ -236,7 +255,7 @@ export function LineEditor({ job, initial, settings, actions, onDone, extra, rem
   const ar = lang === 'ar';
   const choice = (vehicle: VehicleId, driver: DriverId = 'ammar'): Choice => ({
     noReturn: job.type === 'departure',
-    vehicle, driver, qty: job.type === 'kn' && vehicle === 'coaster' ? Math.max(1,Math.ceil((remaining ?? job.pax) / 20)) : 1,
+    vehicle, driver, qty: job.type === 'kn' && vehicle === 'coaster' ? Math.max(1,Math.ceil((remaining ?? job.pax) / seats(job,vehicle))) : 1,
     price: null, nida: driver !== 'faiz' && defaultNida(job, vehicle), nidaRate: null, amir: false, amirRate: null,
   });
   const airport = job.type === 'arrival' || job.type === 'departure';
@@ -246,7 +265,12 @@ export function LineEditor({ job, initial, settings, actions, onDone, extra, rem
     nida: initial.nida, nidaRate: initial.nidaRate ?? null, amir: !!initial.amir, amirRate: initial.amirRate ?? null,
   }] : null);
   const [prog, setProg] = useState<ProgramId>(initial?.program ?? job.program);
-  const [tours, setTours] = useState<string[] | null>(initial?.tours?.length ? initial.tours : null);
+  const [tours, setTours] = useState<string[] | null>(() => {
+    if (initial) return initial.tours?.length ? initial.tours : null;
+    // a Najaf vehicle added by hand starts with the tours nobody carries yet
+    const left = job.type === 'kn' && allocs?.some(a => a.job === job.key) ? openTours(job, allocs) : undefined;
+    return left?.length ? left.map(x => x.code) : null;
+  });
   const [pax, setPax] = useState(initial?.autoLoad ? '' : initial?.pax?.toString() ?? '');
   const [note, setNote] = useState(initial?.note ?? '');
   const [busy, setBusy] = useState(false);
@@ -258,7 +282,7 @@ export function LineEditor({ job, initial, settings, actions, onDone, extra, rem
   const [route, setRoute] = useState(initial?.route ?? '');
   const [timeBad, setTimeBad] = useState(false);
   const codes = [...new Set(job.tours.map(x => x.code).filter(Boolean))];
-  const pickedPax = tours ? job.tours.filter(x => tours.includes(x.code)).reduce((s,x) => s + x.pax, 0) : (initial?.autoLoad ? initial.pax : remaining) ?? job.pax;
+  const pickedPax = tours ? carried(initial ?? {}, job.tours.filter(x => tours.includes(x.code))) : (initial?.autoLoad ? initial.pax : remaining) ?? job.pax;
   const count = typedPax || pax !== '' ? Number(pax) : pickedPax;
   const lines = editedLines ?? (airport && count > 0
     ? fleet(count).map(({vehicle,qty}) => ({...choice(vehicle),qty}))

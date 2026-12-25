@@ -72,7 +72,7 @@ export function departureCards(date: string, jobs: Job[], allocs: Allocation[], 
     }
     c.vehicles.set(a.vehicle, (c.vehicles.get(a.vehicle) ?? 0) + a.qty);
   }
-  const left = jobs.filter(j => j.type === 'departure' && j.date === date).flatMap(j => {
+  const left = jobs.filter(j => j.type === 'departure' && j.date === date && !j.cancelled).flatMap(j => {
     const lines = hired.filter(a => a.job === j.key);
     const tours = j.tours.filter(t => !lines.some(a => !a.tours?.length || a.tours.includes(t.code)));
     return tours.length ? [{ key: j.key, flight: flightLabel(j.flight), groups: sumGroups(tours) }] : [];

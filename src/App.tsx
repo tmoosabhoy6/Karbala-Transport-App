@@ -90,6 +90,7 @@ export default function App() {
     save: (a: Partial<Allocation>[]) => run(api.save(a)),
     remove: (id: string) => run(api.remove(id)),
     setTime: (key: string, time: string | null) => run(api.time(key, time)),
+    cancelFlight: (key: string, cancelled: boolean) => run(api.cancelFlight(key, cancelled)),
     setPickup: (key: string, time: string) => run(api.daily(key, { pickup: time })),
   }), [run]);
 
@@ -130,7 +131,7 @@ export default function App() {
                     {tab === 'airport' ? <Daily key={day} board={board} date={day} sel={sel} select={setSel}
                       save={(key,patch)=>run(api.daily(key,patch))} /> :
                       tab === 'departures' ? <Departures key={day} board={board} date={day} select={setSel} flash={flash}
-                        save={(key,patch)=>run(api.daily(key,patch))} /> : <BoardView tab={tab} b={board} date={day} sel={sel} onSelect={setSel} />}
+                        save={(key,patch)=>run(api.daily(key,patch))} /> : <BoardView tab={tab} b={board} date={day} sel={sel} onSelect={setSel} actions={actions} />}
                   </div>
                   <aside className={cx('inspector', sel && 'open')} aria-label={t.dayView}>
                     <div className="insp-scrim" onClick={() => setSel(null)} aria-hidden="true" />
@@ -251,7 +252,7 @@ function Hero({ tracking, board, date, onPick, onOrder, sel, onSelect }: {
   const { t, lang } = useT();
   const prev = usePrevious(date);
   const dir = prev && prev !== date ? (date > prev ? 'fwd' : 'back') : 'none';
-  const jobs = dayJobs(board, date).sort((a, b) => (a.time ?? '99').localeCompare(b.time ?? '99'));
+  const jobs = dayJobs(board, date).filter((j) => !j.cancelled).sort((a, b) => (a.time ?? '99').localeCompare(b.time ?? '99'));
   const open = jobs.filter((j) => isOpen(j, board)).length;
   const pax = jobs.reduce((s, j) => s + j.pax, 0);
   const tot = dayTotal(board, date);
@@ -308,7 +309,7 @@ function DateRibbon({ tracking, board, date, onPick }: { tracking: boolean; boar
   const openBy = useMemo(() => {
     const m: Record<string, { open: number; all: number }> = {};
     for (const j of board.jobs) {
-      if (tracking && j.section !== 'airport') continue;
+      if (j.cancelled || (tracking && j.section !== 'airport')) continue;
       const x = (m[j.date] ??= { open: 0, all: 0 });
       x.all++;
       if (tracking ? j.daily?.completedOn !== j.date : isOpen(j,board)) x.open++;

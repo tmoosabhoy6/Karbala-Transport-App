@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { accountRows, whatsapp } from './accounts.ts';
 import { buildJobs, DEFAULT_SETTINGS, lineView } from './barnamaj.ts';
-import { assignLoads, canJoin, dailyJobs, followDeparture, remainingSeats, seats, transferPlan, transferLoads } from './daily.ts';
+import { assignLoads, canJoin, dailyJobs, dispatchPax, followDeparture, openTours, remainingSeats, seats } from './daily.ts';
 import { faizCells, faizHeaders, faizTotal, validFaiz } from './faiz.ts';
 import type { Allocation, TourRow } from './types.ts';
 
@@ -45,13 +45,33 @@ test('overlapping saved departure joins count each tour once in either order',()
   }
 });
 
-test('20 seats per Najaf coaster only, partial loads and cancellations reopen a run',()=>{
-  assert.equal(seats({...a,type:'kn'},'coaster'),20);
-  assert.equal(seats({...a,type:'atrafK'},'coaster'),21);
-  const plan = transferPlan({...a,pax:41,tours:[{...tour,pax:12},{...tour,pax:29}]});
-  assert.deepEqual(plan.map(x=>x.groups.map(g=>g.pax)),[[12,8],[20],[1]]);
-  assert.deepEqual(transferLoads(41),[20,20,1]);
-  assert.deepEqual(transferLoads(40),[20,20]);
+test('a cancelled flight needs nothing, leaves its set and comes back when undone',()=>{
+  const departure = [2,3].map(pax => ({...tour,pax,flight:'IA '+pax,code:String(pax)}));
+  const jobs = buildJobs({arrival:[],departure,transfer:[]},{},{},[],date,date), [first,second] = jobs;
+  assert.deepEqual(dailyJobs(jobs,{}).map(j=>j.pax),[5]);
+  for (const [gone,left] of [[first,second],[second,first]]) {
+    const fields = {[first.key]:{joined:[second.key]},[gone.key]:{cancelled:true,...gone===first && {joined:[second.key]}}};
+    const day = dailyJobs(jobs,fields), off = day.find(j=>j.cancelled)!;
+    assert.deepEqual(day.map(j=>[j.key,j.pax]).sort(),[first,second].map(j=>[j.key,j.pax]).sort());
+    assert.deepEqual([off.key,remainingSeats(off,[]),dispatchPax(day)],[gone.key,0,left.pax]);
+  }
+  const booked = dailyJobs(jobs,{[first.key]:{cancelled:true,joined:[]}},[{...bus,job:first.key}]);
+  assert.ok(!booked.some(j=>j.cancelled),'a flight with vehicles stays in sight');
+});
+
+test('Najaf bookings that name their tours leave open only the people nobody carries',()=>{
+  const job = {...a,type:'kn' as const,pax:60,tours:[{...tour,code:'1',pax:38},{...tour,code:'2',pax:22}]};
+  const line = (codes:string[],split?:Record<string,number>) => ({...bus,job:job.key,pax:null,tours:codes,split});
+  const both = [line(['1'],{1:21}),line(['1','2'],{1:17})];
+  assert.equal(remainingSeats(job,both),0);
+  assert.equal(lineView(both[1],job,DEFAULT_SETTINGS).pax,39);
+  assert.deepEqual(openTours(job,both.slice(0,1))!.map(t=>[t.code,t.pax]),[['1',17],['2',22]]);
+  assert.equal(remainingSeats({...job,pax:63,tours:[job.tours[0],{...job.tours[1],pax:25}]},[line(['1','2'])]),10,'a bus never takes more than 53');
+  assert.equal(openTours(job,[{...bus,job:job.key,tours:[]}]),undefined);
+});
+
+test('21 seats per Najaf coaster, partial loads and cancellations reopen a run',()=>{
+  assert.equal(seats({...a,type:'kn'},'coaster'),21);
   const job = {...a,pax:70};
   const lines = [{...bus},{...faiz}];
   assignLoads(job,lines);

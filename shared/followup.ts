@@ -7,7 +7,7 @@ import type { BoardState } from './types.ts';
 export function followUp({ jobs, allocations, now }: Pick<BoardState, 'jobs' | 'allocations' | 'now'>, date: string) {
   const iraqNow = new Date(now + 3 * 3600_000).toISOString().slice(0, 16);
   const { pairs } = airportPlan(jobs, allocations, false);
-  const rows = jobs.filter(j => j.section === 'airport' && j.date === date).map(job => {
+  const rows = jobs.filter(j => j.section === 'airport' && j.date === date && !j.cancelled).map(job => {
     const lines = allocations.filter(a => a.job === job.key && a.date === date);
     // The WhatsApp order keeps typed pickups and paired dispatches exact.
     const times = lines.map(a => {

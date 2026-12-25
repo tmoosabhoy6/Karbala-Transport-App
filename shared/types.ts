@@ -45,6 +45,7 @@ export interface Job {
   nkerpTimes?: string[]; // distinct NKERP times when they disagree
   needsTime?: boolean;   // Barnamaj "Please check exact flight times online"
   timeTyped?: boolean;   // the flight time was typed in the app
+  cancelled?: boolean;   // the desk marked the flight cancelled: it needs no vehicles
   source?: string;       // where the pax came from ("NKERP", "KRB - 25")
 }
 
@@ -68,6 +69,7 @@ export interface Allocation {
   amir?: boolean;        // مع زيارة الامير: a USD add-on per vehicle on an airport run
   amirRate?: number | null; // typed USD per vehicle when the vehicle has no set rate
   tours?: string[];      // tour codes this line carries; absent = the whole job
+  split?: Record<string, number>; // pax of a tour divided between vehicles, by tour code
   pax?: number | null;   // typed pax (Musayyab, private, or a split by hand)
   group?: string;        // private / Musayyab label
   tourText?: string;     // private: optional tour IDs typed
@@ -103,6 +105,7 @@ export interface MovementTotal {
   safwan?: number;
   dispatchedEarlier?: number;
   laterFlights?: number;
+  cancelled?: number;
   inbound?: number;
   inboundTransport?: number; // Najaf → Karbala pax with Transport = Yes
   noTransport?: number;

@@ -64,7 +64,7 @@ export function airportPlan(jobs: Job[], allocations: Allocation[], suggest = tr
     else byJob.set(a.job,[a]);
   }
   for (const j of jobs) {
-    if (j.type !== 'arrival' && j.type !== 'departure') continue;
+    if (j.cancelled || (j.type !== 'arrival' && j.type !== 'departure')) continue;
     const mine = byJob.get(j.key) ?? [];
     for (const a of mine) if (!a.noReturn) legs.push(leg(j,a,a));
     if (suggest) {

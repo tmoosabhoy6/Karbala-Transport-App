@@ -1,10 +1,11 @@
 import type { Job, MovementTotal } from '../shared/types.ts';
+import { dispatchPax } from '../shared/daily.ts';
 import { useT } from './i18n.ts';
 
 export function DispatchTotal({ total, jobs }: { total?: MovementTotal; jobs: Job[] }) {
   const { t } = useT();
   // The page and its Durable Object can briefly run different versions during rollout.
-  const count = jobs.length ? jobs.reduce((sum, job) => sum + job.pax, 0) : total?.dispatch;
+  const count = jobs.length ? dispatchPax(jobs) : total?.dispatch;
   return <><b>{count ?? '—'}</b> {t.dispatchPax}</>;
 }
 
@@ -12,9 +13,10 @@ export function DispatchBreakdown({ total }: { total?: MovementTotal }) {
   const { lang } = useT();
   if (!total) return null;
   const ar = lang === 'ar';
-  const { pax, safwan, dispatchedEarlier, laterFlights, inbound, noTransport } = total;
+  const { pax, safwan, dispatchedEarlier, laterFlights, inbound, noTransport, cancelled } = total;
   const parts = [
     safwan && `${safwan} ${ar ? 'سفوان (نقل خارجي)' : 'Saffan (external)'}`,
+    cancelled && `${cancelled} ${ar ? 'رحلات ملغاة' : 'on cancelled flights'}`,
     dispatchedEarlier && `${dispatchedEarlier} ${ar ? 'خرجوا في اليوم السابق' : 'dispatched the day before'}`,
     laterFlights && `${laterFlights} ${ar ? 'لرحلات اليوم التالي' : 'added for next-day flights'}`,
     inbound && `${inbound} ${ar ? 'من النجف' : 'from Najaf'}`,

@@ -258,6 +258,9 @@ export interface LineView {
   amirAmount: number;    // USD
 }
 
+/** Pax of these tours on a booked line: a divided tour counts only the people riding in this vehicle. */
+export const carried = (a: Pick<Allocation, 'split'>, tours: TourRow[]) => tours.reduce((n, t) => n + (a.split?.[t.code] ?? t.pax), 0);
+
 export function lineView(a: Allocation, job: Job | undefined, s: Settings): LineView {
   let groups = a.snap?.groups ?? a.group ?? '', codes = a.snap?.codes ?? a.tourText ?? '', pax = a.snap?.pax ?? 0;
   let route = a.route || a.snap?.route || '', time = a.time ?? a.snap?.time;
@@ -265,7 +268,7 @@ export function lineView(a: Allocation, job: Job | undefined, s: Settings): Line
     const picked = a.tours?.length ? job.tours.filter((t) => a.tours!.includes(t.code)) : job.tours;
     if (job.section === 'atraf' || job.type === 'private') { groups = job.type === 'private' ? (a.group || job.groups) : job.groups; codes = job.type === 'private' ? (a.tourText ?? '') : a.tours?.length ? uniq(picked.map((t) => t.code)).join('/') : ''; }
     else { groups = uniq(picked.map((t) => t.group)).join('/'); codes = uniq(picked.map((t) => t.code)).join('/'); }
-    pax = a.tours?.length ? picked.reduce((x, t) => x + t.pax, 0) : job.pax;
+    pax = a.tours?.length ? carried(a, picked) : job.pax;
     route = a.route || job.route;
     time = a.time ?? job.time;
   }

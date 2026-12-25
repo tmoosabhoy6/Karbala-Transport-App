@@ -5,7 +5,7 @@ import { ampm } from '../shared/barnamaj.ts';
 import { remainingSeats, canJoin, movementTime, type DailyFields } from '../shared/daily.ts';
 import type { BoardState, Job } from '../shared/types.ts';
 import { useT, vName } from './i18n.ts';
-import { flightDay } from './util.ts';
+import { cx, flightDay } from './util.ts';
 import { Signatures } from './Signatures.tsx';
 import { DispatchBreakdown, DispatchTotal } from './Movement.tsx';
 
@@ -73,15 +73,15 @@ export function Daily({ board, date, sel, select, save }: {
                       </div>;
                     })}
                   </td>;
-                return <tr key={j.key} className={sel === j.key || active ? 'chosen' : ''} onClick={open}>
+                return <tr key={j.key} className={cx((sel === j.key || active) && 'chosen', j.cancelled && 'cancelled')} onClick={open}>
                   <td className="no-print" onClick={e=>e.stopPropagation()}>
-                    {!dep ? null : j.daily?.joined?.length ? <button className="btn btn-sm" disabled={busy || !!lines.length} onClick={()=>combine(j,[])}>{ar?'فصل':'Split'}</button> :
+                    {!dep || j.cancelled ? null : j.daily?.joined?.length ? <button className="btn btn-sm" disabled={busy || !!lines.length} onClick={()=>combine(j,[])}>{ar?'فصل':'Split'}</button> :
                     <input type="checkbox" aria-label={j.codes} disabled={busy || !!lines.length || j.needsTime || (!active && selected.some(other=>!canJoin(other,j)))}
                       checked={active} onChange={()=>setKeys(active ? keys.filter(k=>k!==j.key) : [...keys,j.key])}/>}
                   </td>
                   <td>{j.codes}</td><td>{j.groups}</td><td><b>{j.pax}</b></td><td>{j.port}</td><td>{j.flight}</td>
                   <td><button className="vehicle-cell" onClick={e=>{e.stopPropagation();open();}}>
-                    {lines.length ? lines.map(a=>(a.driver==='faiz'?'FZ ':'')+vName(a.vehicle,lang)).join(', ') : <span className="no-print">{suggested.length ? <>
+                    {j.cancelled ? <b className="warn">{t.cancelled}</b> : lines.length ? lines.map(a=>(a.driver==='faiz'?'FZ ':'')+vName(a.vehicle,lang)).join(', ') : <span className="no-print">{suggested.length ? <>
                       <small>{ar?'مقترح':'Suggested'} </small>{suggested.map(l=>l.qty+' × '+vName(l.vehicle,lang)).join(', ')}
                     </> : '+ '+t.vehicle}</span>}
                     {returns.map((p,i)=><small key={i} className={p.out.booking && p.back.booking ? '' : 'no-print'}>

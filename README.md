@@ -87,6 +87,14 @@ KRB - 25 keeps explicit totals, including zero. The desk flags differences from 
   per picture at most. A flight on the next day has its date beside it; one without a settled time has no flight row. Arrivals,
   Atraf, sub-venue and private bookings are never on it. Departures without a vehicle are listed above the picture and
   left out. Buses leave from Al Emarah Hotel and other vehicles from Faiz, unless the desk picks the other one. TONIGHT is written from 18:00 on the day itself.
+- **Who rides where** (Sub-venue tab) puts every Karbala → Najaf tour in a vehicle. Whole tours fill Faiz's four coasters first,
+  as near 21 each as they can, keeping a group together where possible. Up to 3 over the seats is allowed before anything is
+  hired, then buses (50) take the rest, or one coaster when that is enough. A tour is divided only when it saves a hire. Tap a
+  tour to move it, add or remove vehicles, then book them all at once. Each booking names its tour IDs, so cancelling one
+  vehicle puts only its people back in the plan.
+- **Cancel flight** (on any arrival or departure) takes the flight out of the counts, suggestions, Follow-up and images; it stays
+  on the board struck through and can be undone. Vehicles already booked on it must be cancelled first. In a set of
+  departures that leave together each flight is cancelled on its own. Nothing is written to NKERP.
 - **Najaf PDF** (inside Departure images) takes the pasted نزول نجف list, matches each group to that day's sub-venue tour IDs
   and loads the groups in list order, up to 3 over the seats: Faiz's four coasters (21) are used first and buses (50) are
   hired only for the rest, never a fifth coaster. A divided group is split by tour ID where it can be. Choose a coaster driver
@@ -97,8 +105,7 @@ KRB - 25 keeps explicit totals, including zero. The desk flags differences from 
   unchanged: the add-on is its own `ZIYARAT AL-AMIR` line in the accounts, in the USD column, with its own
   voucher, and the order line ends with `· مع زيارة الامير`.
 - Select multiple vehicles before saving. Each gets its own quantity, supplier, price and Nida. Edit a
-  vehicle to replace or cancel it. A shortfall reopens the job. Najaf transfers plan 20 per standard
-  coaster, while Atraf retains 21.
+  vehicle to replace or cancel it. A shortfall reopens the job. A coaster seats 21 on Atraf and Najaf runs.
 
 ## Faiz vehicles
 

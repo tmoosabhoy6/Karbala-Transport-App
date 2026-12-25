@@ -47,8 +47,8 @@ test('trace overnight dispatches per tour, Safwan departures and both transfer d
   ] });
   assert.equal(jobs.find(j => j.type === 'departure')?.tours.length, 2);
   const totals = reconcile([date, next], cache, jobs);
-  assert.deepEqual(totals[date].departure, { pax: 7, dispatch: 6, safwan: 3, dispatchedEarlier: 0, laterFlights: 2 });
-  assert.deepEqual(totals[next].departure, { pax: 2, dispatch: 0, safwan: 0, dispatchedEarlier: 2, laterFlights: 0 });
+  assert.deepEqual(totals[date].departure, { pax: 7, dispatch: 6, safwan: 3, dispatchedEarlier: 0, laterFlights: 2, cancelled: 0 });
+  assert.deepEqual(totals[next].departure, { pax: 2, dispatch: 0, safwan: 0, dispatchedEarlier: 2, laterFlights: 0, cancelled: 0 });
   assert.deepEqual(totals[date].transfer, { pax: 27, dispatch: 4, inbound: 15, inboundTransport: 10, noTransport: 8 });
 });
 
@@ -60,8 +60,11 @@ test('next-day flights with disagreeing times count on the evening they leave, o
   ] });
   assert.deepEqual(jobs.map(j => [j.date, j.flightDate, j.pax, j.needsTime]), [[date, date, 5, false], [date, next, 39, true]]);
   const totals = reconcile([date, next], cache, jobs);
-  assert.deepEqual(totals[date].departure, { pax: 5, dispatch: 44, safwan: 0, dispatchedEarlier: 0, laterFlights: 39 });
-  assert.deepEqual(totals[next].departure, { pax: 39, dispatch: 0, safwan: 0, dispatchedEarlier: 39, laterFlights: 0 });
+  assert.deepEqual(totals[date].departure, { pax: 5, dispatch: 44, safwan: 0, dispatchedEarlier: 0, laterFlights: 39, cancelled: 0 });
+  assert.deepEqual(totals[next].departure, { pax: 39, dispatch: 0, safwan: 0, dispatchedEarlier: 39, laterFlights: 0, cancelled: 0 });
+  const off = dailyJobs(jobs.map(j => ({ ...j })), { [jobs[1].key]: { cancelled: true } });
+  assert.deepEqual(reconcile([date, next], cache, off)[date].departure, { pax: 5, dispatch: 5, safwan: 0, dispatchedEarlier: 0, laterFlights: 0, cancelled: 0 });
+  assert.deepEqual(reconcile([date, next], cache, off)[next].departure, { pax: 39, dispatch: 0, safwan: 0, dispatchedEarlier: 0, laterFlights: 0, cancelled: 39 });
 });
 
 test('a split tour leaves on each of its flights until NKERP changes the row', () => {
