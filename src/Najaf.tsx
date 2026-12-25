@@ -1,16 +1,18 @@
 import { useState } from 'react';
-import { COASTERS, DRIVERS, fewestBuses, fleet, loadVehicles, OVER, paxOf, pdfName, plain, readList, seatsOf, type Line, type Page } from '../shared/najaf.ts';
+import { COASTERS, DRIVERS, fewestBuses, fleet, isCoaster, loadVehicles, OVER, paxOf, pdfName, plain, readList, seatsOf, type Line, type Page } from '../shared/najaf.ts';
 import type { BoardState } from '../shared/types.ts';
 import { useT } from './i18n.ts';
 import { Icon } from './icons.tsx';
 import { najafPdf } from './najafPdf.ts';
 import { cx, store } from './util.ts';
 
+const COASTER_DRIVERS = ['فراس', 'ابراهيم', 'عباس', 'ثمين', 'وسام', 'ابو ابراهيم', 'شاكر', 'فراس عباس', 'رائد'];
+
 /** The pasted list and the pages as edited, kept on this device so leaving the tab or the page loses nothing. */
 interface Work { text: string; buses?: number; pages: Page[]; picks: Record<string, string>; drivers: string[] }
 const saved = (): Work => {
   const empty = { text: '', pages: [], picks: {}, drivers: DRIVERS };
-  try { return { ...empty, ...JSON.parse(store.get('najaf2') ?? '{}') }; } catch { return empty; }
+  try { return { ...empty, ...JSON.parse(store.get('najaf') ?? '{}') }; } catch { return empty; }
 };
 
 /** Pax Grouper for the Karbala → Najaf sub-venue: the WhatsApp list in, one editable page per bus or coaster out. */
@@ -23,7 +25,7 @@ export function Najaf({ board, date, flash }: { board: BoardState; date: string;
   const { text, buses, pages, picks, drivers } = work;
   const list = readList(text, board.jobs, date, picks);
 
-  const keep = (next: Work) => { setWork(next); setHeld(undefined); store.set('najaf2', JSON.stringify(next)); };
+  const keep = (next: Work) => { setWork(next); setHeld(undefined); store.set('najaf', JSON.stringify(next)); };
   const split = (change: Partial<Work>) => {
     const next = { ...work, ...change };
     keep({ ...next, pages: loadVehicles(readList(next.text, board.jobs, date, next.picks).groups, next.buses, drivers) });
@@ -32,12 +34,12 @@ export function Najaf({ board, date, flash }: { board: BoardState; date: string;
   const setPage = (i: number, patch: Partial<Page>) => setPages(pages.map((p, k) => k === i ? { ...p, ...patch } : p));
   const setLine = (i: number, at: number, patch: Partial<Line>) => setPage(i, { lines: pages[i].lines.map((l, k) => k === at ? { ...l, ...patch } : l) });
   const setDriver = (i: number, driver: string) => { // a coaster keeps its driver on the next list
-    const n = Number(pages[i].label.match(/COASTER-([1-9])$/i)?.[1]);
+    const n = Number(pages[i].label.match(/(?:COASTER|كوستر)\D*([1-9])$/i)?.[1]);
     keep({ ...work, pages: pages.map((p, k) => k === i ? { ...p, driver } : p), drivers: n ? Object.assign([...drivers], { [n - 1]: driver }) : drivers });
   };
   const addPage = () => {
-    const count = (type: string) => pages.filter(p => p.label.toUpperCase().includes(type)).length, coasters = count('COASTER');
-    setPages([...pages, { title: pages[0].title, lines: [], ...coasters < COASTERS ? { label: `#COASTER-${coasters + 1}`, driver: drivers[coasters] ?? '' } : { label: `#BUS-${count('BUS') + 1}`, driver: '' } }]);
+    const coasters = pages.filter(isCoaster).length;
+    setPages([...pages, { title: pages[0].title, lines: [], ...coasters < COASTERS ? { label: `#COASTER-${coasters + 1}`, driver: drivers[coasters] ?? '' } : { label: `#BUS-${pages.length - coasters + 1}`, driver: '' } }]);
   };
   const paste = (to: number) => {
     if (!held) return;
@@ -74,8 +76,8 @@ export function Najaf({ board, date, flash }: { board: BoardState; date: string;
   return <>
     <div className="sheet-tools">
       <strong>{say('Najaf PDF', 'ملف نزول نجف')}</strong>
-      <span>{say('Paste the نزول نجف list. Each group goes on a bus or coaster, one page each, and every page can be edited.',
-        'الصق قائمة نزول نجف، وتوزَّع المجموعات على الباصات والكوسترات، صفحة لكل سيارة، وكل صفحة قابلة للتعديل.')}</span>
+      <span>{say('Paste the نزول نجف list. The four Faiz coasters are used first and buses only for the rest. Edit any page before downloading.',
+        'الصق قائمة نزول نجف. تُستخدم كوسترات الفيض الأربعة أولًا، والباصات للباقي فقط. يمكنك تعديل كل صفحة قبل التنزيل.')}</span>
       <button className="btn btn-primary" disabled={!pages.length || busy} onClick={download}><Icon name="print" size={16} /> {say('Download PDF', 'تنزيل PDF')}</button>
     </div>
     <div className="njf">
@@ -89,7 +91,7 @@ export function Najaf({ board, date, flash }: { board: BoardState; date: string;
           <b>{nBuses}</b>
           <button className="btn btn-sm icon-btn" aria-label={say('One bus more', 'باص إضافي')} disabled={!list.pax || nBuses * seatsOf('BUS') >= list.pax} onClick={() => split({ buses: nBuses + 1 })}><Icon name="plus" size={14} /></button>
           <span>{say('coasters', 'كوستر')} <b>{nCoasters}</b></span>
-          <button className="btn btn-sm" disabled={!list.pax} onClick={() => split({})}><Icon name="sync" size={14} /> {say('Split again', 'إعادة التوزيع')}</button>
+          <button className="btn btn-sm" disabled={!list.pax} onClick={() => split({ buses: undefined })}><Icon name="sync" size={14} /> {say('Split again', 'إعادة التوزيع')}</button>
           <button className="btn btn-sm btn-danger" disabled={!text} onClick={() => split({ text: '', buses: undefined })}><Icon name="trash" size={14} /> {say('Clear', 'مسح')}</button>
         </div>
         {list.groups.length > 0 && <>
@@ -142,7 +144,13 @@ export function Najaf({ board, date, flash }: { board: BoardState; date: string;
                 {l.codes && <small>{l.codes.replaceAll('/', ' / ')}</small>}
               </div>)}</div>
               <input className="njf-label" aria-label={say('Vehicle', 'السيارة')} value={p.label} onChange={e => setPage(i, { label: e.target.value })} />
-              <input className="njf-driver" dir="auto" aria-label={t.driver} placeholder={`${t.driver}…`} value={p.driver} onChange={e => setDriver(i, e.target.value)} />
+              {isCoaster(p) ? (
+                <select className="njf-driver" dir="rtl" aria-label={t.driver + ' ' + p.label} value={p.driver} onChange={e => setDriver(i, e.target.value)}>
+                  <option value="">{t.driver}…</option>
+                  {p.driver && !COASTER_DRIVERS.includes(p.driver) && <option value={p.driver}>{p.driver}</option>}
+                  {COASTER_DRIVERS.map(name => <option key={name}>{name}</option>)}
+                </select>
+              ) : <input className="njf-driver" dir="auto" aria-label={t.driver} placeholder={`${t.driver}…`} value={p.driver} onChange={e => setDriver(i, e.target.value)} />}
             </div>
           </section>;
         })}

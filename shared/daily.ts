@@ -4,6 +4,7 @@ import type { VehicleId } from './catalog.ts';
 import { LUGGAGE, vehicle } from './catalog.ts';
 
 export interface DailyFields {
+  completedOn?: string; // dispatch day, so a departure moved to another day reopens
   accommodation?: string;
   tags?: string;
   pickup?: string;

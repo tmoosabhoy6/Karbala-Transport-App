@@ -357,13 +357,20 @@ export class Transport extends DurableObject<Env> {
     }
     if (path === 'sync' && req.method === 'POST') { await this.tick(true); return reply(); }
 
-    if (path === 'daily' && req.method === 'POST') {
+    if ((path === 'daily' || path === 'complete') && req.method === 'POST') {
       const board = this.board();
-      const job = board.jobs.find(j => j.key === body.key);
+      const job = board.jobs.find(j => j.key === body?.key);
       // A pickup time can be typed for any job; joins, accommodation, tags and location belong to airport jobs.
       if (!job || (job.section !== 'airport' && ['joined','accommodation','tags','location'].some(k => k in body))) return json({ error: 'Movement unavailable' }, 400);
       const records = this.get<Record<string, DailyFields>>('daily', {});
       const fields = { ...records[job.key] };
+      if (path === 'complete') {
+        if (job.section !== 'airport' || typeof body.done !== 'boolean') return json({ error: 'Invalid completion' }, 400);
+        if (body.date !== job.date) return json({ error: 'Movement changed. Refresh the board.' }, 409);
+        fields.completedOn = body.done ? job.date : undefined;
+        this.put('daily', { ...records, [job.key]: fields });
+        return reply();
+      }
       if (Array.isArray(body.joined)) {
         const keys: string[] = [...new Set<string>(body.joined)];
         const booked = (key: string) => this.allocs().some(a => a.job === key);

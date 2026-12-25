@@ -1,3 +1,4 @@
+import { FollowUp } from './FollowUp.tsx';
 import { Daily } from './Daily.tsx';
 import { Departures } from './Departures.tsx';
 import { FaizLedger } from './Faiz.tsx';
@@ -16,7 +17,7 @@ import { Band, PricesPanel, WhatsAppPanel } from './Panels.tsx';
 import { cx, dayMonth, fmt, relDay, store, weekday } from './util.ts';
 
 const TABS: { id: Tab; icon: IconName }[] = [
-  { id: 'today', icon: 'day' }, { id: 'airport', icon: 'land' }, { id: 'departures', icon: 'takeoff' }, { id: 'atraf', icon: 'dome' },
+  { id: 'today', icon: 'day' }, { id: 'followup', icon: 'clock' }, { id: 'airport', icon: 'land' }, { id: 'departures', icon: 'takeoff' }, { id: 'atraf', icon: 'dome' },
   { id: 'subvenue', icon: 'swap' }, { id: 'private', icon: 'car' }, { id: 'faiz', icon: 'bus' }, { id: 'accounts', icon: 'receipt' },
 ];
 
@@ -119,22 +120,26 @@ export default function App() {
 
           {board && day && !isAcc && tab !== 'faiz' && (
             <>
-              <Hero board={board} date={day} onPick={(d) => setDate(d === board.today ? undefined : d)} onOrder={() => setPanel('wa')} sel={sel} onSelect={setSel} />
+              <Hero tracking={tab === 'followup'} board={board} date={day} onPick={(d) => setDate(d === board.today ? undefined : d)} onOrder={() => setPanel('wa')} sel={sel} onSelect={setSel} />
               {(tab === 'today' || tab === 'atraf') && <SheetCheck board={board} date={day} />}
-              <div className={cx('work',(tab==='airport' || tab==='departures') && 'daily-work')}>
-                <div className="board-wrap" key={`${tab}`}>
-                  {tab === 'airport' ? <Daily key={day} board={board} date={day} sel={sel} select={setSel}
-                    save={(key,patch)=>run(api.daily(key,patch))} /> :
-                    tab === 'departures' ? <Departures key={day} board={board} date={day} select={setSel} flash={flash}
-                      save={(key,patch)=>run(api.daily(key,patch))} /> : <BoardView tab={tab} b={board} date={day} sel={sel} onSelect={setSel} />}
-                </div>
-                <aside className={cx('inspector', sel && 'open')} aria-label={t.dayView}>
-                  <div className="insp-scrim" onClick={() => setSel(null)} aria-hidden="true" />
-                  <div className="insp-panel">
-                    <Inspector tab={tab} b={board} date={day} sel={sel} onSelect={setSel} actions={actions} flash={flash} />
+              {tab === 'followup' ? (
+                <FollowUp key={day} board={board} date={day} complete={(key, done) => run(api.complete(key, day, done))} />
+              ) : (
+                <div className={cx('work',(tab==='airport' || tab==='departures') && 'daily-work')}>
+                  <div className="board-wrap" key={`${tab}`}>
+                    {tab === 'airport' ? <Daily key={day} board={board} date={day} sel={sel} select={setSel}
+                      save={(key,patch)=>run(api.daily(key,patch))} /> :
+                      tab === 'departures' ? <Departures key={day} board={board} date={day} select={setSel} flash={flash}
+                        save={(key,patch)=>run(api.daily(key,patch))} /> : <BoardView tab={tab} b={board} date={day} sel={sel} onSelect={setSel} />}
                   </div>
-                </aside>
-              </div>
+                  <aside className={cx('inspector', sel && 'open')} aria-label={t.dayView}>
+                    <div className="insp-scrim" onClick={() => setSel(null)} aria-hidden="true" />
+                    <div className="insp-panel">
+                      <Inspector tab={tab} b={board} date={day} sel={sel} onSelect={setSel} actions={actions} flash={flash} />
+                    </div>
+                  </aside>
+                </div>
+              )}
             </>
           )}
           {board && tab === 'faiz' && <FaizLedger board={board} actions={actions}/>}
@@ -240,8 +245,8 @@ function Rail({ tab, setTab, board, syncing, onSync, error, lang, setLang, onPri
 
 /* ---------------- the maroon hero: the day ---------------- */
 
-function Hero({ board, date, onPick, onOrder, sel, onSelect }: {
-  board: BoardState; date: string; onPick: (d: string) => void; onOrder: () => void; sel: string | null; onSelect: (k: string | null) => void;
+function Hero({ tracking, board, date, onPick, onOrder, sel, onSelect }: {
+  tracking: boolean; board: BoardState; date: string; onPick: (d: string) => void; onOrder: () => void; sel: string | null; onSelect: (k: string | null) => void;
 }) {
   const { t, lang } = useT();
   const prev = usePrevious(date);
@@ -259,18 +264,18 @@ function Hero({ board, date, onPick, onOrder, sel, onSelect }: {
           <h1><span className="wd">{weekday(date, lang, 'long')}</span> <span className="dm">{dayMonth(date, lang, 'long')}</span></h1>
           {rel && <span className="hero-rel">{rel}</span>}
         </div>
-        <dl className="hero-stats">
+        {!tracking && <dl className="hero-stats">
           <div><dt>{t.total}</dt><dd>{nJobs}</dd></div>
           <div className={cx(open > 0 && 'hot')}><dt>{t.open}</dt><dd>{nOpen}</dd></div>
           <div><dt>{t.dispatchPax}</dt><dd>{pax}</dd></div>
           <div className="iqd"><dt>{t.dayTotal} · IQD</dt><dd>{fmt(nIqd)}</dd></div>
-        </dl>
+        </dl>}
         <button type="button" className="btn btn-wa hero-wa" onClick={onOrder}><Icon name="whatsapp" size={19} /> {t.whatsapp}</button>
       </div>
 
-      <DateRibbon board={board} date={date} onPick={onPick} />
+      <DateRibbon tracking={tracking} board={board} date={date} onPick={onPick} />
 
-      {jobs.length > 0 && (
+      {!tracking && jobs.length > 0 && (
         <div className="strip" role="list" aria-label={t.tabs.today}>
           {jobs.map((j, i) => {
             const st = j.needsTime ? 'time' : isOpen(j, board) ? 'open' : 'done';
@@ -289,7 +294,7 @@ function Hero({ board, date, onPick, onOrder, sel, onSelect }: {
   );
 }
 
-function DateRibbon({ board, date, onPick }: { board: BoardState; date: string; onPick: (d: string) => void }) {
+function DateRibbon({ tracking, board, date, onPick }: { tracking: boolean; board: BoardState; date: string; onPick: (d: string) => void }) {
   const { t, lang } = useT();
   const ref = useRef<HTMLDivElement>(null);
   const days: string[] = [];
@@ -299,16 +304,17 @@ function DateRibbon({ board, date, onPick }: { board: BoardState; date: string; 
     // scroll only the strip (scrollIntoView would also scroll the header and the page)
     const strip = ref.current, el = strip?.querySelector<HTMLElement>('.date.on');
     if (strip && el) strip.scrollTo({ left: el.offsetLeft - strip.clientWidth / 2 + el.offsetWidth / 2, behavior: 'smooth' });
-  }, [date]);
+  }, [date, lang]);
   const openBy = useMemo(() => {
     const m: Record<string, { open: number; all: number }> = {};
     for (const j of board.jobs) {
+      if (tracking && j.section !== 'airport') continue;
       const x = (m[j.date] ??= { open: 0, all: 0 });
       x.all++;
-      if (isOpen(j,board)) x.open++;
+      if (tracking ? j.daily?.completedOn !== j.date : isOpen(j,board)) x.open++;
     }
     return m;
-  }, [board]);
+  }, [board, tracking]);
   const step = (n: number) => { const i = days.indexOf(date) + n; if (days[i]) onPick(days[i]); };
   return (
     <div className="dates">

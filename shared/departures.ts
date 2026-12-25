@@ -12,6 +12,8 @@ export interface DepartureCard {
   location: string;
   vehicle: string;
   time: string;
+  flies: string;       // the flight's own time, empty when it is not known
+  fliesOn: string;     // "SAT 26/12" when the flight is not on the day the vehicles leave
   groups: [name: string, pax: number][];
 }
 
@@ -19,6 +21,20 @@ export interface DepartureCard {
 export const LOCATIONS = ['Faiz', 'Al Emarah Hotel'];
 
 const flightLabel = (f = '') => isNoFlight(f) ? '' : f.replace(/ (MOR|EVE)\b/g, ''); // NKERP's own morning/evening mark
+
+export const dayLabel = (d: string) =>
+  `${new Date(d + 'T12:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', timeZone: 'UTC' })} ${d.slice(8)}/${d.slice(5, 7)}`;
+
+/** When the flight itself leaves. Flights that travel together keep their own times, and their own days if those differ. */
+function flight(job?: Job): Pick<DepartureCard, 'flies' | 'fliesOn'> {
+  const times = job?.flightTimes ?? [job?.flightTime];
+  if (!job || isNoFlight(job.flight ?? '') || job.needsTime || !times.every(Boolean)) return { flies: '', fliesOn: '' };
+  const days = [job.key, ...job.daily?.joined ?? []].map(k => k.split('|')[1]);
+  const together = new Set(days).size === 1;
+  const on = (d: string) => d === job.date ? '' : dayLabel(d).toUpperCase();
+  const each = times.map((t, i) => [orderClock(t!, 'en', true), together ? '' : on(days[i])].filter(Boolean).join(' '));
+  return { flies: [...new Set(each)].join(' / ').replace(/ ([AP]M)(?= \/ [\d:]+ \1$)/, ''), fliesOn: together ? on(days[0]) : '' };
+}
 
 function sumGroups(tours: Job['tours']): DepartureCard['groups'] {
   const m = new Map<string, number>();
@@ -33,7 +49,7 @@ export function departureCards(date: string, jobs: Job[], allocs: Allocation[], 
   const { pairs } = airportPlan(jobs, hired, false);
   const cards = new Map<string, { card: DepartureCard; at: string; vehicles: Map<string, number> }>();
   for (const a of hired) {
-    const [type, , port, flight] = a.job.split('|');
+    const [type, , port, number] = a.job.split('|');
     if (type !== 'departure' || a.date !== date) continue;
     const job = byKey.get(a.job), v = lineView(a, job, s);
     // the same rounding as the order: typed and paired times stay exact
@@ -48,7 +64,7 @@ export function departureCards(date: string, jobs: Job[], allocs: Allocation[], 
     if (!c) {
       const tours = job?.tours.filter(t => !a.tours?.length || a.tours.includes(t.code));
       c = { at: v.time ? (next ? 1 : 0) + v.time : '9', vehicles: new Map(), card: {
-        key, flight: flightLabel(job?.flight ?? flight), port: port as Port, vehicle: '', time,
+        key, flight: flightLabel(job?.flight ?? number), port: port as Port, vehicle: '', time, ...flight(job),
         location: job?.daily?.location ?? '',
         groups: tours ? sumGroups(tours) : [[v.groups.toUpperCase(), v.pax]],
       } };
@@ -63,7 +79,7 @@ export function departureCards(date: string, jobs: Job[], allocs: Allocation[], 
   });
   return {
     cards: [...cards.values()].sort((a, b) => a.at.localeCompare(b.at)).map(c => ({ ...c.card,
-      location: (c.card.location || LOCATIONS[c.vehicles.has('bus') ? 1 : 0]).toUpperCase(),
+      location: c.card.location || LOCATIONS[c.vehicles.has('bus') ? 1 : 0],
       vehicle: [...c.vehicles].map(([id, qty]) => (qty > 1 ? `${qty} × ` : '') + vehicle(id).en.toUpperCase()).join(' + ') })),
     left,
   };

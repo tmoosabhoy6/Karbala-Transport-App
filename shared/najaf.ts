@@ -72,7 +72,8 @@ export interface Line { name: string; pax: string; codes: string }
 export interface Page { title: string; lines: Line[]; label: string; driver: string }
 
 const SEATS = { BUS: vehicle('bus').seats, COASTER: vehicle('coaster').seats };
-export const seatsOf = (label: string) => /BUS/i.test(label) ? SEATS.BUS : SEATS.COASTER;
+export const isCoaster = (p: Page) => /COASTER|كوستر/i.test(p.label);
+export const seatsOf = (label: string) => /BUS|باص/i.test(label) ? SEATS.BUS : SEATS.COASTER;
 export const paxOf = (p: Page) => p.lines.reduce((n, l) => n + (Number(l.pax) || 0), 0);
 
 /** Faiz has four coasters of its own: they go first, and hired buses take only the people they cannot. */

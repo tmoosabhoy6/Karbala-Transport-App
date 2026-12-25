@@ -85,10 +85,14 @@ const W = {
  * "21:05" → "9:00 ليلا". A worked-out time (a landing, hours before a flight) is rounded down to the half hour,
  * as the desk writes it for the driver; a time the desk typed itself stays as typed.
  */
+export function orderTime(time: string, exact: boolean) {
+  return exact ? time : time.slice(0, 3) + (time.slice(3, 5) < '30' ? '00' : '30');
+}
+
 export function orderClock(time: string, lang: Lang, typed = false) {
-  const h = Number(time.slice(0, 2)), m = Number(time.slice(3, 5));
+  const h = Number(time.slice(0, 2));
   const part = lang === 'en' ? (h < 12 ? 'AM' : 'PM') : h === 0 ? 'ليلا' : h < 12 ? 'صباحا' : h < 15 ? 'ظهرا' : h < 18 ? 'عصرا' : 'ليلا';
-  return `${h % 12 || 12}:${String(typed ? m : m - (m % 30)).padStart(2, '0')} ${part}`;
+  return `${h % 12 || 12}:${orderTime(time, typed).slice(3, 5)} ${part}`;
 }
 
 /** Daily sheet notes use the exact paired times and quantity, even for a single vehicle. */
