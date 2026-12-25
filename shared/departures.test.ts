@@ -31,9 +31,9 @@ const lines = [
 test('the image has booked departures only, in the order they leave, at the times on the order', () => {
   const { cards, left } = departureCards(day, jobs, lines, DEFAULT_SETTINGS, '2026-12-24');
   assert.deepEqual(cards.map(({ key: _, ...c }) => c), [
-    { flight: 'FZ 222', port: 'NA', location: 'FAIZ', vehicle: 'CARNIVAL', time: '5:10 AM', groups: [['ZAVVARE', 4]] }, // exact: it returns with IA 442
-    { flight: 'IA 409', port: 'BA', location: 'AL EMARAH HOTEL', vehicle: 'BUS + 2 × STARIA', time: '3:30 PM', groups: [['MAIMOON', 18]] },
-    { flight: 'TK 803', port: 'BA', location: 'AL EMARAH HOTEL', vehicle: 'TUCSON', time: '12:00 AM (26/12)', groups: [['HAVRA', 2]] },
+    { flight: 'FZ 222', port: 'NA', location: 'Faiz', vehicle: 'CARNIVAL', time: '5:10 AM', flies: '10:10 AM', fliesOn: '', groups: [['ZAVVARE', 4]] }, // exact: it returns with IA 442
+    { flight: 'IA 409', port: 'BA', location: 'Al Emarah Hotel', vehicle: 'BUS + 2 × STARIA', time: '3:30 PM', flies: '10:40 PM', fliesOn: '', groups: [['MAIMOON', 18]] },
+    { flight: 'TK 803', port: 'BA', location: 'Al Emarah Hotel', vehicle: 'TUCSON', time: '12:00 AM (26/12)', flies: '6:10 AM', fliesOn: 'SAT 26/12', groups: [['HAVRA', 2]] },
   ]);
   assert.deepEqual(left.map(l => [l.flight, l.groups]), [['FZ 222', [['HAVRA', 2]]], ['IA 441', [['OXFORD', 14]]]]);
 });
@@ -41,7 +41,7 @@ test('the image has booked departures only, in the order they leave, at the time
 test('buses board at the hotel unless the desk picks Faiz', () => {
   const picked = jobs.map(j => j.flight === 'IA 409' ? { ...j, daily: { location: 'Faiz' } } : j);
   const { cards } = departureCards(day, picked, lines, DEFAULT_SETTINGS, day);
-  assert.equal(cards.find(c => c.flight === 'IA 409')!.location, 'FAIZ');
+  assert.equal(cards.find(c => c.flight === 'IA 409')!.location, 'Faiz');
 });
 
 test('TONIGHT is written only on the day itself, for the evening', () => {
@@ -73,4 +73,16 @@ test('follow-up skips checked and untimed trips, with completion tied to the dis
   const untimed = followUp({ ...board, jobs: [{ ...job, time: undefined }] }, day);
   assert.equal(untimed.rows[0].done, false);
   assert.equal(untimed.next, undefined);
+});
+
+test('flights that travel together keep their own times, and a time that is not settled is left out', () => {
+  const at = (change: object) => {
+    const list = jobs.map(j => j.flight === 'IA 409' ? { ...j, ...change } : j);
+    const c = departureCards(day, list, lines, DEFAULT_SETTINGS, day).cards.find(x => x.key.startsWith(key('IA 409')))!;
+    return [c.flies, c.fliesOn];
+  };
+  const joined = (d: string) => ({ flight: 'IA 409/VF 132', daily: { joined: [`departure|${d}|BA|VF 132`] } });
+  assert.deepEqual(at({ ...joined(day), flightTimes: ['22:40', '22:55'] }), ['10:40 / 10:55 PM', '']);
+  assert.deepEqual(at({ ...joined('2026-12-26'), flightTimes: ['23:50', '00:10'] }), ['11:50 PM / 12:10 AM SAT 26/12', '']);
+  assert.deepEqual(at({ needsTime: true, flightTime: undefined }), ['', '']);
 });

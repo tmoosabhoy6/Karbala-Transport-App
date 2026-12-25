@@ -79,7 +79,8 @@ KRB - 25 keeps explicit totals, including zero. The desk flags differences from 
   saved per day, language and driver, and stays until Rebuild from bookings is pressed; a note appears when
   the bookings have changed since the edit.
 - **Departure images** draws the day's booked airport departures as pictures to send to the groups: flight, groups and
-  pax, location, vehicle and time, at the times on the WhatsApp order, six departures per picture at most. Arrivals,
+  pax, the time it leaves Faiz or Al Emarah, vehicle and flight time, at the times on the WhatsApp order, six departures
+  per picture at most. A flight on the next day has its date beside it; one without a settled time has no flight row. Arrivals,
   Atraf, sub-venue and private bookings are never on it. Departures without a vehicle are listed above the picture and
   left out. Buses leave from Al Emarah Hotel and other vehicles from Faiz, unless the desk picks the other one. TONIGHT is written from 18:00 on the day itself.
 - **Najaf PDF** (inside Departure images) takes the pasted نزول نجف list, matches each group to that day's sub-venue tour IDs

@@ -1,13 +1,13 @@
 /** Draws the "Transport Barnamaj" departure image. Every measure is on a 704-wide page, drawn at double size. */
-import type { DepartureCard } from '../shared/departures.ts';
+import { dayLabel, type DepartureCard } from '../shared/departures.ts';
 import bold from './assets/dejavu-Bold.woff2';
 import regular from './assets/dejavu.woff2';
 import art from './assets/karbala-moalla.png';
 
-const W = 704, L = 28, R = 676, X0 = L + 20, X1 = R - 20, SCALE = 2;
-const HEAD = 198, GAP = 16, BODY = 158;
+const W = 704, L = 28, R = 676, X0 = L + 20, X1 = R - 20, V = X0 + 242, SCALE = 2;
+const HEAD = 198, GAP = 16, ROW = 47;
 const MAROON = '#5a080e', CREAM = '#ffe096', GOLD = '#d4a646';
-const PORT: Record<string, [string, string]> = { NA: ['NJF AIRPORT', 'NAJAF AIRPORT'], BA: ['BGW AIRPORT', 'BAGHDAD AIRPORT'] };
+const PORT: Record<string, [string, string]> = { NA: ['NAJAF AIRPORT', 'NJF AIRPORT'], BA: ['BAGHDAD AIRPORT', 'BGW AIRPORT'] };
 
 let assets: Promise<HTMLImageElement> | undefined;
 const load = () => assets ??= (async () => {
@@ -19,10 +19,11 @@ const load = () => assets ??= (async () => {
 })().catch(e => { assets = undefined; throw e; });
 
 const bandHeight = (c: DepartureCard) => 68 + 12 + 50 * c.groups.length;
+const bodyHeight = (c: DepartureCard) => 17 + ROW * (c.flies ? 3 : 2);
 
 export async function drawDepartures(date: string, cards: DepartureCard[]): Promise<Blob> {
   const calligraphy = await load();
-  const H = HEAD + GAP + cards.reduce((h, c) => h + bandHeight(c) + BODY + GAP, 0) + 12;
+  const H = HEAD + GAP + cards.reduce((h, c) => h + bandHeight(c) + bodyHeight(c) + GAP, 0) + 12;
   const canvas = document.createElement('canvas');
   canvas.width = W * SCALE; canvas.height = H * SCALE;
   const g = canvas.getContext('2d')!;
@@ -52,7 +53,7 @@ export async function drawDepartures(date: string, cards: DepartureCard[]): Prom
   }
   text(L, 50, 'Transport Barnamaj', 41, CREAM);
   text(L, 94, 'Karbala Moalla', 28, CREAM, { weight: 400 });
-  const pill = `Departure ${date.slice(8)}/${date.slice(5, 7)}`;
+  const pill = `Departure ${dayLabel(date)}`;
   g.font = '700 38px Barnamaj';
   const pillWidth = g.measureText(pill).width + 36;
   round(L, 122, pillWidth, 58, 29); g.fillStyle = CREAM; g.fill();
@@ -61,26 +62,49 @@ export async function drawDepartures(date: string, cards: DepartureCard[]): Prom
 
   let y = HEAD + GAP;
   for (const c of cards) {
-    const band = bandHeight(c), height = band + BODY;
+    const band = bandHeight(c), height = band + bodyHeight(c);
     round(L, y, R - L, band, [20, 20, 0, 0]); g.fillStyle = MAROON; g.fill();
     round(L + 1.5, y + 1.5, R - L - 3, height - 3, 18.5); g.strokeStyle = MAROON; g.lineWidth = 3; g.stroke();
-    const [short, full] = PORT[c.port] ?? ['', 'DEPARTURE'];
+    const [full, code] = PORT[c.port] ?? ['', ''];
     if (c.flight) {
-      const used = text(X1, y + 35, short, 27, CREAM, { right: true });
+      g.font = '700 40px Barnamaj';
+      const long = g.measureText(c.flight).width > 330; // several flights together: they need the room
+      const used = text(X1, y + 35, long ? code : full, 27, CREAM, { right: true });
       text(X0, y + 35, c.flight, 40, CREAM, { width: X1 - X0 - used - 20 });
-    } else text(X0, y + 35, full, 40, CREAM);
+    } else text(X0, y + 35, full || 'DEPARTURE', 40, CREAM);
     rect(X0, y + 67, X1 - X0, 2, GOLD);
     c.groups.forEach(([name, pax], i) => {
       const at = y + 98 + 50 * i;
       const used = text(X1, at, `${pax} PAX`, 34, CREAM, { right: true });
       text(X0, at, name, 40, CREAM, { width: X1 - X0 - used - 20 });
     });
-    [['Location', c.location], ['Vehicle', c.vehicle], ['Time', c.time]].forEach(([label, value], i) => {
-      const at = y + band + 32 + 47 * i;
+    const row = (i: number) => {
+      const at = y + band + 32 + ROW * i;
       if (i) rect(X0, at - 24, X1 - X0, 1, GOLD);
-      text(X0, at, label, 25, MAROON, { weight: 400 });
-      text(X0 + 142, at, value, 32, MAROON, { width: X1 - X0 - 142 });
-    });
+      return at;
+    };
+    const label = (at: number, s: string) => text(X0, at, s, 25, MAROON, { weight: 400 });
+    let at = row(0);
+    const leaves = label(at, 'Leaves ');
+    text(X0 + leaves, at, c.location.replace(/ Hotel$/i, ''), 25, MAROON, { width: V - X0 - leaves - 12 });
+    text(V, at, c.time, 32, MAROON, { width: X1 - V });
+    at = row(1);
+    label(at, 'Vehicle');
+    text(V, at, c.vehicle, 32, MAROON, { width: X1 - V });
+    if (c.flies) {
+      at = row(2);
+      label(at, 'Flight');
+      const room = c.fliesOn ? 172 : 0; // the other day stands out in its own pill
+      g.font = '700 32px Barnamaj';
+      const x = Math.max(X0 + 95, Math.min(V, X1 - room - g.measureText(c.flies).width)); // two times start further left
+      text(x, at, c.flies, 32, MAROON, { width: X1 - x - room });
+      if (c.fliesOn) {
+        round(X1 - 160, at - 18, 160, 36, 18); g.fillStyle = MAROON; g.fill();
+        g.textAlign = 'left';
+        g.font = '700 25px Barnamaj';
+        text(X1 - 80 - g.measureText(c.fliesOn).width / 2, at, c.fliesOn, 25, CREAM);
+      }
+    }
     y += height + GAP;
   }
   return new Promise((ok, no) => canvas.toBlob(b => b ? ok(b) : no(new Error('image'))));

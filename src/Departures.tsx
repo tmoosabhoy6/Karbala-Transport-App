@@ -84,7 +84,7 @@ function AirportImages({ board, date, select, save, flash }: Props) {
             <span>{ar ? 'مكان الانطلاق' : 'Location'} · <bdi>{j.flight} · {j.groups}</bdi></span>
             <div className="seg" role="group" aria-label={`${ar ? 'مكان الانطلاق' : 'Location'} ${j.flight}`}>
               {LOCATIONS.map(l => {
-                const on = cards.every(c => !c.key.startsWith(j.key + '|') || c.location === l.toUpperCase());
+                const on = cards.every(c => !c.key.startsWith(j.key + '|') || c.location === l);
                 return <button type="button" key={l} className={cx(on && 'on')} aria-pressed={on} onClick={() => { if (!on) void save(j.key, { location: l }); }}>{l}</button>;
               })}
             </div>
