@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { buildJobs, type Lists } from '../shared/barnamaj.ts';
-import { dailyJobs } from '../shared/daily.ts';
+import { dailyJobs, grounded } from '../shared/daily.ts';
+import type { Allocation } from '../shared/types.ts';
 import { rowsFromList } from './nkerp.ts';
 import { readList, reconcile, splitTours, type ListCache } from './transport.ts';
 
@@ -65,6 +66,20 @@ test('next-day flights with disagreeing times count on the evening they leave, o
   const off = dailyJobs(jobs.map(j => ({ ...j })), { [jobs[1].key]: { cancelled: true } });
   assert.deepEqual(reconcile([date, next], cache, off)[date].departure, { pax: 5, dispatch: 5, safwan: 0, dispatchedEarlier: 0, laterFlights: 0, cancelled: 0 });
   assert.deepEqual(reconcile([date, next], cache, off)[next].departure, { pax: 39, dispatch: 0, safwan: 0, dispatchedEarlier: 0, laterFlights: 0, cancelled: 39 });
+});
+
+test('Iraqi Airways arrivals into Najaf need nothing from 25/12/2026, and one with vehicles stays in sight', () => {
+  const [r] = rowsFromList('arrival', date, [raw]).arrival!;
+  const day = '2026-12-26', ia = { ...r, date: day, port: 'NA' as const, flight: 'IA 442' };
+  const arrival = [ia, { ...ia, flight: 'IA442', pax: 2 }, { ...ia, date: '2026-12-24' }, { ...ia, port: 'BA' as const }, { ...ia, flight: 'G9 371' }];
+  const departure = [{ ...ia, time: '21:30', flight: 'IA 441' }];
+  const all = buildJobs({ arrival, departure, transfer: [] }, {}, {}, [], '2026-12-24', day);
+  const jobs = dailyJobs(all, {});
+  assert.deepEqual(jobs.filter(j => j.cancelled).map(j => j.key), [`arrival|${day}|NA|IA 442`, `arrival|${day}|NA|IA442`]);
+  const cache = { [day + '/arrival']: { at: 1, rows: { arrival: arrival.filter(x => x.date === day) } } };
+  assert.deepEqual(reconcile([day], cache, jobs)[day].arrival, { pax: 14, dispatch: 8, safwan: 0, dispatchedEarlier: 0, laterFlights: 0, cancelled: 6 });
+  const booked = dailyJobs(all, {}, [{ job: `arrival|${day}|NA|IA 442` } as Allocation]);
+  assert.deepEqual(booked.filter(j => grounded(j) && !j.cancelled).map(j => j.flight), ['IA 442']);
 });
 
 test('a split tour leaves on each of its flights until NKERP changes the row', () => {

@@ -17,6 +17,10 @@ export interface DailyFields {
 /** Pax the vehicles have to move: a cancelled flight has none. */
 export const dispatchPax = (jobs: Job[]) => jobs.reduce((n, j) => n + (j.cancelled ? 0 : j.pax), 0);
 
+/** Iraqi Airways arrivals into Najaf are all cancelled from 25/12/2026. The desk wants them off the app until it says otherwise. */
+export const grounded = (j: Pick<Job, 'type' | 'port' | 'flight' | 'date'>) =>
+  j.type === 'arrival' && j.port === 'NA' && j.date >= '2026-12-25' && /^IA[^A-Z]/.test(j.flight ?? '');
+
 export const movementTime = (j: Job) =>
   Date.parse(`${j.date}T${j.time}:00Z`) / 60000;
 
@@ -34,7 +38,7 @@ export function canJoin(a: Job, b: Job) {
 export function dailyJobs(all: Job[], fields: Record<string, DailyFields>, lines: Allocation[] = []) {
   const booked = new Set(lines.map(a => a.job));
   // A flight that still has vehicles is never hidden as cancelled.
-  const jobs = all.map(j => fields[j.key]?.cancelled && !booked.has(j.key) ? { ...j, cancelled: true, needsTime: false } : j);
+  const jobs = all.map(j => (fields[j.key]?.cancelled || grounded(j)) && !booked.has(j.key) ? { ...j, cancelled: true, needsTime: false } : j);
   const byKey = new Map(jobs.filter(j => !j.cancelled).map(j => [j.key, j]));
   const hidden = new Set<string>();
   const groups = new Map<string, Job[]>();

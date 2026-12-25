@@ -95,6 +95,9 @@ KRB - 25 keeps explicit totals, including zero. The desk flags differences from 
 - **Cancel flight** (on any arrival or departure) takes the flight out of the counts, suggestions, Follow-up and images; it stays
   on the board struck through and can be undone. Vehicles already booked on it must be cancelled first. In a set of
   departures that leave together each flight is cancelled on its own. Nothing is written to NKERP.
+- **Iraqi Airways arrivals into Najaf** (IA flights) are left out from 25/12/2026, all of them cancelled. NKERP's total still counts
+  them as cancelled flights. One with vehicles booked stays on the board until those are cancelled. To bring them back, remove
+  `grounded` in `shared/daily.ts`.
 - **Najaf PDF** (inside Departure images) takes the pasted نزول نجف list, matches each group to that day's sub-venue tour IDs
   and loads the groups in list order, up to 3 over the seats: Faiz's four coasters (21) are used first and buses (50) are
   hired only for the rest, never a fifth coaster. A divided group is split by tour ID where it can be. Choose a coaster driver

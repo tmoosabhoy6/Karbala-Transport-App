@@ -5,13 +5,13 @@
  * and the booked vehicles → the accounts Google Sheet. All state lives in one SQLite-backed Durable Object.
  */
 import { DurableObject } from 'cloudflare:workers';
-import { assignLoads, dailyJobs, canJoin, followDeparture, movementTime, type DailyFields } from '../shared/daily.ts';
+import { assignLoads, dailyJobs, canJoin, followDeparture, grounded, movementTime, type DailyFields } from '../shared/daily.ts';
 import { returnQuantities } from '../shared/airport.ts';
 import { validFaiz } from '../shared/faiz.ts';
 import { accountRows } from '../shared/accounts.ts';
 import { addDays, buildJobs, DEFAULT_SETTINGS, lineView, type Lists } from '../shared/barnamaj.ts';
 import { DRIVERS, PROGRAMS, VEHICLES } from '../shared/catalog.ts';
-import type { Allocation, BoardState, KrbDay, OrderEdit, Settings, SyncEvent, SyncStatus, TourSplit } from '../shared/types.ts';
+import type { Allocation, BoardState, Job, KrbDay, OrderEdit, Settings, SyncEvent, SyncStatus, TourSplit } from '../shared/types.ts';
 import { Sheets } from './google.ts';
 import { headingRows, KRB_TAB, parseKrb } from './krb.ts';
 import { LIST_NAMES, Nkerp, type ListName } from './nkerp.ts';
@@ -119,8 +119,13 @@ export class Transport extends DurableObject<Env> {
     return dailyJobs(jobs, this.get('daily', {}), this.allocs());
   }
 
+  /** What the desk sees. A grounded flight counts only in NKERP's totals, unless vehicles are still booked on it. */
+  private shown(schedule: Job[], from: string, to: string) {
+    return schedule.filter(j => j.date >= from && j.date <= to && !(j.cancelled && grounded(j)));
+  }
+
   jobs(from: string, to: string) {
-    return this.schedule(from, to, this.flights()).filter(j => j.date >= from && j.date <= to);
+    return this.shown(this.schedule(from, to, this.flights()), from, to);
   }
 
   /** Keep each booked line's labels (groups, tour IDs, pax, route) so the accounts stay right after NKERP forgets a day. */
@@ -172,7 +177,7 @@ export class Transport extends DurableObject<Env> {
     const krb: Record<string, KrbDay> = {};
     for (const [d, v] of Object.entries(krbAll)) if (d >= f && d <= e) krb[d] = v;
     return {
-      now: Date.now(), today: t, from: f, to: e, jobs: schedule.filter(j => j.date >= f && j.date <= e),
+      now: Date.now(), today: t, from: f, to: e, jobs: this.shown(schedule, f, e),
       nkerp,
       orders: Object.fromEntries(Object.entries(this.get<Record<string, OrderEdit>>('orders', {})).filter(([k]) => k.slice(0, 10) >= f && k.slice(0, 10) <= e)),
       allocations: this.allocs().filter((a) => a.date >= f && a.date <= e),
@@ -254,7 +259,7 @@ export class Transport extends DurableObject<Env> {
       for (const [k, v] of Object.entries(lists)) {
         const d = k.split('/')[0];
         if (d < t || d > addDays(t, 1)) continue;
-        for (const r of [...(v.rows.arrival ?? []), ...(v.rows.departure ?? [])]) if (!before.has(`${r.code}|${k}`)) fresh.push(`${r.code} ${r.group} (${k.split('/')[1]} ${r.flight}, ${r.pax} pax)`);
+        for (const r of [...(v.rows.arrival ?? []).filter(r => !grounded({ ...r, type: 'arrival' })), ...(v.rows.departure ?? [])]) if (!before.has(`${r.code}|${k}`)) fresh.push(`${r.code} ${r.group} (${k.split('/')[1]} ${r.flight}, ${r.pax} pax)`);
       }
       if (fresh.length) this.log('info', `New in NKERP: ${fresh.slice(0, 8).join(', ')}${fresh.length > 8 ? ` and ${fresh.length - 8} more` : ''}`);
     }
