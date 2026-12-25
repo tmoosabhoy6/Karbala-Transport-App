@@ -104,7 +104,15 @@ export interface MovementTotal {
   dispatchedEarlier?: number;
   laterFlights?: number;
   inbound?: number;
+  inboundTransport?: number; // Najaf → Karbala pax with Transport = Yes
   noTransport?: number;
+}
+
+/** One NKERP departure row whose passengers now leave on several flights. */
+export interface TourSplit {
+  code: string;
+  was: Pick<TourRow, 'date' | 'flight' | 'pax'>;
+  legs: Pick<TourRow, 'date' | 'time' | 'flight' | 'pax' | 'port'>[];
 }
 
 export type NkerpDay = Partial<Record<'arrival' | 'departure' | 'transfer', MovementTotal>>;

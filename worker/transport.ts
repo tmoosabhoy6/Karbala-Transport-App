@@ -1,5 +1,5 @@
 import type { Lists } from '../shared/barnamaj.ts';
-import type { Job, NkerpDay, TourRow } from '../shared/types.ts';
+import type { Job, NkerpDay, TourRow, TourSplit } from '../shared/types.ts';
 import { LIST_NAMES, NkerpError, rowsFromList, type ListName, type Nkerp } from './nkerp.ts';
 
 export interface ListCache { rows: Partial<Lists>; at: number; error?: string }
@@ -17,6 +17,25 @@ export async function readList(client: Pick<Nkerp, 'list'>, list: ListName, date
     }
   }
   return { rows, at: Date.now() };
+}
+
+/**
+ * Put a split tour's passengers on the flights they really take. A split applies only while NKERP still
+ * holds the exact row it replaced, so a correction made in NKERP takes over without counting anyone twice.
+ */
+export function splitTours(lists: Record<string, ListCache>, splits: TourSplit[]) {
+  const out = { ...lists };
+  const departures = (date: string) => out[`${date}/departure`]?.rows.departure;
+  const set = (date: string, departure: TourRow[]) => {
+    out[`${date}/departure`] = { ...out[`${date}/departure`], rows: { departure } };
+  };
+  for (const { code, was, legs } of splits) {
+    const row = departures(was.date)?.find(r => r.code === code && r.flight === was.flight && r.pax === was.pax);
+    if (!row || pax(legs) !== row.pax || legs.some(l => !departures(l.date))) continue;
+    set(was.date, departures(was.date)!.filter(r => r !== row));
+    for (const leg of legs) set(leg.date, [...departures(leg.date)!, { ...row, ...leg }]);
+  }
+  return out;
 }
 
 /** Compare each original row with its dispatch, including departures that leave a day early. */
@@ -39,10 +58,13 @@ export function reconcile(days: string[], lists: Record<string, ListCache>, jobs
       const type = list === 'transfer' ? 'kn' : list;
       const today = jobs.filter(j => j.date === date && j.type === type);
       const dispatch = pax(today);
-      let safwan = 0, inbound = 0, noTransport = 0, dispatchedEarlier = 0;
+      let safwan = 0, inbound = 0, inboundTransport = 0, noTransport = 0, dispatchedEarlier = 0;
       for (const row of rows) {
         const job = assigned.get(row);
-        if ('from' in row && row.from.toUpperCase() === 'NAJAF') inbound += row.pax;
+        if ('from' in row && row.from.toUpperCase() === 'NAJAF') {
+          inbound += row.pax;
+          if (row.transport) inboundTransport += row.pax;
+        }
         else if (list === 'transfer' && !row.transport) noTransport += row.pax;
         else if (row.port === 'SF') safwan += row.pax;
         else {
@@ -59,7 +81,7 @@ export function reconcile(days: string[], lists: Record<string, ListCache>, jobs
       if (total - safwan - inbound - noTransport - dispatchedEarlier + laterFlights !== dispatch) {
         throw new NkerpError(`Dispatch mismatch for ${date} ${list}`);
       }
-      day[list] = list === 'transfer' ? { pax: total, dispatch, inbound, noTransport }
+      day[list] = list === 'transfer' ? { pax: total, dispatch, inbound, inboundTransport, noTransport }
         : { pax: total, dispatch, safwan, dispatchedEarlier, laterFlights };
     }
   }

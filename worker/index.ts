@@ -11,11 +11,11 @@ import { validFaiz } from '../shared/faiz.ts';
 import { accountRows } from '../shared/accounts.ts';
 import { addDays, buildJobs, DEFAULT_SETTINGS, lineView, type Lists } from '../shared/barnamaj.ts';
 import { DRIVERS, PROGRAMS, VEHICLES } from '../shared/catalog.ts';
-import type { Allocation, BoardState, KrbDay, OrderEdit, Settings, SyncEvent, SyncStatus } from '../shared/types.ts';
+import type { Allocation, BoardState, KrbDay, OrderEdit, Settings, SyncEvent, SyncStatus, TourSplit } from '../shared/types.ts';
 import { Sheets } from './google.ts';
 import { headingRows, KRB_TAB, parseKrb } from './krb.ts';
 import { LIST_NAMES, Nkerp, type ListName } from './nkerp.ts';
-import { readList, reconcile, type ListCache } from './transport.ts';
+import { readList, reconcile, splitTours, type ListCache } from './transport.ts';
 import { EMPTY_SHEET, ensureLayout, writeAll, type SheetMemory } from './sheet.ts';
 // @ts-expect-error: a Text module (wrangler rule), the built web app
 import APP from '../dist/app.html';
@@ -92,6 +92,11 @@ export class Transport extends DurableObject<Env> {
 
   /* ---------- jobs ---------- */
 
+  /** NKERP's lists with the desk's split tours put on their real flights. */
+  private flights(lists: Record<string, ListCache> = this.get('lists', {})) {
+    return splitTours(lists, this.get<TourSplit[]>('splits', []));
+  }
+
   private lists(from: string, to: string, lists: Record<string, ListCache>): Lists {
     const out: Lists = { arrival: [], departure: [], transfer: [] };
     // departures a day later can leave Karbala on the last day of the window
@@ -115,7 +120,7 @@ export class Transport extends DurableObject<Env> {
   }
 
   jobs(from: string, to: string) {
-    return this.schedule(from, to, this.get('lists', {})).filter(j => j.date >= from && j.date <= to);
+    return this.schedule(from, to, this.flights()).filter(j => j.date >= from && j.date <= to);
   }
 
   /** Keep each booked line's labels (groups, tour IDs, pax, route) so the accounts stay right after NKERP forgets a day. */
@@ -154,7 +159,7 @@ export class Transport extends DurableObject<Env> {
     const s = this.settings();
     const t = today();
     const f = from ?? addDays(t, -PAST_DAYS), e = to ?? addDays(t, s.daysAhead);
-    const lists = this.get<Record<string, ListCache>>('lists', {});
+    const lists = this.flights();
     const schedule = this.schedule(f, e, lists);
     const sync = { ...this.get<SyncStatus>('sync', {}) };
     let nkerp: BoardState['nkerp'] = {};
@@ -240,7 +245,8 @@ export class Transport extends DurableObject<Env> {
     });
     for (const k of Object.keys(lists)) if (k.split('/')[0] < addDays(t, -120)) delete lists[k];
     const start = addDays(t, -PAST_DAYS), end = addDays(t, s.daysAhead);
-    reconcile(range(start, end), lists, this.schedule(start, end, lists));
+    const flights = this.flights(lists);
+    reconcile(range(start, end), flights, this.schedule(start, end, flights));
     this.put('lists', lists);
     // new tours on today's and tomorrow's arrivals and departures
     if (before.size) {
@@ -481,6 +487,24 @@ export class Transport extends DurableObject<Env> {
       const times = this.get<Record<string, string>>('times', {});
       if (body.time && /^\d\d:\d\d$/.test(body.time)) times[body.key] = body.time; else delete times[body.key];
       this.put('times', times);
+      this.snapshot();
+      after();
+      return reply();
+    }
+    if (path === 'split' && req.method === 'POST') {
+      // A tour whose passengers were moved to different flights. No legs = back to NKERP's single row.
+      const { code, was, legs } = body as TourSplit;
+      const flight = (f: unknown) => typeof f === 'string' && /^[A-Z0-9][A-Z0-9 ]{1,15}$/.test(f);
+      if (typeof code !== 'string' || !was || !isDate(was.date) || !flight(was.flight) || !Array.isArray(legs) || legs.length > 10
+        || !legs.every(l => l && isDate(l.date) && flight(l.flight) && /^([01]\d|2[0-3]):[0-5]\d$/.test(l.time)
+          && ['BA','NA'].includes(l.port) && Number.isSafeInteger(l.pax) && l.pax > 0)) return json({ error: 'Invalid split' }, 400);
+      const others = this.get<TourSplit[]>('splits', []).filter(s => s.code !== code || s.was.date !== was.date || s.was.flight !== was.flight);
+      const row = this.get<Record<string, ListCache>>('lists', {})[`${was.date}/departure`]?.rows.departure?.find(r => r.code === code && r.flight === was.flight);
+      if (legs.length && (!row || legs.reduce((n, l) => n + l.pax, 0) !== row.pax)) return json({ error: 'The flights must add up to the tour in NKERP' }, 400);
+      const split = legs.length ? [{ code, was: { date: was.date, flight: was.flight, pax: row!.pax },
+        legs: legs.map(({ date, time, flight, pax, port }) => ({ date, time, flight, pax, port })) }] : [];
+      this.put('splits', [...others, ...split]);
+      this.log('info', legs.length ? `${code} split: ${legs.map(l => `${l.pax} pax ${l.flight} ${l.date}`).join(', ')}` : `${code} back on ${was.flight}`);
       this.snapshot();
       after();
       return reply();

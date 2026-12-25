@@ -111,7 +111,7 @@ export function BoardView({ tab, b, date, sel, onSelect }: { tab: Tab; b: BoardS
   } else if (tab === 'subvenue') {
     const kn = of('kn');
     lanes = [
-      { id: 'kn', title: t.kn, icon: 'swap', tone: 'sub', list: 'transfer', jobs: kn, after: kn[0]?.tours.length ? <ToursTable job={kn[0]} /> : undefined },
+      { id: 'kn', title: t.kn, icon: 'swap', tone: 'sub', list: 'transfer', jobs: kn, extra: <p className="inbound">{t.nk} <b>{b.nkerp?.[date]?.transfer?.inboundTransport ?? '—'}</b> {t.withTransport}</p>, after: kn[0]?.tours.length ? <ToursTable job={kn[0]} /> : undefined },
       { id: 'next', title: `${t.kn} · ${t.comingDays}`, icon: 'day', tone: 'sub', jobs: upcoming('kn'), wide: true, dated: true, empty: t.nothingComing },
     ];
   } else if (tab === 'private') {

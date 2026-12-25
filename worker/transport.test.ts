@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { buildJobs, type Lists } from '../shared/barnamaj.ts';
 import { dailyJobs } from '../shared/daily.ts';
 import { rowsFromList } from './nkerp.ts';
-import { readList, reconcile, type ListCache } from './transport.ts';
+import { readList, reconcile, splitTours, type ListCache } from './transport.ts';
 
 const date = '2026-12-23', next = '2026-12-24';
 const raw = { TourId: 1, TourReferenceNo: 'TEST/1', OfficeName: 'Example', NoOfPax: 4, Transport: true,
@@ -42,13 +42,14 @@ test('trace overnight dispatches per tour, Safwan departures and both transfer d
   ], transfer: [
     { ...r, from: 'KARBALA', to: 'NAJAF' },
     { ...r, from: 'NAJAF', to: 'KARBALA', pax: 10 },
+    { ...r, from: 'NAJAF', to: 'KARBALA', transport: false, pax: 5 },
     { ...r, from: 'KARBALA', to: 'NAJAF', transport: false, pax: 8 },
   ] });
   assert.equal(jobs.find(j => j.type === 'departure')?.tours.length, 2);
   const totals = reconcile([date, next], cache, jobs);
   assert.deepEqual(totals[date].departure, { pax: 7, dispatch: 6, safwan: 3, dispatchedEarlier: 0, laterFlights: 2 });
   assert.deepEqual(totals[next].departure, { pax: 2, dispatch: 0, safwan: 0, dispatchedEarlier: 2, laterFlights: 0 });
-  assert.deepEqual(totals[date].transfer, { pax: 22, dispatch: 4, inbound: 10, noTransport: 8 });
+  assert.deepEqual(totals[date].transfer, { pax: 27, dispatch: 4, inbound: 15, inboundTransport: 10, noTransport: 8 });
 });
 
 test('next-day flights with disagreeing times count on the evening they leave, once', () => {
@@ -61,6 +62,23 @@ test('next-day flights with disagreeing times count on the evening they leave, o
   const totals = reconcile([date, next], cache, jobs);
   assert.deepEqual(totals[date].departure, { pax: 5, dispatch: 44, safwan: 0, dispatchedEarlier: 0, laterFlights: 39 });
   assert.deepEqual(totals[next].departure, { pax: 39, dispatch: 0, safwan: 0, dispatchedEarlier: 39, laterFlights: 0 });
+});
+
+test('a split tour leaves on each of its flights until NKERP changes the row', () => {
+  const [r] = rowsFromList('arrival', date, [raw]).arrival!;
+  const row = { ...r, code: '9', port: 'NA' as const, flight: 'IA 441', time: '21:30', pax: 14 };
+  const { cache } = plan({ arrival: [], transfer: [], departure: [row, { ...r, code: '8', time: '16:00', pax: 3 }] });
+  const leg = { time: '11:05', flight: 'G9 369', port: 'BA' as const };
+  const split = { code: '9', was: { date, flight: 'IA 441', pax: 14 }, legs: [{ ...leg, date, pax: 5 }, { ...leg, date: next, pax: 9 }] };
+  const lists = splitTours(cache, [split]);
+  const rows = [date, next].flatMap(d => lists[d + '/departure'].rows.departure!);
+  const jobs = buildJobs({ arrival: [], transfer: [], departure: rows }, {}, {}, [], date, next);
+  assert.deepEqual(jobs.map(j => [j.key, j.time, j.pax, j.codes]), [
+    [`departure|${date}|BA|G9 369`, '04:05', 5, '9'], [`departure|${date}|BA|XY 1`, '09:00', 3, '8'],
+    [`departure|${next}|BA|G9 369`, '04:05', 9, '9']]);
+  assert.deepEqual([date, next].map(d => reconcile([date, next], lists, jobs)[d].departure!.dispatch), [8, 9]);
+  assert.equal(cache[date + '/departure'].rows.departure!.length, 2);
+  for (const was of [{ ...split.was, pax: 13 }, { ...split.was, flight: 'IA 1' }]) assert.deepEqual(splitTours(cache, [{ ...split, was }]), cache);
 });
 
 test('confirm a drop, retain the prior list on disagreement and accept a confirmed cancellation', async () => {

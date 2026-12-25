@@ -481,6 +481,8 @@ body { background: var(--ground); }
 .lane-meta em.ok { color: var(--ok); display: inline-flex; }
 .lane-body { flex: 1; min-height: 0; overflow: auto; padding: 12px; display: flex; flex-direction: column; gap: 12px; scrollbar-gutter: stable; }
 .lane-empty, .lane-help { margin: 0; padding: 22px 16px; text-align: center; color: var(--ink-3); font-size: 13.5px; border: 1.5px dashed var(--line-2); border-radius: 14px; background: var(--surface-2); }
+.inbound { margin: 0; padding: 12px 16px; display: flex; align-items: baseline; gap: 8px; color: var(--ink-2); font-size: 13.5px; border: 1px solid var(--line-2); border-radius: 14px; background: var(--surface-2); }
+.inbound b { margin-inline-start: auto; font-size: 32px; line-height: 1; font-weight: 700; color: var(--tone); }
 .lane-help { text-align: start; border-style: solid; border-width: 1px; }
 .cards { display: flex; flex-direction: column; gap: 10px; }
 .lane-grid .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); }

@@ -27,6 +27,10 @@ passenger movements across jobs, so a person taking two trips counts twice.
 
 - Safwan passengers count in NKERP arrivals and departures. Their transport is external.
 - Departures use the flight date for NKERP and the date vehicles leave Karbala for dispatch.
+- A tour whose passengers moved to different flights can be split (`POST /api/split`: tour, NKERP's date and flight, and each
+  flight with its pax). Totals then count its new flights. It applies only while NKERP still shows the old row, so a
+  correction in NKERP takes over by itself.
+- The Sub-venue tab shows the day's Najaf → Karbala pax, counting only Transport = Yes.
 - Sub-venue shows both directions in NKERP. Only Karbala → Najaf with Transport = Yes needs vehicles here.
 
 The sync checks the list and row fields, confirms passenger or row count drops with a second read and
