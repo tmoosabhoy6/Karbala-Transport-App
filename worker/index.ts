@@ -37,6 +37,9 @@ const PAST_DAYS = 7;
 const CLOCK = /^([01]\d|2[0-3]):[0-5]\d$/;
 /** Written into the page by scripts/inline.mjs. An open tab compares it with its own to know a newer page is out. */
 const BUILD: string = (APP as string).match(/name="build" content="(\w+)"/)?.[1] ?? '';
+/** The script is most of the page, so it has its own address per build and a browser keeps it. The edge strips ETags from HTML. */
+const [SCRIPT_TAG = '', SCRIPT = ''] = (APP as string).match(/<script type="module">([\s\S]*?)<\/script>/) ?? [];
+const PAGE = SCRIPT && BUILD ? (APP as string).replace(SCRIPT_TAG, () => `<script type="module" src="/app.${BUILD}.js"></script>`) : APP as string;
 /** A booked vehicle in one line of the activity list. */
 const booking = (a: Allocation) => `${a.qty} × ${vehicle(a.vehicle).en}, ${driver(a.driver).en}, ${a.snap?.groups || a.group || a.job.split('|')[0]} ${a.date.slice(8)}/${a.date.slice(5, 7)}`;
 
@@ -586,10 +589,12 @@ export default {
       return new Response(res.body, { status: res.status, headers });
     }
     if (url.pathname === '/favicon.ico') return new Response(null, { status: 204 });
-    // the page is one file with its fonts inside, so a phone that already has this build is told so and downloads nothing
-    const headers = { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache', ...BUILD && { ETag: `W/"${BUILD}"` } };
-    if (BUILD && req.headers.get('if-none-match')?.includes(BUILD)) return new Response(null, { status: 304, headers });
-    return new Response(APP as string, { headers });
+    if (/^\/app\.\w+\.js$/.test(url.pathname)) {
+      // while a release rolls out the page and the script can come from different versions: answer, but do not let that be kept
+      const same = url.pathname === `/app.${BUILD}.js`;
+      return new Response(SCRIPT, { headers: { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': same ? 'public, max-age=31536000, immutable' : 'no-store' } });
+    }
+    return new Response(PAGE, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' } });
   },
   async scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext) {
     ctx.waitUntil(env.TRANSPORT.getByName('karbala').heartbeat());

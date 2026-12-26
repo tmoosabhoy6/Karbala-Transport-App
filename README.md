@@ -160,8 +160,8 @@ default for buses and coasters on Baghdad airport trips and switchable on any li
 - `shared/`: catalog (vehicles, drivers, programs, prices), the Barnamaj logic, accounts rows and the WhatsApp order.
 - `worker/`: Cloudflare Worker + Durable Object (SQLite state, the cron, the API), NKERP client, KRB - 25 reader,
   Google Sheets client and the accounts sheet writer.
-- `src/`: the React web app (English / Arabic), built into one HTML file the Worker serves. Each build has an id, so a browser
-  that has it downloads nothing, and an open tab offers to refresh when a newer one is live.
+- `src/`: the React web app (English / Arabic), built into one HTML file. The Worker serves its script at an address of its
+  own per build, so browsers keep it, and an open tab offers to refresh when a newer build is live.
 - Motion: [Motion](https://github.com/motiondivision/motion) (MIT) for lists, drag and exits. `src/animations.css` and
   `src/fx.tsx` hold the rest, after patterns from [Magic UI](https://github.com/magicuidesign/magicui) (MIT).
 
