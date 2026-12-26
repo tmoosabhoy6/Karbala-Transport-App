@@ -14,7 +14,7 @@ export const DEFAULT_SETTINGS: Settings = { prices: AMMAR_PRICES, nida: NIDA, am
 export function groupName(rawName: string): string {
   const cleaned = (rawName || '').replace(/\s+/g, ' ').trim();
   if (!cleaned) return 'Unknown';
-  const fh = /^(?:faiz\s*e\s*husain[iy]|fayz\s*e\s*husayn[iy]|faize\s*husain[iy])\b/i;
+  const fh = /^(?:fa[iy]z[\s-]*e[\s-]*husa[iy]n[iy]|fh)\b/i;
   if (fh.test(cleaned)) {
     const location = cleaned.replace(fh, '')
       .replace(/\b(international|trust|travels|travel|tours|tour|llc|ltd|inc|pvt|co|and|&)\b/gi, '')
@@ -128,6 +128,10 @@ export interface Lists {
 
 const uniq = (xs: string[]) => [...new Set(xs.filter(Boolean))];
 
+// NKERP returns the same tours in different orders between syncs.
+const byTour = (a: TourRow, b: TourRow) => a.time.localeCompare(b.time) || a.group.localeCompare(b.group)
+  || a.code.localeCompare(b.code) || a.tourId - b.tourId || a.pax - b.pax;
+
 function consolidate(kind: 'arrival' | 'departure', rows: TourRow[], times: Record<string, string>, allocs: Allocation[], today: string): Job[] {
   const map = new Map<string, TourRow[]>();
   for (const r of rows) { // Barnamaj keeps every airport row, whatever NKERP's Transport flag says
@@ -140,7 +144,7 @@ function consolidate(kind: 'arrival' | 'departure', rows: TourRow[], times: Reco
   }
   const jobs: Job[] = [];
   for (const [key, tours] of map) {
-    tours.sort((a, b) => a.time.localeCompare(b.time));
+    tours.sort(byTour);
     const { date, port } = tours[0];
     const flight = normFlight(tours[0].flight);
     const distinct = uniq(tours.map((t) => t.time));
@@ -182,6 +186,7 @@ function subvenue(rows: Lists['transfer']): Job[] {
     (map.get(k) ?? map.set(k, []).get(k)!).push(r);
   }
   return [...map].map(([key, tours]) => {
+    tours.sort(byTour);
     const type = key.split('|')[0] as JobType;
     const pax = tours.reduce((s, t) => s + t.pax, 0);
     const time = uniq(tours.map((t) => t.time)).sort()[0];

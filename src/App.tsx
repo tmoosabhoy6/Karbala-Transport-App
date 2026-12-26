@@ -42,6 +42,7 @@ export default function App() {
   const [toast, setToast] = useState<{ text: string; bad?: boolean; n: number } | null>(null);
   const [syncing, setSyncing] = useState(false);
 
+  const closePanel = useCallback(() => setPanel(null), []);
   const setTab = (x: Tab) => transition(() => { setTabRaw(x); setSel(null); });
   const setDate = (d: string | undefined) => { setDateRaw(d); setSel(null); };
 
@@ -147,8 +148,8 @@ export default function App() {
           {board && isAcc && <Accounts board={board} flash={flash} />}
         </div>
 
-        {board && day && panel === 'wa' && <WhatsAppPanel board={board} date={day} onClose={() => setPanel(null)} flash={flash} save={(o) => run(api.order(o))} />}
-        {board && panel === 'prices' && <PricesPanel board={board} onClose={() => setPanel(null)} save={(s) => run(api.settings(s))} />}
+        {board && day && panel === 'wa' && <WhatsAppPanel board={board} date={day} onClose={closePanel} flash={flash} save={(o) => run(api.order(o))} />}
+        {board && panel === 'prices' && <PricesPanel board={board} onClose={closePanel} save={(s) => run(api.settings(s))} />}
 
         <div className="toast-zone" aria-live="polite">
           {toast && <div key={toast.n} className={cx('toast', toast.bad && 'bad')}><Icon name={toast.bad ? 'alert' : 'check'} size={16} /> {toast.text}</div>}

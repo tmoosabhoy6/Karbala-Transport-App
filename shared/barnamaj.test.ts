@@ -6,6 +6,8 @@ import { listPrice } from './catalog.ts';
 import type { Allocation, TourRow } from './types.ts';
 
 test('group names follow the Barnamaj rules', () => {
+  assert.equal(groupName('Faiz-e-Husaini Karachi'), 'FH KARACHI');
+  assert.equal(groupName('FH Karachi'), 'FH KARACHI');
   assert.equal(groupName('Faiz E Husaini UAE Travels LLC'), 'FH UAE');
   assert.equal(groupName('Faize Husaini Trust Tanzania'), 'FH TANZANIA');
   assert.equal(groupName('Fayz E Husayni Trust Mumbai'), 'FH MUMBAI');
@@ -225,4 +227,11 @@ test('the taxi list applies from 24/12/2026 and earlier trips keep their fares',
   assert.equal(listPrice(p, 'ammar', 'baghdadAirport', 'carnival', '2026-12-24'), 70_000);
   assert.equal(listPrice(p, 'ammar', 'baghdadAirport', 'taxi', '2026-12-24'), 65_000);
   assert.equal(listPrice(p, 'ammar', 'baghdadAirport', 'bus', '2026-12-23'), 280_000);
+});
+
+test('NKERP row order cannot reshuffle flights or sub-venue tours on refresh', () => {
+  const jobs = (tours: TourRow[]) => buildJobs({ arrival: tours, departure: tours,
+    transfer: tours.map(t => ({ ...t, from: 'KARBALA', to: 'NAJAF' })) }, {}, {}, [], '2026-11-30', '2026-12-02');
+  const tours = [row({ code: '20' }), row({ code: '10' }), row({ code: '15', group: 'Shahi' })];
+  assert.deepEqual(jobs(tours), jobs([...tours].reverse()));
 });

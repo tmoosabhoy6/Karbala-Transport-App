@@ -1,3 +1,4 @@
+import { InlineField } from './InlineField.tsx';
 import { returnTag } from '../shared/accounts.ts';
 import { airportPlan } from '../shared/airport.ts';
 import { useState } from 'react';
@@ -58,13 +59,9 @@ export function Daily({ board, date, sel, select, save }: {
                 const open = () => select(sel === j.key ? null : j.key);
                 const cell = (field: 'accommodation'|'pickup'|'tags', label: string) =>
                   <td onClick={e=>e.stopPropagation()}>
-                    <input className="no-print" key={j.daily?.[field]} aria-label={label + ' ' + j.codes}
-                      type={field === 'pickup' ? 'time' : 'text'} dir="auto" maxLength={500} defaultValue={j.daily?.[field] ?? ''}
-                      onKeyDown={e=>{if(e.key==='Enter') e.currentTarget.blur();}}
-                      onBlur={async e=>{
-                        const input = e.currentTarget;
-                        if (input.value !== (j.daily?.[field] ?? '') && !await save(j.key,{[field]:input.value})) input.value = j.daily?.[field] ?? '';
-                      }} />
+                    <InlineField className="no-print" aria-label={label + ' ' + j.codes}
+                      type={field === 'pickup' ? 'time' : 'text'} dir="auto" maxLength={500}
+                      value={j.daily?.[field] ?? ''} save={value => save(j.key, { [field]: value })} />
                     <span className="print-only">{j.daily?.[field]}</span>
                     {dep && field === 'accommodation' && returns.map((pair,i)=>{
                       const confirmed = pair.out.booking && pair.back.booking;

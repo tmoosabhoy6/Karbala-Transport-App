@@ -4,8 +4,8 @@
  */
 import { vehicle } from './catalog.ts';
 import type { Job } from './types.ts';
-
-export const OVER = 3; // pax a full vehicle may still take; from the fourth they go to another one
+import { COASTERS, planTransfer } from './subvenue.ts';
+export { COASTERS, OVER } from './subvenue.ts';
 
 /** Arabic spellings the desk may write for each Barnamaj group name. A name missing here is picked by hand once. */
 const ARABIC: Record<string, string> = {
@@ -76,63 +76,30 @@ export const isCoaster = (p: Page) => /COASTER|كوستر/i.test(p.label);
 export const seatsOf = (label: string) => /BUS|باص/i.test(label) ? SEATS.BUS : SEATS.COASTER;
 export const paxOf = (p: Page) => p.lines.reduce((n, l) => n + (Number(l.pax) || 0), 0);
 
-/** Faiz has four coasters of its own: they go first, and hired buses take only the people they cannot. */
-export const COASTERS = 4;
 /** The coasters' usual drivers, in the order on the desk's sheet. */
 export const DRIVERS = ['فراس', 'ابراهيم', 'عباس', 'وسام'];
-const BUS = SEATS.BUS + OVER, COASTER = SEATS.COASTER + OVER;
 
-export const fewestBuses = (pax: number) => Math.max(0, Math.ceil((pax - COASTERS * COASTER) / BUS));
-/** The buses needed, or more when the desk asks. A day that needs a bus uses all four coasters. */
-export function fleet(pax: number, wanted?: number) {
-  const least = fewestBuses(pax), buses = Math.max(least, wanted ?? 0);
-  if (!buses) return { buses, coasters: Math.ceil(pax / COASTER) };
-  return { buses, coasters: buses === least ? COASTERS : Math.min(COASTERS, Math.max(0, Math.ceil((pax - buses * SEATS.BUS) / SEATS.COASTER))) };
-}
-
-type Part = { code: string; pax: number };
-const sum = (parts: Part[]) => parts.reduce((n, p) => n + p.pax, 0);
-
-/** Takes this many pax out of a group: whole tours first, and one tour divided only for what is still short. */
-export function take<T extends Part>(parts: T[], pax: number): [T[], T[]] {
-  const out: T[] = [], rest: T[] = [];
-  let short = pax;
-  for (const p of [...parts].sort((a, b) => b.pax - a.pax)) {
-    if (p.pax <= short) { out.push(p); short -= p.pax; } else rest.push(p);
-  }
-  if (short) { out.push({ ...rest[0], pax: short }); rest[0] = { ...rest[0], pax: rest[0].pax - short }; }
-  return [out, rest];
-}
-
-/**
- * Loads the groups in the order of the list. A bus is filled to its seats; the coasters share the rest evenly, so each
- * one closes once it has its share. A group is divided to fill a vehicle, but not for a gap of 3 seats or fewer.
- */
-export function loadVehicles(groups: Found[], buses?: number, drivers = DRIVERS): Page[] {
-  const queue = groups.map(g => ({ name: g.group ? SHEET_NAME[g.group] ?? g.group : g.name,
-    // tour IDs can guide the split only when NKERP and the message agree on the pax
-    parts: g.pax === g.nkerp ? g.tours : [{ code: g.tours.map(t => t.code).join('/'), pax: g.pax }] }));
-  let left = groups.reduce((n, g) => n + g.pax, 0);
-  const f = fleet(left, buses), pages: Page[] = [];
-  for (let i = 0; i < f.buses + f.coasters && queue.length; i++) {
-    const bus = i < f.buses, seats = bus ? SEATS.BUS : SEATS.COASTER, n = bus ? i : i - f.buses;
-    const later = (bus ? (f.buses - n - 1) * BUS + f.coasters * COASTER : (f.coasters - n - 1) * COASTER);
-    const share = bus ? seats : left / (f.coasters - n);
-    const lines: Line[] = [];
-    let load = 0;
-    while (queue.length) {
-      const g = queue[0], pax = sum(g.parts), free = seats - load, must = left - later; // must: more than the later vehicles can carry
-      if (load >= share && must <= 0) break;
-      let on = g.parts;
-      if (load + pax <= seats + OVER) queue.shift();
-      else if (free <= OVER && must <= 0) break;
-      else [on, g.parts] = take(g.parts, Math.max(free, must));
-      load += sum(on); left -= sum(on);
-      lines.push({ name: g.name, pax: String(sum(on)), codes: [...new Set(on.map(p => p.code))].filter(Boolean).join('/') });
+/** Use the same boarding stops as the desk planner, with no hired coasters for the PDF. */
+export function loadVehicles(groups: Found[], buses = 0, drivers = DRIVERS): Page[] {
+  const tours = groups.flatMap(g => {
+    const group = g.group ? SHEET_NAME[g.group] ?? g.group : g.name;
+    const parts = g.pax === g.nkerp && g.tours.length ? g.tours : [{ code: g.tours.map(t => t.code).join('/'), pax: g.pax }];
+    return parts.map(p => ({ ...p, group }));
+  });
+  const loads = planTransfer(tours, COASTERS, undefined, buses);
+  const count = { bus: 0, coaster: 0 };
+  return loads.sort((a, b) => a.vehicle.localeCompare(b.vehicle)).map(load => {
+    const n = count[load.vehicle]++;
+    const lines = new Map<string, Line>();
+    for (const { group, pax, code } of load.tours) {
+      const line = lines.get(group) ?? { name: group, pax: '0', codes: '' };
+      line.pax = String(Number(line.pax) + pax);
+      line.codes = [line.codes, code].filter(Boolean).join('/');
+      lines.set(group, line);
     }
-    pages.push({ title: 'KARBALA TO NAJAF', lines, label: `#${bus ? 'BUS' : 'COASTER'}-${n + 1}`, driver: bus ? '' : drivers[n] ?? '' });
-  }
-  return pages;
+    return { title: 'KARBALA TO NAJAF', lines: [...lines.values()], label: '#' + load.vehicle.toUpperCase() + '-' + (n + 1),
+      driver: load.vehicle === 'bus' ? '' : drivers[n] ?? '' };
+  });
 }
 
 const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];

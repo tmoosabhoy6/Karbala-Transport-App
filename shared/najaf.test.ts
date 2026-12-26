@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { COASTERS, fewestBuses, fleet, loadVehicles, OVER, paxOf, pdfName, readList, seatsOf, type Found } from './najaf.ts';
+import { COASTERS, isCoaster, loadVehicles, OVER, paxOf, pdfName, readList, seatsOf, type Found } from './najaf.ts';
 import { pdfOf } from './pdf.ts';
 import type { Job } from './types.ts';
 
@@ -60,32 +60,27 @@ test('other ways of writing a line, and a name that has to be picked', () => {
 
 const sheet = (groups: Found[], buses?: number) => loadVehicles(groups, buses).map(p => `${p.label} ${p.lines.map(l => `${l.name} ${l.pax}`).join(', ')}`);
 
-test('25/12 as the desk made it: one bus and the four Faiz coasters', () => {
-  // the desk's own numbers: Mumbai 60 and UK 4 where the message had 61 and 3
-  const list = [group('MUMBAI', 50, 10), group('FRANCE', 2, 3, 7, 1, 3, 2), group('KENYA', 11), group('KUWAIT', 2, 5), group('ALMAS', 7),
-    group('AMERICA', 3), group('SHAHI', 2), group('UK', 4)];
-  assert.deepEqual(sheet(list), ['#BUS-1 MUMBAI 50', '#COASTER-1 MUMBAI 10, FRANCE 11', '#COASTER-2 FRANCE 7, KENYA 11', '#COASTER-3 KUWAIT 7, ALMAS 7',
-    '#COASTER-4 AMERICA 3, SHAHI 2, UK 4']);
-  assert.deepEqual(loadVehicles(list).map(p => p.driver), ['', 'فراس', 'ابراهيم', 'عباس', 'وسام']);
-  assert.equal(loadVehicles(list)[2].lines[0].codes, 'FRANCE4/FRANCE0/FRANCE5', 'the other 7 are whole tours');
+test('the PDF keeps the whole group at one stop and preserves tour IDs and drivers', () => {
   const pages = loadVehicles(readList(MESSAGE, jobs, '2026-12-25').groups);
-  assert.deepEqual(pages.map(p => [p.label, paxOf(p)]), [['#BUS-1', 50], ['#COASTER-1', 21], ['#COASTER-2', 19], ['#COASTER-3', 14], ['#COASTER-4', 8]]);
-  assert.equal(pages[0].lines[0].codes, '2355');
+  assert.equal(pages.filter(p => !isCoaster(p)).length, 1);
+  assert.deepEqual(pages.map(p => p.driver), ['', 'فراس', 'ابراهيم', 'عباس', 'وسام']);
+  const mumbai = pages.filter(isCoaster).flatMap(p => p.lines.filter(l => l.name === 'FH MUMBAI'));
+  assert.equal(mumbai.reduce((n, l) => n + Number(l.pax), 0), 61);
+  assert.deepEqual(new Set(mumbai.flatMap(l => l.codes.split('/'))), new Set(['2355', '4616']));
+  assert.equal(pages.flatMap(p => p.lines).filter(l => l.name === 'FH FRANCE').length, 1);
 });
 
-test('23/12 as the desk made it: two buses and the four coasters', () => {
-  assert.deepEqual(sheet([group('VANA', 54), group('CHAIRMAN', 8), group('UAE', 40), group('ZIYARAT', 41), group('EZZI', 20), group('ALMAS', 12),
-    group('KUWAIT', 4), group('KERAI', 4)]), ['#BUS-1 VANA 50', '#BUS-2 VANA 4, CHAIRMAN 8, UAE 40', '#COASTER-1 ZIYARAT SHOHADA 21', '#COASTER-2 ZIYARAT SHOHADA 20',
-    '#COASTER-3 EZZI TOURS 20', '#COASTER-4 ALMAS 12, KUWAIT 4, KERAI 4']);
-});
-
-test('a bus is hired only when four coasters, 3 over each, are not enough', () => {
-  assert.deepEqual(fleet(24), { buses: 0, coasters: 1 });
-  assert.deepEqual(fleet(96), { buses: 0, coasters: 4 });
-  assert.deepEqual(fleet(97), { buses: 1, coasters: 4 });
-  assert.deepEqual(fleet(112, 0), { buses: 1, coasters: 4 }, 'never a fifth coaster');
-  assert.deepEqual(fleet(112, 2), { buses: 2, coasters: 1 });
+test('extra buses and the four-coaster limit respect the two stops', () => {
   assert.deepEqual(sheet([group('A', 26)]), ['#COASTER-1 A 21', '#COASTER-2 A 5']);
+  assert.deepEqual(sheet([group('A', 24)]), ['#COASTER-1 A 24']);
+  assert.deepEqual(sheet([group('A', 96)]).length, 4);
+  assert.deepEqual(sheet([group('A', 97)]), ['#BUS-1 A 50', '#BUS-2 A 47']);
+  const groups = [group('VANA', 54), group('CHAIRMAN', 8), group('UAE', 40), group('ZIYARAT', 41), group('EZZI', 20), group('ALMAS', 12),
+    group('KUWAIT', 4), group('KERAI', 4)];
+  assert.equal(loadVehicles(groups).filter(p => !isCoaster(p)).length, 2);
+  assert.equal(loadVehicles(groups, 3).filter(p => !isCoaster(p)).length, 3);
+  assert.ok(sheet(groups).join().includes('ZIYARAT SHOHADA'));
+  assert.ok(sheet(groups).join().includes('EZZI TOURS'));
 });
 
 test('every split keeps all pax and never goes past the limit', () => {
@@ -94,9 +89,13 @@ test('every split keeps all pax and never goes past the limit', () => {
   for (let i = 0; i < 2000; i++) {
     const groups = Array.from({ length: random(12) }, (_, g) => group('G' + g, ...Array.from({ length: random(4) }, () => random(i % 2 ? 60 : 9))));
     const pax = groups.reduce((n, g) => n + g.pax, 0), buses = i % 3 ? undefined : random(5) - 1;
-    const pages = loadVehicles(groups, buses), f = fleet(pax, buses);
+    const pages = loadVehicles(groups, buses);
     assert.equal(pages.reduce((n, p) => n + paxOf(p), 0), pax);
-    assert.ok(pages.length <= f.buses + f.coasters && f.coasters <= COASTERS && f.buses >= fewestBuses(pax));
+    assert.ok(pages.filter(isCoaster).length <= COASTERS);
+    for (const g of groups) {
+      const rides = pages.filter(p => p.lines.some(l => l.name === g.name));
+      assert.equal(new Set(rides.map(isCoaster)).size, 1);
+    }
     assert.ok(pages.every(p => paxOf(p) <= seatsOf(p.label) + OVER && p.lines.every(l => Number(l.pax) > 0)));
   }
 });

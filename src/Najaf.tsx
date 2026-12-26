@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { COASTERS, DRIVERS, fewestBuses, fleet, isCoaster, loadVehicles, OVER, paxOf, pdfName, plain, readList, seatsOf, type Line, type Page } from '../shared/najaf.ts';
+import { COASTERS, DRIVERS, isCoaster, loadVehicles, OVER, paxOf, pdfName, plain, readList, seatsOf, type Line, type Page } from '../shared/najaf.ts';
+import { mixedStops } from '../shared/subvenue.ts';
 import type { BoardState } from '../shared/types.ts';
 import { useT } from './i18n.ts';
 import { Icon } from './icons.tsx';
@@ -22,7 +23,7 @@ export function Najaf({ board, date, flash }: { board: BoardState; date: string;
   const [work, setWork] = useState(saved);
   const [held, setHeld] = useState<{ line: Line; page: number; at: number; cut: boolean }>();
   const [busy, setBusy] = useState(false);
-  const { text, buses, pages, picks, drivers } = work;
+  const { text, pages, picks, drivers } = work;
   const list = readList(text, board.jobs, date, picks);
 
   const keep = (next: Work) => { setWork(next); setHeld(undefined); store.set('najaf', JSON.stringify(next)); };
@@ -69,15 +70,27 @@ export function Najaf({ board, date, flash }: { board: BoardState; date: string;
   };
 
   const onPages = pages.reduce((n, p) => n + paxOf(p), 0);
-  const { buses: nBuses, coasters: nCoasters } = fleet(list.pax, buses);
+  const nCoasters = pages.filter(isCoaster).length, nBuses = pages.length - nCoasters;
+  const minimum = loadVehicles(list.groups).filter(p => !isCoaster(p)).length;
+  const maximum = Math.ceil(list.pax / (seatsOf('BUS') + OVER));
+  const mixed = mixedStops(pages.map(p => ({
+    vehicle: isCoaster(p) ? 'coaster' : 'bus', tours: p.lines.map(l => ({ group: l.name })),
+  })));
+  const moreBuses = () => {
+    // A single large group may need two buses to move off the coasters.
+    for (let buses = nBuses + 1; buses <= maximum; buses++) {
+      const next = loadVehicles(list.groups, buses, drivers);
+      if (next.filter(p => !isCoaster(p)).length > nBuses) { keep({ ...work, buses, pages: next }); break; }
+    }
+  };
   const dm = `${list.day.slice(8)}/${list.day.slice(5, 7)}`;
   const options = [...new Set([...list.missing.map(m => m.group), ...Object.values(picks)])];
 
   return <>
     <div className="sheet-tools">
       <strong>{say('Najaf PDF', 'ملف نزول نجف')}</strong>
-      <span>{say('Paste the نزول نجف list. The four Faiz coasters are used first and buses only for the rest. Edit any page before downloading.',
-        'الصق قائمة نزول نجف. تُستخدم كوسترات الفيض الأربعة أولًا، والباصات للباقي فقط. يمكنك تعديل كل صفحة قبل التنزيل.')}</span>
+      <span>{say('Paste the نزول نجف list. Each group boards at one stop, even when it needs several vehicles.',
+        'الصق قائمة نزول نجف. تصعد كل مجموعة من موقف واحد حتى لو احتاجت إلى عدة سيارات.')}</span>
       <button className="btn btn-primary" disabled={!pages.length || busy} onClick={download}><Icon name="print" size={16} /> {say('Download PDF', 'تنزيل PDF')}</button>
     </div>
     <div className="njf">
@@ -87,9 +100,9 @@ export function Najaf({ board, date, flash }: { board: BoardState; date: string;
         </label>
         <div className="njf-row">
           <span>{say('Buses', 'الباصات')}</span>
-          <button className="btn btn-sm icon-btn" aria-label={say('One bus less', 'باص أقل')} disabled={nBuses <= fewestBuses(list.pax)} onClick={() => split({ buses: nBuses - 1 })}><Icon name="minus" size={14} /></button>
+          <button className="btn btn-sm icon-btn" aria-label={say('One bus less', 'باص أقل')} disabled={nBuses <= minimum} onClick={() => split({ buses: nBuses - 1 })}><Icon name="minus" size={14} /></button>
           <b>{nBuses}</b>
-          <button className="btn btn-sm icon-btn" aria-label={say('One bus more', 'باص إضافي')} disabled={!list.pax || nBuses * seatsOf('BUS') >= list.pax} onClick={() => split({ buses: nBuses + 1 })}><Icon name="plus" size={14} /></button>
+          <button className="btn btn-sm icon-btn" aria-label={say('One bus more', 'باص إضافي')} disabled={nBuses >= maximum} onClick={moreBuses}><Icon name="plus" size={14} /></button>
           <span>{say('coasters', 'كوستر')} <b>{nCoasters}</b></span>
           <button className="btn btn-sm" disabled={!list.pax} onClick={() => split({ buses: undefined })}><Icon name="sync" size={14} /> {say('Split again', 'إعادة التوزيع')}</button>
           <button className="btn btn-sm btn-danger" disabled={!text} onClick={() => split({ text: '', buses: undefined })}><Icon name="trash" size={14} /> {say('Clear', 'مسح')}</button>
@@ -118,6 +131,7 @@ export function Najaf({ board, date, flash }: { board: BoardState; date: string;
       </div>
 
       <div className="njf-pages">
+        {!!mixed.length && <div className="notice warn" role="alert">{say('Groups at both stops', 'مجموعات في الموقفين')} · {mixed.join(', ')}</div>}
         {pages.length > 0 && list.pax !== onPages && <div className="notice bad" role="alert"><Icon name="alert" /> {say(`The pages carry ${onPages} pax, the list has ${list.pax}.`, `الصفحات فيها ${onPages} نفر والقائمة ${list.pax}.`)}</div>}
         {held && <div className="notice" role="status"><Icon name={held.cut ? 'swap' : 'copy'} /> <bdi>{held.line.name} {held.line.pax}</bdi> {say('Choose the page to paste it on.', 'اختر الصفحة للصقها.')}
           <button className="btn btn-sm" onClick={() => setHeld(undefined)}>{t.cancel}</button></div>}
