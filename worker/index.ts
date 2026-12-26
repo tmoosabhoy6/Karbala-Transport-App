@@ -487,7 +487,7 @@ export class Transport extends DurableObject<Env> {
       if (gone) this.log('info', `Cancelled: ${booking(gone)}`);
       this.snapshot();
       after();
-      return reply();
+      return json({ ...this.board(), removed: gone }); // for Undo: the line as it was saved, not as a page last saw it
     }
     if (path === 'voucher' && req.method === 'POST') {
       const ids: string[] = Array.isArray(body.ids) ? body.ids : [];

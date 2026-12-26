@@ -1,3 +1,4 @@
+import { InlineField } from './InlineField.tsx';
 import { airportPlan, airportRun, fleet, returnProgram, returnQuantities, type Pair } from '../shared/airport.ts';
 import { jobTime, openTours, remainingSeats, seats } from '../shared/daily.ts';
 import { useEffect, useRef, useState } from 'react';
@@ -516,9 +517,7 @@ function Pickup({ job, actions }: { job: Job; actions: Actions }) {
     <div className="timefix compact pickup">
       <Icon name="clock" size={15} />
       <label className="timefix-in">{t.pickupTime}
-        <input type="time" key={typed} defaultValue={typed} aria-label={t.pickupTime}
-          onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
-          onBlur={async (e) => { const input = e.currentTarget; if (input.value !== typed && !await actions.setPickup(job.key, input.value)) input.value = typed; }} />
+        <InlineField type="time" value={typed} aria-label={t.pickupTime} save={time => actions.setPickup(job.key, time)} />
       </label>
       {typed
         ? <button type="button" className="btn btn-ghost btn-sm" onClick={() => actions.setPickup(job.key, '')}>{job.time ? `${t.pickupClear} · ${ampm(job.time)}` : t.pickupClear}</button>

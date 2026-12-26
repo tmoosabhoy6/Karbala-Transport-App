@@ -1,5 +1,6 @@
+import { InlineField } from './InlineField.tsx';
 import { Signatures } from './Signatures.tsx';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { sheetDate } from '../shared/accounts.ts';
 import { addDays } from '../shared/barnamaj.ts';
 import type { AccountRow, BoardState } from '../shared/types.ts';
@@ -19,17 +20,26 @@ export function Accounts({ board, flash }: { board: BoardState; flash: (s: strin
   const [err, setErr] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
-  const load = useCallback(async () => {
-    if (!from || !to || from > to) return;
+  const request = useRef(0);
+  useEffect(() => {
+    const id = ++request.current;
+    if (!from || !to || from > to) { setLoading(false); return; }
     setLoading(true);
-    try { setData(await api.range(from, to)); setErr(null); } catch (e) { setErr((e as Error).message); }
-    setLoading(false);
-  }, [from, to]);
-  useEffect(() => { void load(); }, [load, board.allocations]);
+    api.range(from, to).then(next => {
+      if (id === request.current) { setData(next); setErr(null); }
+    }).catch(e => { if (id === request.current) setErr(e.message); })
+      .finally(() => { if (id === request.current) setLoading(false); });
+  }, [from, to, board.allocations]);
 
   const setVoucher = async (ids: string[], v: string) => {
-    try { setData(await api.voucher(ids, v, from, to)); flash(t.saved); }
-    catch (e) { flash(t.errorSave + (e as Error).message, true); }
+    const id = ++request.current;
+    try {
+      const next = await api.voucher(ids, v, from, to);
+      if (request.current === id) { setData(next); setErr(null); }
+      flash(t.saved);
+      return true;
+    } catch (e) { flash(t.errorSave + (e as Error).message, true); return false; }
+    finally { if (request.current === id) setLoading(false); }
   };
 
   const [scope,setScope] = useState('all');
@@ -155,7 +165,7 @@ export function Accounts({ board, flash }: { board: BoardState; flash: (s: strin
   );
 }
 
-function DayRows({ date, rows, onVoucher, dayLabel }: { date: string; rows: AccountRow[]; onVoucher: (ids: string[], v: string) => void; dayLabel: string }) {
+function DayRows({ date, rows, onVoucher, dayLabel }: { date: string; rows: AccountRow[]; onVoucher: (ids: string[], v: string) => Promise<boolean>; dayLabel: string }) {
   const { t } = useT();
   const [all, setAll] = useState('');
   // a voucher typed on a line is never replaced by the one for the whole day
@@ -166,7 +176,7 @@ function DayRows({ date, rows, onVoucher, dayLabel }: { date: string; rows: Acco
       <tr className="day-row no-print">
         <td colSpan={10}>
           <span className="day-label">{dayLabel}</span>
-          <form className="day-voucher" onSubmit={(e) => { e.preventDefault(); if (all.trim()) { onVoucher(blank, all.trim()); setAll(''); } }}>
+          <form className="day-voucher" onSubmit={async e => { e.preventDefault(); if (all.trim() && await onVoucher(blank, all.trim())) setAll(v => v === all ? '' : v); }}>
             <input value={all} onChange={(e) => setAll(e.target.value)} placeholder={t.voucherAll} aria-label={t.voucherAll} disabled={!blank.length} />
             <button type="submit" className="btn btn-sm" disabled={!all.trim() || !blank.length}>{t.apply}{blank.length > 0 && ` · ${blank.length}`}</button>
           </form>
@@ -185,25 +195,12 @@ function DayRows({ date, rows, onVoucher, dayLabel }: { date: string; rows: Acco
           <td className="num">{r.price != null ? fmt(r.price) : r.nida ? '' : <em className="warn">{t.priceMissing}</em>}</td>
           <td className="num print-only">{fmt(r.amount)}</td>
           <td className="c print-only">{r.nidaText}</td>
-          <td className="c voucher"><Voucher row={r} onSave={onVoucher} /></td>
+          <td className="c voucher"><InlineField className="no-print" value={r.voucher} placeholder={t.voucherPh} aria-label={t.voucherPh}
+            maxLength={40} save={v => onVoucher([r.id], v)} /><span className="print-only">{r.voucher}</span></td>
           <td className="num strong">{r.usd ? '' : fmt(r.iqd)}</td>
           <td className="num strong">{r.usd ? fmt(r.usd) : ''}</td>
         </tr>
       ))}
-    </>
-  );
-}
-
-function Voucher({ row, onSave }: { row: AccountRow; onSave: (ids: string[], v: string) => void }) {
-  const { t } = useT();
-  const [v, setV] = useState(row.voucher);
-  useEffect(() => setV(row.voucher), [row.voucher]);
-  const commit = () => { if (v.trim() !== row.voucher) onSave([row.id], v.trim()); };
-  return (
-    <>
-      <input className="no-print" value={v} placeholder={t.voucherPh} aria-label={t.voucherPh}
-        onChange={(e) => setV(e.target.value)} onBlur={commit} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />
-      <span className="print-only">{row.voucher}</span>
     </>
   );
 }

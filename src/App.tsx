@@ -140,8 +140,8 @@ export default function App() {
   const actions: Actions = useMemo(() => ({
     save: (a: Partial<Allocation>[]) => run(api.save(a)),
     remove: async (id: string) => {
-      const was = latest.current?.allocations.find(a => a.id === id);
-      const ok = await run(api.remove(id));
+      let was = latest.current?.allocations.find(a => a.id === id);
+      const ok = await run(api.remove(id).then(({ removed, ...next }) => { was = removed ?? was; return next; }));
       if (ok && was) flash(STRINGS[lang].removed, false, { label: STRINGS[lang].undo, run: () => { setToast(null); void run(api.save([{ ...was, id: undefined }])); } });
       return ok;
     },

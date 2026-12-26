@@ -90,11 +90,12 @@ KRB - 25 keeps explicit totals, including zero. The desk flags differences from 
   per picture at most. A flight on the next day has its date beside it; one without a settled time has no flight row. Arrivals,
   Atraf, sub-venue and private bookings are never on it. Departures without a vehicle are listed above the picture and
   left out. Buses leave from Al Emarah Hotel and other vehicles from Faiz, unless the desk picks the other one. TONIGHT is written from 18:00 on the day itself.
-- **Who rides where** (Sub-venue tab) puts every Karbala → Najaf tour in a vehicle. Whole tours fill Faiz's four coasters first,
-  as near 21 each as they can, keeping a group together where possible. Up to 3 over the seats is allowed before anything is
-  hired, then buses (50) take the rest, or one coaster when that is enough. A tour is divided only when it saves a hire. Tap a
-  tour to move it, add or remove vehicles, then book them all at once. Each booking names its tour IDs, so cancelling one
-  vehicle puts only its people back in the plan.
+- **Who rides where** (Sub-venue tab) assigns each group to one boarding stop, including any vehicles already booked.
+  It prefers a single vehicle per group and keeps tour IDs together where possible. Faiz has four coasters (21 seats)
+  and buses have 50 seats. The desk allows up to 3 extra passengers per vehicle. Keeping a group at one stop can
+  require a larger hire. A manual move between stops must be completed for the whole group before booking.
+  Drafts stay on this browser by day. Refreshes keep vehicle and driver choices and adjust for changes to open tours.
+  **Suggest again** discards the draft. Booking clears it after a successful save.
 - **Cancel flight** (on any arrival or departure) takes the flight out of the counts, suggestions, Follow-up and images; it stays
   on the board struck through and can be undone. Vehicles already booked on it must be cancelled first. In a set of
   departures that leave together each flight is cancelled on its own. Nothing is written to NKERP.
@@ -102,8 +103,7 @@ KRB - 25 keeps explicit totals, including zero. The desk flags differences from 
   them as cancelled flights. One with vehicles booked stays on the board until those are cancelled. To bring them back, remove
   `grounded` in `shared/daily.ts`.
 - **Najaf PDF** (inside Departure images) takes the pasted نزول نجف list, matches each group to that day's sub-venue tour IDs
-  and loads the groups in list order, up to 3 over the seats: Faiz's four coasters (21) are used first and buses (50) are
-  hired only for the rest, never a fifth coaster. A divided group is split by tour ID where it can be. Choose a coaster driver
+  and keeps each group at one boarding stop. It uses up to four Faiz coasters and adds buses as needed. A divided group is split by tour ID where it can be. Choose a coaster driver
   from the dropdown (remembered for the next list) or type a bus driver's name. **Split again** restores the automatic plan.
   Edit any page before downloading. The list and edits stay on the device, and nothing here changes bookings.
 - **مع زيارة الامير** is a switch on each vehicle of an arrival or departure. It adds 30 USD per coaster and

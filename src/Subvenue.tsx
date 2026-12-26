@@ -1,16 +1,23 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { listPrice, type DriverId, DRIVERS } from '../shared/catalog.ts';
 import { carried } from '../shared/barnamaj.ts';
 import { openTours, seats } from '../shared/daily.ts';
-import { COASTERS, OVER } from '../shared/najaf.ts';
-import { planTransfer, sum, type Load, type Part } from '../shared/subvenue.ts';
+import { COASTERS, OVER, groupKey, mixedStops, refreshDraft, suggest, sum, type Load, type Part, type Ride } from '../shared/subvenue.ts';
 import type { Allocation, BoardState, Job } from '../shared/types.ts';
 import { useT, vName } from './i18n.ts';
 import { Icon } from './icons.tsx';
 import type { Actions } from './Job.tsx';
-import { cx, fmt } from './util.ts';
+import { cx, fmt, store } from './util.ts';
 
-type Vehicle = Load & { driver: DriverId };
+function savedPlan(key: string): Ride[] | undefined {
+  try {
+    const rides: Ride[] = JSON.parse(store.get(key) ?? 'null');
+    if (Array.isArray(rides) && rides.every(r => (r.vehicle === 'bus' || r.vehicle === 'coaster')
+      && typeof r.faiz === 'boolean' && r.faiz === (r.driver === 'faiz') && (!r.faiz || r.vehicle === 'coaster')
+      && DRIVERS.some(d => d.id === r.driver) && Array.isArray(r.tours)
+      && r.tours.every(p => typeof p.code === 'string' && Number.isSafeInteger(p.pax) && p.pax > 0))) return rides;
+  } catch { /* Ignore damaged local drafts. */ }
+}
 
 /** Karbala → Najaf: every tour in a vehicle, the four Faiz coasters first, ready to change and book in one go. */
 export function SubvenuePlan({ job, b, actions, onEdit }: { job: Job; b: BoardState; actions: Actions; onEdit: () => void }) {
@@ -23,11 +30,15 @@ export function SubvenuePlan({ job, b, actions, onEdit }: { job: Job; b: BoardSt
   const faiz = mine.filter(a => a.driver === 'faiz' && a.vehicle === 'coaster').reduce((n, a) => n + a.qty, 0);
   const coasters = Math.max(0, COASTERS - faiz);
   const tours = open.map(({ code, group, pax }) => ({ code, group, pax }));
-  // new pax or a new booking makes a fresh plan; the 20-second refresh alone keeps the desk's changes
-  const content = JSON.stringify([job.key, coasters, tours]);
+  const booked = new Map<string, Load['vehicle']>();
+  for (const a of mine) {
+    if (!['bus', 'coaster', 'coaster28'].includes(a.vehicle)) continue;
+    for (const x of job.tours) if (a.tours?.includes(x.code)) booked.set(groupKey(x.group), a.vehicle === 'bus' ? 'bus' : 'coaster');
+  }
+  tours.sort((a, b) => a.code.localeCompare(b.code));
   return <>
     {mine.length > 0 && <Booked job={job} mine={mine} onEdit={onEdit} />}
-    {open.length > 0 && <Planner key={content} content={content} job={job} b={b} actions={actions} coasters={coasters} partly={mine.length > 0} />}
+    {open.length > 0 && <Planner key={job.key} tours={tours} booked={booked} job={job} b={b} actions={actions} coasters={coasters} partly={mine.length > 0} />}
   </>;
 }
 
@@ -46,25 +57,32 @@ function Booked({ job, mine, onEdit }: { job: Job; mine: Allocation[]; onEdit: (
   </section>;
 }
 
-function Planner({ content, job, b, actions, coasters, partly }: { content: string; job: Job; b: BoardState; actions: Actions; coasters: number; partly: boolean }) {
+function Planner({ tours, booked, job, b, actions, coasters, partly }: {
+  tours: Part[]; booked: Map<string, Load['vehicle']>; job: Job; b: BoardState; actions: Actions; coasters: number; partly: boolean;
+}) {
   const { t, lang } = useT();
   const say = (en: string, ar: string) => lang === 'ar' ? ar : en;
-  const tours: Part[] = useMemo(() => JSON.parse(content)[2], [content]);
-  const suggested = useMemo(() => planTransfer(tours, coasters).map((l): Vehicle => ({ ...l, driver: l.faiz ? 'faiz' : 'ammar' })), [tours, coasters]);
-  const [edited, setEdited] = useState<Vehicle[]>();
+  const draftKey = 'split:' + job.key;
+  const [edited, setDraft] = useState(() => savedPlan(draftKey));
   const [picked, setPicked] = useState<{ from: number; codes: string[] }>();
   const [busy, setBusy] = useState(false);
-  const plan = edited ?? suggested;
+  const plan = edited ? refreshDraft(edited, tours, coasters, booked) : suggest(tours, coasters, booked);
+  const mixed = mixedStops(plan, booked);
+  const setEdited = (next?: Ride[]) => {
+    setDraft(next);
+    store.set(draftKey, JSON.stringify(next ?? null));
+  };
   const used = plan.filter(v => v.tours.length);
   const people = sum(tours);
-  const most = (v: Vehicle) => seats(job, v.vehicle) + OVER;
+  const most = (v: Ride) => seats(job, v.vehicle) + OVER;
   const over = used.some(v => sum(v.tours) > most(v));
+  const unavailable = used.filter(v => v.faiz).length > coasters;
   const nFaiz = plan.filter(v => v.faiz).length;
 
-  const change = (next: Vehicle[]) => { setEdited(next); setPicked(undefined); };
+  const change = (next: Ride[]) => { setEdited(next); setPicked(undefined); };
   const add = (vehicle: Load['vehicle']) => {
     const faiz = vehicle === 'coaster' && nFaiz < coasters;
-    const next: Vehicle = { vehicle, faiz, driver: faiz ? 'faiz' : 'ammar', tours: [] };
+    const next: Ride = { vehicle, faiz, driver: faiz ? 'faiz' : 'ammar', tours: [] };
     // keep what is picked: a new vehicle is usually added to move it there
     setEdited(faiz ? [...plan.slice(0, nFaiz), next, ...plan.slice(nFaiz)] : [...plan, next]);
     if (faiz && picked && picked.from >= nFaiz) setPicked({ ...picked, from: picked.from + 1 });
@@ -72,6 +90,7 @@ function Planner({ content, job, b, actions, coasters, partly }: { content: stri
   const pick = (from: number, code: string) => {
     const codes = picked?.from === from ? picked.codes : [];
     const next = codes.includes(code) ? codes.filter(c => c !== code) : [...codes, code];
+    if (!edited && next.length) setEdited(plan);
     setPicked(next.length ? { from, codes: next } : undefined);
   };
   const moving = picked ? plan[picked.from].tours.filter(x => picked.codes.includes(x.code)) : [];
@@ -89,7 +108,7 @@ function Planner({ content, job, b, actions, coasters, partly }: { content: stri
         tours: v.tours.map(x => x.code), ...Object.keys(split).length ? { split } : {}, pax: null, autoLoad: false };
     });
     setBusy(true);
-    await actions.save(lines);
+    if (await actions.save(lines)) setEdited();
     setBusy(false);
   };
 
@@ -104,7 +123,7 @@ function Planner({ content, job, b, actions, coasters, partly }: { content: stri
           : say(`${partly ? 'Tours without a vehicle. ' : ''}Tap a tour to move it to another vehicle.`, `${partly ? 'المجموعات التي بلا سيارة. ' : ''}اضغط على مجموعة لنقلها إلى سيارة أخرى.`)}</p>
       </div>
       {picked && <button type="button" className="btn btn-sm" onClick={() => setPicked(undefined)}>{t.cancel}</button>}
-      {edited && !picked && <button type="button" className="btn btn-sm" onClick={() => change(suggested)}><Icon name="sync" size={14} /> {say('Suggest again', 'إعادة الاقتراح')}</button>}
+      {edited && !picked && <button type="button" className="btn btn-sm" onClick={() => setEdited()}><Icon name="sync" size={14} /> {say('Suggest again', 'إعادة الاقتراح')}</button>}
     </header>
     <div className="plan-grid">
       {plan.map((v, i) => {
@@ -142,11 +161,13 @@ function Planner({ content, job, b, actions, coasters, partly }: { content: stri
       <button type="button" className="btn btn-sm" onClick={() => add('coaster')}><Icon name="plus" size={14} /> {nFaiz < coasters ? say('Faiz coaster', 'كوستر الفيض') : say('Hired coaster', 'كوستر مستأجر')}</button>
       <button type="button" className="btn btn-sm" onClick={() => add('bus')}><Icon name="plus" size={14} /> {say('Bus', 'باص')}</button>
     </div>
+    {unavailable && <p className="notice warn" role="alert">{say(`Only ${coasters} Faiz coasters remain. Move the extra tours or suggest again.`, `بقي ${coasters} من كوسترات الفيض. انقل المجموعات الزائدة أو أعد الاقتراح.`)}</p>}
+    {!!mixed.length && <p className="notice warn" role="alert">{say('Move each group to one stop before booking', 'اجمع كل مجموعة في موقف واحد قبل الحجز')} · {mixed.join(', ')}</p>}
     <footer>
       <span className={cx(over && 'warn')}>{over
         ? say(`A vehicle is more than ${OVER} over its seats.`, `سيارة تجاوزت المقاعد بأكثر من ${OVER}.`)
         : <><b>{people}</b> {t.pax} · {used.filter(v => v.faiz).length} {say('Faiz coasters', 'كوستر الفيض')} · {used.filter(v => !v.faiz).length} {say('hired', 'مستأجرة')}</>}</span>
-      <button type="button" className="btn btn-primary" disabled={busy || over || !!picked} onClick={book}>
+      <button type="button" className="btn btn-primary" disabled={busy || over || unavailable || !!picked || !!mixed.length} onClick={book}>
         <Icon name="check" size={16} /> {busy ? t.saving : say(`Book ${used.length} vehicle${used.length === 1 ? '' : 's'}`, `حجز ${used.length} سيارات`)}</button>
     </footer>
   </section>;
