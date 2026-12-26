@@ -65,17 +65,20 @@ KRB - 25 keeps explicit totals, including zero. The desk flags differences from 
   on the vehicle that will collect an arrival. Both bookings must match in airport, supplier and
   vehicle type. Each vehicle can serve one return, with up to five hours of waiting after the
   estimated drive from Karbala (2.5 hours to Baghdad, 1.5 hours to Najaf).
-- Return suggestions follow the desk's night and morning orders. Baghdad pickups from 21:00
-  to before midnight or 04:00 to before 08:00 pair with landings 5–7 hours after pickup.
-  Najaf pickups from 22:00 to before 11:00 the next morning pair with landings 2–6 hours later.
-  Taxi returns are manual. Suggestions never change the vehicles needed on either leg.
-  The wider five-hour waiting allowance still applies to saved bookings. An arrival has no
+- A booked departure vehicle, one-way or not, any supplier, is suggested for an arrival of the same vehicle type that
+  has no vehicle yet and lands while it can wait, at any hour and across midnight. The suggestion shows on both the
+  departure and the arrival, each with the other's date. **Book as مرجع** books the arrival and allows the return in one save.
+  It goes away once the arrival has its own vehicle.
+- Before a departure is booked, suggestions follow the desk's night and morning orders: Baghdad pickups from 21:00
+  to before midnight or 04:00 to before 08:00, Najaf pickups from 22:00 to before 11:00, waiting up to 4.5 hours.
+  Taxi returns are manual. Suggestions never change the vehicles needed on either leg. A booked arrival has no
   return control and reads "Included in departure" when its hire is covered.
 - When both bookings use automatic return pricing, the matched Haji Ammar vehicles incur one
   listed return fare on departure and zero hire on arrival. Nida remains separate on each leg.
   Unmatched units retain one-way pricing. Partial matches show an average unit price.
   Manual prices and older bookings do not opt into automatic return pricing.
-- WhatsApp orders show confirmed returns with the departure, including quantities for partial matches.
+- WhatsApp orders show confirmed returns with the departure, including quantities for partial matches. When the vehicle
+  left the day before, the arrival's line also says which one it is, so it is not read as another hire.
   Calculated times round down to the half hour except paired dispatches. Typed pickups stay exact.
   The layout follows the order the desk sent for 19/12/2026: a blank line between every vehicle, and the
   supplier's name only when the message covers more than one supplier.

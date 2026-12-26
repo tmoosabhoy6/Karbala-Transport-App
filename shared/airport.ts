@@ -39,19 +39,20 @@ function leg(job: Job, count: VehicleCount, booking?: Allocation): Leg {
 
 function compatible(out: Leg, back: Leg) {
   if (!out.qty || out.job.port !== back.job.port || out.vehicle !== back.vehicle) return false;
-  if ((out.booking?.driver ?? 'ammar') !== (back.booking?.driver ?? 'ammar')) return false;
+  // An arrival with no vehicle yet can take whichever supplier is already at the airport.
+  if (back.booking && (out.booking?.driver ?? 'ammar') !== back.booking.driver) return false;
   const wait = back.at - out.at;
   if (wait < 0 || wait > maxWait) return false;
   // Keep the full five-hour allowance for booked vehicles, including manual exceptions.
-  if (out.booking && back.booking) return true;
-
-  // Desk orders cluster around night and morning runs. Measure from Karbala pickup to landing.
+  if (out.booking && back.booking) return !out.booking.noReturn;
   if (out.vehicle === 'taxi') return false;
-  const baghdad = out.job.port === 'BA';
-  const elapsed = wait + (baghdad ? driveMinutes.BA : driveMinutes.NA);
-  return baghdad
-    ? (out.time >= '21:00' || (out.time >= '04:00' && out.time < '08:00')) && elapsed >= 300 && elapsed <= 420
-    : (out.time >= '22:00' || out.time < '11:00') && elapsed >= 120 && elapsed <= 360;
+  // A booked vehicle will be at the airport whatever the hour, so always say so.
+  if (out.booking) return true;
+
+  // Desk orders cluster around night and morning runs.
+  return wait <= 270 && (out.job.port === 'BA'
+    ? out.time >= '21:00' || (out.time >= '04:00' && out.time < '08:00')
+    : out.time >= '22:00' || out.time < '11:00');
 }
 
 export function airportPlan(jobs: Job[], allocations: Allocation[], suggest = true) {
@@ -66,7 +67,8 @@ export function airportPlan(jobs: Job[], allocations: Allocation[], suggest = tr
   for (const j of jobs) {
     if (j.cancelled || (j.type !== 'arrival' && j.type !== 'departure')) continue;
     const mine = byJob.get(j.key) ?? [];
-    for (const a of mine) if (!a.noReturn) legs.push(leg(j,a,a));
+    // New lines start one-way, so that is no refusal: a one-way departure can still be suggested, never confirmed.
+    for (const a of mine) if (!a.noReturn || (suggest && j.type === 'departure')) legs.push(leg(j,a,a));
     if (suggest) {
       const lines = fleet(remainingSeats(j,mine));
       defaults.set(j.key,lines);

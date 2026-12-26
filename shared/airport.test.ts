@@ -76,12 +76,13 @@ test('only the bus returns overnight, leaving the extra coaster and separate car
   assert.deepEqual(plan.defaults.get(raw[0].key),fleet(58));
   assert.deepEqual(plan.defaults.get(raw[2].key),fleet(51));
   const out = {...book(raw[0]),noReturn:true};
-  assert.equal(airportPlan(raw,[out]).pairs.length,0);
+  assert.deepEqual(airportPlan(raw,[out]).pairs.map(p=>Boolean(p.back.booking)),[false]);
+  assert.equal(airportPlan(raw,[out,book(raw[2])]).pairs.length,0);
   assert.doesNotMatch(whatsapp(day,raw,[out,book(raw[2])],DEFAULT_SETTINGS,'ar'),/مرجع/);
 });
 
 test('desk windows use actual dispatch, favor the shorter wait and skip afternoon coincidences',()=>{
-  for (const [port,early,start,end,late] of [['NA','06:59','07:00','11:00','11:01'],['BA','09:59','10:00','12:00','12:01']] as const) {
+  for (const [port,early,start,end,late] of [['NA','06:29','06:30','11:00','11:01'],['BA','07:29','07:30','12:00','12:01']] as const) {
     for (const [landing,n] of [[early,0],[start,1],[end,1],[late,0]] as const) {
       const raw = jobs([row('D','13:00',9,port)],[row('A',landing,9,port)]);
       raw.find(j=>j.type==='departure')!.daily = {pickup:'05:00'};
@@ -102,6 +103,26 @@ test('booked vehicles still allow zero to five hours after estimated drop-off',(
       raw.find(j=>j.type==='departure')!.daily = {pickup:'05:00'};
       assert.equal(airportPlan(raw,raw.map(j=>book(j))).pairs.length,n);
     }
+  }
+});
+
+test('last night\'s booked bus is offered to the 3 AM landing, and tonight\'s only to the next one',()=>{
+  // 25-27/12/2026: the bus that left at 22:30 on the 25th went unseen and a second one was hired for the 26th
+  const raw = buildJobs({departure:[row('MS 628','04:55',50,'BA','2026-12-26'),row('MS 628','04:20',24,'BA','2026-12-27')],
+    arrival:[row('MS 627','03:20',35,'BA','2026-12-26'),row('MS 627','03:20',20,'BA','2026-12-27')],transfer:[]},{},{},[],'2026-12-25','2026-12-27');
+  const deps = raw.filter(j=>j.type==='departure').sort((a,b)=>a.date.localeCompare(b.date));
+  deps[0].daily = {pickup:'22:30'};
+  deps[1].daily = {pickup:'22:15'};
+  for (const driver of ['ammar','safa'] as const) {
+    const lines = deps.map(j=>({...book(j),vehicle:'bus' as const,driver,noReturn:true}));
+    assert.deepEqual(airportPlan(raw,lines).pairs.map(p=>[p.out.job.date,p.back.job.date,p.wait]),
+      [['2026-12-25','2026-12-26',140],['2026-12-26','2026-12-27',155]]);
+    assert.equal(airportPlan(raw,lines,false).pairs.length,0);
+    const landing = {...book(raw.find(j=>j.type==='arrival' && j.date==='2026-12-26')!),vehicle:'bus' as const,driver};
+    const order = (out:Allocation) => whatsapp('2026-12-26',raw,[out,landing],DEFAULT_SETTINGS,'ar',driver);
+    assert.match(order({...lines[0],noReturn:false}),/باص استلام من مطار بغداد الساعة 3:00 صباحا · مرجع السيارة المغادرة 25\/12 الساعة 10:30 ليلا$/);
+    assert.doesNotMatch(order(lines[0]),/مرجع/);
+    assert.deepEqual(airportPlan(raw,[lines[1]]).pairs.filter(p=>p.out.booking).map(p=>p.back.job.date),['2026-12-27']);
   }
 });
 
@@ -161,7 +182,7 @@ test('Arabic return tag shows the paired quantity, pickup override and exact lan
 test('overnight return tag identifies the next day',()=>{
   const raw = jobs([row('D','03:15',7,'NA',next)],[row('A','01:10',7,'NA',next)]);
   assert.deepEqual(airportPlan(raw,[]).pairs.map(returnTag),
-    ['1 هايس مغادرة مطار النجف الساعة 10:15 ليلا ومرجع الساعة 1:10 صباحا من اليوم التالي']);
+    ['1 هايس مغادرة مطار النجف الساعة 10:15 ليلا ومرجع الساعة 1:10 صباحا من اليوم التالي 18/12']);
 });
 
 test('a typed pickup goes on the order for arrivals and Atraf, exactly as typed',()=>{

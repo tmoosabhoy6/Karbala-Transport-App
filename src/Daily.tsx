@@ -5,7 +5,7 @@ import { ampm } from '../shared/barnamaj.ts';
 import { remainingSeats, canJoin, movementTime, type DailyFields } from '../shared/daily.ts';
 import type { BoardState, Job } from '../shared/types.ts';
 import { useT, vName } from './i18n.ts';
-import { cx, flightDay } from './util.ts';
+import { cx, dayMonth, flightDay, weekday } from './util.ts';
 import { Signatures } from './Signatures.tsx';
 import { DispatchBreakdown, DispatchTotal } from './Movement.tsx';
 
@@ -52,8 +52,8 @@ export function Daily({ board, date, sel, select, save }: {
               {rows.map(j=>{
                 const lines = board.allocations.filter(a=>a.job === j.key);
                 const suggested = plan.defaults.get(j.key) ?? [];
-                // مرجع is written on the departure only; the arrival it collects carries no return note
-                const returns = dep ? plan.pairs.filter(p => p.out.job.key === j.key) : [];
+                // مرجع is written on the departure; an arrival names the vehicle that can collect it only until it has its own
+                const returns = plan.pairs.filter(p => dep ? p.out.job.key === j.key : p.back.job.key === j.key && !p.back.booking);
                 const active = keys.includes(j.key);
                 const open = () => select(sel === j.key ? null : j.key);
                 const cell = (field: 'accommodation'|'pickup'|'tags', label: string) =>
@@ -66,7 +66,7 @@ export function Daily({ board, date, sel, select, save }: {
                         if (input.value !== (j.daily?.[field] ?? '') && !await save(j.key,{[field]:input.value})) input.value = j.daily?.[field] ?? '';
                       }} />
                     <span className="print-only">{j.daily?.[field]}</span>
-                    {field === 'accommodation' && returns.map((pair,i)=>{
+                    {dep && field === 'accommodation' && returns.map((pair,i)=>{
                       const confirmed = pair.out.booking && pair.back.booking;
                       return <div key={i} lang="ar" dir="rtl" className={confirmed ? 'return-tag' : 'return-tag no-print'}>
                         {!confirmed && <strong>مقترح · </strong>}{returnTag(pair)}
@@ -85,7 +85,8 @@ export function Daily({ board, date, sel, select, save }: {
                       <small>{ar?'مقترح':'Suggested'} </small>{suggested.map(l=>l.qty+' × '+vName(l.vehicle,lang)).join(', ')}
                     </> : '+ '+t.vehicle}</span>}
                     {returns.map((p,i)=><small key={i} className={p.out.booking && p.back.booking ? '' : 'no-print'}>
-                      <br/>{p.out.booking && p.back.booking ? '' : ar?'مقترح ':'Suggested '}مرجع · {p.back.job.flight}
+                      <br/>{p.out.booking && p.back.booking ? '' : ar?'مقترح ':'Suggested '}مرجع · {dep ? <>{p.back.job.flight} · {weekday(p.back.job.date,lang)} {dayMonth(p.back.job.date,lang)}</> :
+                        <>{vName(p.vehicle,lang)} · {ar?'تغادر كربلاء':'leaves Karbala'} {weekday(p.out.job.date,lang)} {dayMonth(p.out.job.date,lang)} {ampm(p.out.time)} · {p.out.job.flight}</>}
                     </small>)}
                     {!!lines.length && remainingSeats(j,lines)>0 && <small className="warn"> +{remainingSeats(j,lines)} {ar?'مقعد':'seats'}</small>}</button></td>
                   <td>{j.needsTime ? t.needsTime : (j.flightTimes ?? [j.flightTime]).map(ampm).join(' / ')}

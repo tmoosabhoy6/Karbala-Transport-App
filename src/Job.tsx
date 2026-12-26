@@ -1,4 +1,4 @@
-import { airportPlan, fleet, returnProgram, returnQuantities } from '../shared/airport.ts';
+import { airportPlan, fleet, returnProgram, returnQuantities, type Pair } from '../shared/airport.ts';
 import { openTours, remainingSeats, seats } from '../shared/daily.ts';
 import { useEffect, useRef, useState } from 'react';
 import { AMIR_AR } from '../shared/accounts.ts';
@@ -125,6 +125,12 @@ export function JobDetail({ jobs, job, allocs, settings, actions, onClose }: { j
   const [editing, setEditing] = useState<string | null>(null);
   useEffect(() => { setAdding(job.type !== 'kn' && !allocs.some((a) => a.job === job.key)); setEditing(null); }, [job.key]); // eslint-disable-line react-hooks/exhaustive-deps
   const c = clock(job.type === 'arrival' ? job.time : job.daily?.pickup || job.time);
+  // Both sides in one save: a vehicle booked on the arrival alone would be a second hire.
+  const collect = async ({ out: { booking }, back, vehicle, qty }: Pair) => {
+    const { key, date, program } = back.job;
+    if (await actions.save([{ id: booking!.id, job: booking!.job, date: booking!.date, noReturn: false },
+      { job: key, date, program, vehicle, qty, driver: booking!.driver, nida: booking!.driver !== 'faiz' && defaultNida(back.job, vehicle), returnFare: true, autoLoad: true, tours: [] }])) setAdding(false);
+  };
   return (
     <div className={cx('detail', `tone-${TONE[job.type]}`)}>
       <div className="detail-head">
@@ -169,15 +175,16 @@ export function JobDetail({ jobs, job, allocs, settings, actions, onClose }: { j
       {job.type === 'kn' && remainingSeats(job, mine) > 0 && <p className="detail-note"><Icon name="swap" size={14} /> {t.planHint}</p>}
       {!job.cancelled && <div className="detail-sec">
         <h3>{t.vehiclesTitle} {vehicles > 0 && <small>{vehicles}</small>}</h3>
-        {plan?.pairs.filter(p => p.out.job.key === job.key).map((p,i) => {
-          const other = p.back.job;
+        {plan?.pairs.filter(p => p.out.job.key === job.key || p.back.job.key === job.key).map((p,i) => {
+          const dep = p.out.job.key === job.key, other = dep ? p.back.job : p.out.job;
           const confirmed = p.out.booking && p.back.booking;
           const fare = listPrice(settings.prices,p.out.booking?.driver ?? p.back.booking?.driver ?? 'ammar',returnProgram(job),p.vehicle,job.date);
           return <p key={i} className="detail-note">
-            <span>{confirmed ? 'مرجع' : lang === 'ar' ? 'مرجع مقترح' : 'Suggested مرجع'} · {p.qty} × {vName(p.vehicle,lang)}
-              {' · '}{other.flight} · {dayMonth(other.date,lang)} {ampm(other.daily?.pickup || other.time)}
+            <span><bdi>{confirmed ? 'مرجع' : lang === 'ar' ? 'مرجع مقترح' : 'Suggested مرجع'}</bdi> · {p.qty} × {vName(p.vehicle,lang)}
+              {' · '}{dep ? (lang === 'ar' ? 'تستلم' : 'collects') : lang === 'ar' ? 'تغادر كربلاء مع' : 'leaves Karbala with'} {other.flight} · {weekday(other.date,lang)} {dayMonth(other.date,lang)} {ampm(dep ? p.back.time : p.out.time)}
               {' · '}{lang === 'ar' ? 'انتظار تقديري' : 'Est. wait'} {p.wait} {lang === 'ar' ? 'د' : 'min'}
               {fare != null && <> · {lang === 'ar' ? 'سعر المرجع للمركبة' : 'Return list price per vehicle'} {fmt(fare)} IQD</>}</span>
+            {p.out.booking && !p.back.booking && <button type="button" className="btn btn-sm" onClick={() => collect(p)}>{lang === 'ar' ? 'احجزها مرجع' : 'Book as مرجع'}</button>}
           </p>;
         })}
         <div className="lines">

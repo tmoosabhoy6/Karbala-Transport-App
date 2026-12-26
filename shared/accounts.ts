@@ -68,14 +68,14 @@ const W = {
   en: {
     arrival: 'Arrivals', departure: 'Departures', kn: 'Karbala → Najaf',
     atrafK: 'Atraf Karbala', atrafB: 'Atraf Baghdad', musayyab: 'Musayyab', private: 'Private',
-    pickup: 'pickup from', drop: 'departure to', knRun: 'Karbala to Najaf', at: 'at', back: ', return at',
+    pickup: 'pickup from', drop: 'departure to', knRun: 'Karbala to Najaf', at: 'at', back: ', return at', overnight: 'return of the vehicle that left',
     BA: 'Baghdad airport', NA: 'Najaf airport', SF: 'Safwan', OT: '', none: 'Nothing booked for this day yet.',
     amir: 'with Ziyarat al-Amir',
   },
   ar: {
     arrival: 'الاستلام', departure: 'المغادرة', kn: 'كربلاء ← النجف',
     atrafK: 'اطراف كربلاء', atrafB: 'برنامج بغداد', musayyab: 'أولاد مسلم', private: 'حجز خاص',
-    pickup: 'استلام من', drop: 'مغادرة الى', knRun: 'من كربلاء الى النجف', at: 'الساعة', back: ' ومرجع الساعة',
+    pickup: 'استلام من', drop: 'مغادرة الى', knRun: 'من كربلاء الى النجف', at: 'الساعة', back: ' ومرجع الساعة', overnight: 'مرجع السيارة المغادرة',
     BA: 'مطار بغداد', NA: 'مطار النجف', SF: 'سفوان', OT: '', none: 'لا يوجد حجز لهذا اليوم بعد.',
     amir: AMIR_AR,
   },
@@ -100,7 +100,8 @@ export function returnTag({out, back, vehicle: id, qty}: Pair) {
   const airport = out.job.port === 'BA' ? W.ar.BA : W.ar.NA;
   const dispatch = orderClock(out.time, 'ar', true).replace(':00 ', ' ');
   const landing = orderClock(back.time, 'ar', true);
-  const nextDay = out.job.date === back.job.date ? '' : ' من اليوم التالي';
+  // The same flight lands at the same time every night, so name the date.
+  const nextDay = out.job.date === back.job.date ? '' : ` من اليوم التالي ${back.job.date.slice(8)}/${back.job.date.slice(5,7)}`;
   return `${qty} ${vehicle(id).ar} مغادرة ${airport} الساعة ${dispatch} ومرجع الساعة ${landing}${nextDay}`;
 }
 
@@ -133,8 +134,12 @@ export function whatsapp(date: string, jobs: Job[], allocs: Allocation[], s: Set
     const clock = l.time ? ` ${w.at} ${orderClock(l.time, lang, l.typed || returns.length > 0)}` : '';
     const where = w[port as 'BA'] ?? '';
     let text = `${a.qty > 1 ? `${a.qty} ` : ''}${lang === 'ar' ? vehicle(a.vehicle).ar : vehicle(a.vehicle).en} `;
-    if (type === 'arrival') text += `${where ? `${w.pickup} ${where}` : head}${clock}`;
-    else if (type === 'departure') {
+    if (type === 'arrival') {
+      text += `${where ? `${w.pickup} ${where}` : head}${clock}`;
+      // Its departure is on the day before's order, so without this the line reads as another hire.
+      for (const { out, qty } of pairs.filter(p => p.back.booking?.id === a.id && p.out.job.date !== date))
+        text += ` · ${w.overnight} ${out.job.date.slice(8)}/${out.job.date.slice(5, 7)} ${w.at} ${orderClock(out.time, lang, true)}${qty === a.qty ? '' : ` (${qty}/${a.qty})`}`;
+    } else if (type === 'departure') {
       text += `${where ? `${w.drop} ${where}` : head}${clock}`;
       for (const pair of returns) {
         const back = view(pair.back.booking!);
