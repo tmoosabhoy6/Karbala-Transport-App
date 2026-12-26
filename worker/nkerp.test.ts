@@ -52,3 +52,37 @@ test('accepts unset pagination counters, rejects partial lists and signs in once
     await assert.rejects(client.list('arrival', date), NkerpError);
   }
 });
+
+test('parallel lists share one retry after a login 500 and discard failed cookies', async t => {
+  const client = new Nkerp(() => ({ id: 'test', password: 'test' }));
+  let logins = 0;
+  t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+    if (url.endsWith('/Login')) {
+      if (++logins === 1) return new Response(null, { status: 500, headers: { 'Set-Cookie': 'sid=bad' } });
+      assert.equal(new Headers(init.headers).has('Cookie'), false);
+      return Response.json({ ReturnStatus: true, IsAuthenicated: true, Role: '73', UserId: 1 });
+    }
+    if (url.includes('GetSectionIdByGroupId')) return Response.json({});
+    return Response.json({ ReturnStatus: true, arrivalRequest: [arrival], departureRequest: [departure] });
+  });
+  assert.deepEqual(await Promise.all([client.list('arrival', date), client.list('departure', date)]), [[arrival], [departure]]);
+  assert.equal(logins, 2);
+});
+
+test('a persistent login error surfaces after one retry and a 401 is never retried', async t => {
+  let now = Date.now();
+  t.mock.method(Date, 'now', () => now);
+  for (const status of [500, 401]) {
+    const client = new Nkerp(() => ({ id: 'test', password: 'test' }));
+    let response = status;
+    const fetch = t.mock.method(globalThis, 'fetch', async () => new Response(null, { status: response }));
+    const message = `NKERP HTTP ${status} on api/accounts/Login`;
+    await assert.rejects(client.list('arrival', date), { message });
+    await assert.rejects(client.list('transfer', date), { message });
+    assert.equal(fetch.mock.callCount(), status === 500 ? 2 : 1);
+    now += 60_000;
+    response = 403;
+    await assert.rejects(client.list('arrival', date), /HTTP 403/);
+    fetch.mock.restore();
+  }
+});

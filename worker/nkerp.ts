@@ -35,6 +35,7 @@ export class Nkerp {
   private cookies = new Map<string, string>();
   private ready = false;
   private loggingIn: Promise<void> | null = null;
+  private loginFailure?: { error: NkerpError; until: number };
 
   constructor(private readonly login: () => { id: string; password: string }) {}
 
@@ -61,11 +62,20 @@ export class Nkerp {
 
   private async signIn() {
     if (this.ready) return;
+    // Don't start another login for every queued list while NKERP is down.
+    if (this.loginFailure && Date.now() < this.loginFailure.until) throw this.loginFailure.error;
     this.loggingIn ??= (async () => {
-      this.cookies.clear();
       const { id, password } = this.login();
       if (!id || !password) throw new NkerpError('NKERP login is not set on the Worker');
-      const r = await this.req('api/accounts/Login', { LocalUTCTime: new Date().toISOString(), LoginId: id, Password: password });
+      const login = () => {
+        this.cookies.clear();
+        return this.req('api/accounts/Login', { LocalUTCTime: new Date().toISOString(), LoginId: id, Password: password });
+      };
+      const r = await login().catch(async err => {
+        if (!(err instanceof NkerpError && err.status && err.status >= 500)) throw err;
+        await new Promise(resolve => setTimeout(resolve, 1500));
+        return login();
+      });
       const roles = String(r.Role ?? '').split(',').map((x) => x.trim());
       const role = ROLES.find((x) => roles.includes(x)) ?? roles[0];
       if (!(r.ReturnStatus && r.IsAuthenicated) || !role) throw new NkerpError('NKERP login failed');
@@ -73,7 +83,10 @@ export class Nkerp {
       this.cookies.set('GroupId', role);
       this.cookies.set('UserId', String(r.UserId));
       this.ready = true;
-    })().finally(() => { this.loggingIn = null; });
+    })().catch(err => {
+      if (err instanceof NkerpError) this.loginFailure = { error: err, until: Date.now() + 30_000 };
+      throw err;
+    }).finally(() => { this.loggingIn = null; });
     return this.loggingIn;
   }
 
