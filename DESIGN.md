@@ -41,8 +41,18 @@ The app fills the whole window; nothing on a wide screen is left empty.
 
 ## Shape and motion
 
-Radii 10 / 12 / 15 (cards) / 18 (lanes). Cards lift on hover with a tone wash from the corner; the selected card
-gets a maroon ring. Motion: the date slides in from the direction you moved (with blur), counters roll, lanes and
-cards arrive in a short stagger, the inspector blurs in, strip segments grow in, tab changes use a view
-transition, and a booked job gets the maroon seal stamped on (0.7s). Reduced motion removes movement and delays and
-keeps state changes.
+Radii 10 / 12 / 15 (cards) / 18 (lanes). Every movement says where something came from, what changed or what is next, uses
+transform and opacity, and is over in half a second unless it is the one focal moment. All of it lives in
+`src/animations.css` (numbered) and `src/fx.tsx`.
+
+- **Focal moment**: the run line on an airport job. The vehicles drive to where they should be by now.
+- **Changes**: digits roll, a changed pax count bumps, vehicles drive in on a booked card and the seal stamps with an ink ring,
+  petals fall once when the last trip of a day is booked, cards and follow-up rows glide to their new place.
+- **Where**: lanes come from the side you moved to, sheets slide out the way they came (a phone drags them down), the needle
+  marks now on the day strip, cards sink under the lane's edge.
+- **What is next**: the light running round Next up, the shine on an order the driver has not seen, the light along the rail
+  while a sync runs.
+- **Answers**: a ripple under the press, ticks that draw themselves, the seat meter filling, a shake on a time that cannot be read.
+
+A tab change blocks clicks while it runs, so it takes a fifth of a second. Reduced motion removes movement, delays and every
+loop, and keeps state changes. Signatures appear on paper only.

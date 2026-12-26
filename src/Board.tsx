@@ -1,23 +1,24 @@
-import { dispatchPax, remainingSeats } from '../shared/daily.ts';
+import { AnimatePresence, motion } from 'motion/react';
+import { byTime as inOrder, dispatchPax, jobTime, remainingSeats } from '../shared/daily.ts';
 import { faizTotal } from '../shared/faiz.ts';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { whatsapp } from '../shared/accounts.ts';
 import { ampm, lineView } from '../shared/barnamaj.ts';
 import { DRIVERS } from '../shared/catalog.ts';
 import type { BoardState, Job, NkerpDay } from '../shared/types.ts';
+import { CopyButton, Ring } from './fx.tsx';
 import { DispatchBreakdown, DispatchTotal } from './Movement.tsx';
 import { useT, type Lang } from './i18n.ts';
 import { Icon, type IconName } from './icons.tsx';
-import { JobCard, JobDetail, LineEditor, type Actions } from './Job.tsx';
+import { JobCard, JobDetail, jobTitle, LineEditor, type Actions } from './Job.tsx';
 import { SubvenuePlan } from './Subvenue.tsx';
-import { useCount } from './motion.ts';
 import { cx, fmt } from './util.ts';
 
 export type Tab = 'today' | 'followup' | 'airport' | 'departures' | 'atraf' | 'subvenue' | 'private' | 'accounts' | 'faiz';
 export const NEW_PRIVATE = 'new:private';
 export const NEW_MUSAYYAB = 'new:musayyab';
 
-const byTime = (a: Job, b: Job) => Number(!!a.cancelled) - Number(!!b.cancelled) || (a.time ?? '99').localeCompare(b.time ?? '99') || a.key.localeCompare(b.key);
+const byTime = (a: Job, b: Job) => Number(!!a.cancelled) - Number(!!b.cancelled) || inOrder(a, b);
 export const dayJobs = (b: BoardState, date: string) => b.jobs.filter((j) => j.date === date);
 export const isOpen = (j: Job, b: BoardState) => !j.cancelled && (remainingSeats(j,b.allocations)>0 || !b.allocations.some((a) => a.job === j.key));
 
@@ -45,21 +46,25 @@ function Lane({ lane, b, date, sel, onSelect, n }: { lane: LaneDef; b: BoardStat
         <h2>{lane.title}</h2>
         <span className="lane-meta">
           {lane.list ? <DispatchTotal total={total} jobs={lane.jobs} /> : <><b>{pax}</b> {t.pax}</>}
-          {lane.jobs.length > 0 && <> · {open ? <em>{t.stillOpen(open)}</em> : <em className="ok"><Icon name="check" size={12} /></em>}</>}
+          {lane.jobs.length > 0 && <> {open ? <em>{t.stillOpen(open)}</em> : <em className="ok"><Icon name="check" size={12} /></em>}</>}
         </span>
         <DispatchBreakdown total={total} />
       </header>
-      <div className="lane-body">
+      <motion.div className="lane-body" layoutScroll>
         {lane.extra}
-        {lane.jobs.length === 0 && !lane.extra && <p className="lane-empty">{lane.list && !total ? t.loading : lane.empty ?? t.nothingDay}</p>}
+        {lane.jobs.length === 0 && !lane.extra && <p className="lane-empty">{lane.list && !total ? t.loading : <><Icon name={lane.icon} size={34} className="empty-draw" />{lane.empty ?? t.nothingDay}</>}</p>}
         <div className="cards">
-          {lane.jobs.map((j, i) => (
-            <JobCard key={j.key} job={j} allocs={b.allocations} settings={b.settings} selected={sel === j.key} wide={lane.wide} dated={lane.dated}
-              onSelect={() => onSelect(sel === j.key ? null : j.key)} index={i} />
-          ))}
+          <AnimatePresence initial={false} mode="popLayout">
+            {lane.jobs.map((j, i) => (
+              <motion.div key={j.key} layout="position" className="card-slot" exit={{ opacity: 0, scale: 0.92 }} transition={{ type: 'spring', stiffness: 420, damping: 38 }}>
+                <JobCard job={j} allocs={b.allocations} settings={b.settings} selected={sel === j.key} wide={lane.wide} dated={lane.dated}
+                  onSelect={() => onSelect(sel === j.key ? null : j.key)} index={i} />
+              </motion.div>
+            ))}
+          </AnimatePresence>
         </div>
         {lane.after}
-      </div>
+      </motion.div>
     </section>
   );
 }
@@ -125,11 +130,21 @@ export function BoardView({ tab, b, date, sel, onSelect, actions }: { actions: A
 /* ---------------- the inspector ---------------- */
 
 export function Inspector({ tab, b, date, sel, onSelect, actions, flash }: {
-  tab: Tab; b: BoardState; date: string; sel: string | null; onSelect: (k: string | null) => void; actions: Actions; flash: (s: string) => void;
+  tab: Tab; b: BoardState; date: string; sel: string | null; onSelect: (k: string | null) => void; actions: Actions; flash: (s: string, bad?: boolean) => void;
 }) {
   const { t } = useT();
   const job = sel ? b.jobs.find((j) => j.key === sel) : undefined;
-  if (job) return <div className="insp-in" key={job.key}><JobDetail jobs={b.jobs} job={job} allocs={b.allocations} settings={b.settings} actions={actions} onClose={() => onSelect(null)} /></div>;
+  if (job) {
+    // booking a day goes trip by trip: the next open one is always a tap away
+    const open = dayJobs(b, date).sort(byTime).filter((j) => isOpen(j, b) && j.key !== job.key);
+    const next = open.find((j) => byTime(j, job) > 0) ?? open[0];
+    return <div className="insp-in" key={job.key}>
+      <JobDetail jobs={b.jobs} job={job} allocs={b.allocations} settings={b.settings} actions={actions} onClose={() => onSelect(null)} />
+      {next && <button type="button" className="next-open" onClick={() => onSelect(next.key)}>
+        <span><small>{t.nextOpen} · {open.length}</small><b>{ampm(jobTime(next)) || '—'} · {jobTitle(next, t)}</b></span><i>{next.pax} {t.pax}</i><Icon name="right" size={18} className="flip-x" />
+      </button>}
+    </div>;
+  }
   if (sel === NEW_MUSAYYAB || sel === NEW_PRIVATE || (tab === 'private' && !sel)) {
     const musayyab = sel === NEW_MUSAYYAB;
     const blank: Job = musayyab
@@ -148,16 +163,15 @@ export function Inspector({ tab, b, date, sel, onSelect, actions, flash }: {
       </div>
     );
   }
-  return <div className="insp-in" key={`sum-${date}`}><DaySummary b={b} date={date} onSelect={onSelect} flash={flash} /></div>;
+  return <div className="insp-in" key={`sum-${date}`}><DaySummary b={b} date={date} onSelect={onSelect} actions={actions} flash={flash} /></div>;
 }
 
-function DaySummary({ b, date, onSelect, flash }: { b: BoardState; date: string; onSelect: (k: string | null) => void; flash: (s: string) => void }) {
+function DaySummary({ b, date, onSelect, actions, flash }: { b: BoardState; date: string; onSelect: (k: string | null) => void; actions: Actions; flash: (s: string, bad?: boolean) => void }) {
   const { t, lang } = useT();
   const jobs = dayJobs(b, date).filter((j) => !j.cancelled).sort(byTime);
   const open = jobs.filter((j) => isOpen(j, b));
   const needTime = jobs.filter((j) => j.needsTime);
   const booked = jobs.length - open.length;
-  const openN = useCount(open.length);
   const drivers = useMemo(() => {
     const m = new Map<string, { vehicles: number; amount: number }>();
     const byKey = new Map(b.jobs.map((j) => [j.key, j]));
@@ -174,12 +188,11 @@ function DaySummary({ b, date, onSelect, flash }: { b: BoardState; date: string;
   useEffect(() => setMsgLang(lang), [lang]);
   // the order as the desk edited it on the WhatsApp screen, else the one built from the bookings
   const text = useMemo(() => b.orders?.[`${date}|${msgLang}|`]?.text ?? whatsapp(date, b.jobs, b.allocations, b.settings, msgLang), [b, date, msgLang]);
-  const copy = async () => { try { await navigator.clipboard.writeText(text); flash(t.copied); } catch { flash(t.copied); } };
 
   return (
     <div className="summary">
       <div className="sum-progress">
-        <b className="sum-big">{openN}</b>
+        <Ring part={booked} of={jobs.length}>{open.length || <Icon name="check" size={26} />}</Ring>
         <div>
           <h2>{open.length ? t.open : t.allBooked}</h2>
           <p>{booked} / {jobs.length} {t.booked.toLowerCase()}</p>
@@ -200,12 +213,11 @@ function DaySummary({ b, date, onSelect, flash }: { b: BoardState; date: string;
       {open.length > 0 && (
         <div className="sum-sec">
           <h3>{t.open}</h3>
-          {open.slice(0, 8).map((j) => (
+          {open.map((j) => (
             <button type="button" key={j.key} className="sum-row" onClick={() => onSelect(j.key)}>
-              <b>{j.time ? ampm(j.time) : '—'}</b><span>{j.type === 'arrival' || j.type === 'departure' ? `${j.flight} · ${j.groups}` : j.groups}</span><i>{j.pax}</i>
+              <b>{ampm(jobTime(j)) || '—'}</b><span>{j.section === 'airport' ? `${j.flight} · ${j.groups}` : `${jobTitle(j, t)} · ${j.groups}`}</span><i>{j.pax}</i>
             </button>
           ))}
-          {open.length > 8 && <p className="dim small">+{open.length - 8}</p>}
         </div>
       )}
 
@@ -227,8 +239,8 @@ function DaySummary({ b, date, onSelect, flash }: { b: BoardState; date: string;
         </h3>
         <pre className="wa-preview" dir={msgLang === 'ar' ? 'rtl' : 'ltr'}>{text}</pre>
         <div className="wa-act">
-          <button type="button" className="btn" onClick={copy}><Icon name="copy" size={15} /> {t.copy}</button>
-          <a className="btn btn-wa" href={`https://wa.me/?text=${encodeURIComponent(text)}`} target="_blank" rel="noreferrer"><Icon name="whatsapp" size={16} /> {t.openWhatsApp}</a>
+          <CopyButton text={text} flash={flash} onDone={() => actions.sent({ date, lang: msgLang, text })} />
+          <a className="btn btn-wa" onClick={() => actions.sent({ date, lang: msgLang, text })} href={`https://wa.me/?text=${encodeURIComponent(text)}`} target="_blank" rel="noreferrer"><Icon name="whatsapp" size={16} /> {t.openWhatsApp}</a>
         </div>
       </div>
     </div>

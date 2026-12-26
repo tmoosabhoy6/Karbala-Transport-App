@@ -1,9 +1,10 @@
 import { airportVehicle, LUGGAGE, listPrice, type VehicleId } from './catalog.ts';
-import { remainingSeats } from './daily.ts';
+import { overnight, remainingSeats } from './daily.ts';
 import type { Job, Allocation, Settings } from './types.ts';
 
 // Estimated road times from Karbala. Flight lead times also include check-in.
 const driveMinutes = { BA: 150, NA: 90 };
+const DAY = 24 * 60;
 const maxWait = 5 * 60;
 
 export interface VehicleCount { vehicle: VehicleId; qty: number }
@@ -33,7 +34,7 @@ export function fleet(pax: number): VehicleCount[] {
 function leg(job: Job, count: VehicleCount, booking?: Allocation): Leg {
   const time = job.daily?.pickup || booking?.time || job.time || '';
   const drive = job.type === 'departure' && (job.port === 'BA' || job.port === 'NA') ? driveMinutes[job.port] : 0;
-  const at = Date.parse(`${job.date}T${time}:00Z`) / 60000 + drive;
+  const at = Date.parse(`${job.date}T${time}:00Z`) / 60000 + (overnight(job, time) ? DAY : 0) + drive;
   return {job, at, time, vehicle:count.vehicle, qty:count.qty, booking};
 }
 
@@ -97,6 +98,22 @@ export function airportPlan(jobs: Job[], allocations: Allocation[], suggest = tr
     }
   }
   return {defaults,pairs};
+}
+
+export interface Run { from: number; to: number; drive: number; spare?: number }
+/** One airport run in Iraq-clock minutes: when it starts, when it should get there, and how long before the flight that is. */
+export function airportRun(job: Job): Run | undefined {
+  if (job.needsTime || job.cancelled || (job.port !== 'BA' && job.port !== 'NA')) return;
+  const { at, time } = leg(job, { vehicle: job.vehicle, qty: 1 });
+  if (!Number.isFinite(at)) return;
+  const drive = driveMinutes[job.port];
+  if (job.type === 'arrival') {
+    const lands = Date.parse(`${job.date}T${job.time ?? time}:00Z`) / 60000;
+    return { from: lands, to: lands + drive, drive };
+  }
+  const keys = [job.key, ...job.daily?.joined ?? []];
+  const flights = (job.flightTimes ?? [job.flightTime]).map((t, i) => Date.parse(`${keys[i]?.split('|')[1]}T${t}:00Z`) / 60000).filter(Number.isFinite);
+  return { from: at - drive, to: at, drive, ...flights.length && { spare: Math.min(...flights) - at } };
 }
 
 export const returnProgram = (j: Job) => j.port === 'BA' ? 'baghdadReturn' : 'najafReturn';

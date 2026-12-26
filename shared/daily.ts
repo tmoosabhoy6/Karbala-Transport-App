@@ -21,6 +21,17 @@ export const dispatchPax = (jobs: Job[]) => jobs.reduce((n, j) => n + (j.cancell
 export const grounded = (j: Pick<Job, 'type' | 'port' | 'flight' | 'date'>) =>
   j.type === 'arrival' && j.port === 'NA' && j.date >= '2026-12-25' && /^IA[^A-Z]/.test(j.flight ?? '');
 
+/** When a job's vehicles go: the typed pickup, else the worked-out time. An arrival is met when it lands. */
+export const jobTime = (j: Job) => j.type === 'arrival' ? j.time : j.daily?.pickup || j.time;
+/** A 23:10 departure with a typed 00:00 pickup leaves after midnight. */
+export const overnight = (j: Job, time = jobTime(j)) =>
+  Boolean(j.type === 'departure' && time && time < '06:00' && j.time && j.time >= '18:00');
+/** Jobs in the order their vehicles go, those without a time last. */
+export const byTime = (a: Job, b: Job) => {
+  const at = (j: Job) => Number(overnight(j)) + (jobTime(j) || '99');
+  return at(a).localeCompare(at(b)) || a.key.localeCompare(b.key);
+};
+
 export const movementTime = (j: Job) =>
   Date.parse(`${j.date}T${j.time}:00Z`) / 60000;
 

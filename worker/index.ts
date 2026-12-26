@@ -10,12 +10,12 @@ import { returnQuantities } from '../shared/airport.ts';
 import { validFaiz } from '../shared/faiz.ts';
 import { accountRows } from '../shared/accounts.ts';
 import { addDays, buildJobs, DEFAULT_SETTINGS, lineView, type Lists } from '../shared/barnamaj.ts';
-import { DRIVERS, PROGRAMS, VEHICLES } from '../shared/catalog.ts';
-import type { Allocation, BoardState, Job, KrbDay, OrderEdit, Settings, SyncEvent, SyncStatus, TourSplit } from '../shared/types.ts';
+import { driver, DRIVERS, PROGRAMS, vehicle, VEHICLES } from '../shared/catalog.ts';
+import type { Allocation, BoardState, Job, KrbDay, OrderEdit, OrderSent, Settings, SyncEvent, SyncStatus, TourSplit } from '../shared/types.ts';
 import { Sheets } from './google.ts';
 import { headingRows, KRB_TAB, parseKrb } from './krb.ts';
 import { LIST_NAMES, Nkerp, type ListName } from './nkerp.ts';
-import { readList, reconcile, splitTours, type ListCache } from './transport.ts';
+import { listChanges, readList, reconcile, splitTours, type ListCache } from './transport.ts';
 import { EMPTY_SHEET, ensureLayout, writeAll, type SheetMemory } from './sheet.ts';
 // @ts-expect-error: a Text module (wrangler rule), the built web app
 import APP from '../dist/app.html';
@@ -34,6 +34,11 @@ const today = (t = Date.now()) => localNow(t).slice(0, 10);
 const range = (from: string, to: string) => { const out: string[] = []; for (let d = from; d <= to; d = addDays(d, 1)) out.push(d); return out; };
 const isDate = (s: unknown): s is string => typeof s === 'string' && /^\d{4}-\d\d-\d\d$/.test(s);
 const PAST_DAYS = 7;
+const CLOCK = /^([01]\d|2[0-3]):[0-5]\d$/;
+/** Written into the page by scripts/inline.mjs. An open tab compares it with its own to know a newer page is out. */
+const BUILD: string = (APP as string).match(/name="build" content="(\w+)"/)?.[1] ?? '';
+/** A booked vehicle in one line of the activity list. */
+const booking = (a: Allocation) => `${a.qty} × ${vehicle(a.vehicle).en}, ${driver(a.driver).en}, ${a.snap?.groups || a.group || a.job.split('|')[0]} ${a.date.slice(8)}/${a.date.slice(5, 7)}`;
 
 async function pool<T>(items: T[], n: number, fn: (x: T) => Promise<void>) {
   let i = 0;
@@ -180,6 +185,7 @@ export class Transport extends DurableObject<Env> {
       now: Date.now(), today: t, from: f, to: e, jobs: this.shown(schedule, f, e),
       nkerp,
       orders: Object.fromEntries(Object.entries(this.get<Record<string, OrderEdit>>('orders', {})).filter(([k]) => k.slice(0, 10) >= f && k.slice(0, 10) <= e)),
+      sent: Object.fromEntries(Object.entries(this.get<Record<string, OrderSent>>('sent', {})).filter(([k]) => k.slice(0, 10) >= f && k.slice(0, 10) <= e)),
       allocations: this.allocs().filter((a) => a.date >= f && a.date <= e),
       times: this.get('times', {}), krb, settings: s,
       sync: { ...sync, running: Boolean(this.running), sheetUrl: this.env.SHEET_ID ? `https://docs.google.com/spreadsheets/d/${this.env.SHEET_ID}/edit` : undefined },
@@ -213,7 +219,9 @@ export class Transport extends DurableObject<Env> {
     status.ms = Date.now() - started;
     this.put('sync', status);
     const lastErr = this.get<string>('lastError', '');
-    if (problems.length && problems.join() !== lastErr) this.log('error', problems.join(' · '));
+    // the same trouble names another row or date on every read: write it down once
+    const kind = (text: string) => text.replace(/\d+/g, '');
+    if (problems.length && kind(problems.join()) !== kind(lastErr)) this.log('error', problems.join(' · '));
     if (!problems.length && lastErr) this.log('info', 'Sync recovered');
     this.put('lastError', problems.join());
   }
@@ -238,8 +246,7 @@ export class Transport extends DurableObject<Env> {
     }
     jobs.sort((a, b) => Number(b.hot) - Number(a.hot) || b.due - a.due);
     const picked = jobs.slice(0, force ? 70 : 24);
-    const before = new Set<string>();
-    for (const [k, v] of Object.entries(lists)) if (k.split('/')[0] >= t && k.split('/')[0] <= addDays(t, 1)) for (const r of [...(v.rows.arrival ?? []), ...(v.rows.departure ?? [])]) before.add(`${r.code}|${k}`);
+    const before = { ...lists };
     await pool(picked, 6, async (j) => {
       const key = `${j.date}/${j.list}`;
       try {
@@ -253,16 +260,9 @@ export class Transport extends DurableObject<Env> {
     const flights = this.flights(lists);
     reconcile(range(start, end), flights, this.schedule(start, end, flights));
     this.put('lists', lists);
-    // new tours on today's and tomorrow's arrivals and departures
-    if (before.size) {
-      const fresh: string[] = [];
-      for (const [k, v] of Object.entries(lists)) {
-        const d = k.split('/')[0];
-        if (d < t || d > addDays(t, 1)) continue;
-        for (const r of [...(v.rows.arrival ?? []).filter(r => !grounded({ ...r, type: 'arrival' })), ...(v.rows.departure ?? [])]) if (!before.has(`${r.code}|${k}`)) fresh.push(`${r.code} ${r.group} (${k.split('/')[1]} ${r.flight}, ${r.pax} pax)`);
-      }
-      if (fresh.length) this.log('info', `New in NKERP: ${fresh.slice(0, 8).join(', ')}${fresh.length > 8 ? ` and ${fresh.length - 8} more` : ''}`);
-    }
+    const changes = listChanges(before, lists, [t, addDays(t, 1)]);
+    for (const text of changes.slice(0, 8)) this.log('info', text);
+    if (changes.length > 8) this.log('info', `NKERP changed ${changes.length - 8} more tours`);
     for (const date of range(start, addDays(end, 1))) for (const list of LIST_NAMES) {
       const entry = lists[`${date}/${list}`];
       if (!entry || entry.error) throw new Error(`${date} ${list} · ${entry?.error || 'awaiting first read'}`);
@@ -270,7 +270,7 @@ export class Transport extends DurableObject<Env> {
   }
 
   /** KRB - 25: find the date headings (cached 10 minutes), then read the window's blocks. */
-  private async pullKrb() {
+  private async pullKrb(retry = true): Promise<void> {
     if (!this.env.KRB_SHEET_ID || !this.env.GOOGLE_SERVICE_ACCOUNT_JSON) throw new Error('KRB - 25 is not configured');
     this.krbSheets ??= new Sheets(JSON.parse(this.env.GOOGLE_SERVICE_ACCOUNT_JSON), this.env.KRB_SHEET_ID);
     let heads = this.get<{ at: number; rows: { row: number; date: string }[] }>('krbHeads', { at: 0, rows: [] });
@@ -287,7 +287,12 @@ export class Transport extends DurableObject<Env> {
     const [grid] = await this.krbSheets.read([`'${KRB_TAB}'!A${first}:T${last}`]);
     let parsed: Record<string, KrbDay>;
     try { parsed = parseKrb(grid, first, want); }
-    catch (err) { this.put('krbHeads', { at: 0, rows: [] }); throw err; }
+    catch (err) {
+      // rows were added above since the headings were read: read them again now instead of showing the desk an error
+      this.put('krbHeads', { at: 0, rows: [] });
+      if (retry) return this.pullKrb(false);
+      throw err;
+    }
     const krb = this.get<Record<string, KrbDay>>('krb', {});
     for (const date of range(addDays(t, -PAST_DAYS), addDays(t, s.daysAhead))) {
       if (krb[date] && !parsed[date]) throw new Error(`missing date block for ${date}`);
@@ -403,7 +408,7 @@ export class Transport extends DurableObject<Env> {
       for (const k of ['accommodation','tags','pickup','location'] as const) {
         if (typeof body[k] === 'string') fields[k] = body[k].trim().slice(0,500);
       }
-      if (fields.pickup && !/^([01]\d|2[0-3]):[0-5]\d$/.test(fields.pickup)) return json({ error: 'Invalid pickup time' }, 400);
+      if (fields.pickup && !CLOCK.test(fields.pickup)) return json({ error: 'Invalid pickup time' }, 400);
       this.put('daily', { ...records, [job.key]: fields });
       this.snapshot();
       after();
@@ -472,11 +477,14 @@ export class Transport extends DurableObject<Env> {
       }
       this.put('allocs', allocs);
       this.snapshot();
+      for (const a of this.allocs()) if (a.updatedAt === now && !a.job.startsWith('faiz|')) this.log('info', `${a.createdAt === now ? 'Booked' : 'Changed'}: ${booking(a)}`);
       after();
       return reply();
     }
     if (path === 'alloc/delete' && req.method === 'POST') {
+      const gone = this.allocs().find((a) => a.id === body.id);
       this.put('allocs', this.allocs().filter((a) => a.id !== body.id));
+      if (gone) this.log('info', `Cancelled: ${booking(gone)}`);
       this.snapshot();
       after();
       return reply();
@@ -504,7 +512,8 @@ export class Transport extends DurableObject<Env> {
     }
     if (path === 'time' && req.method === 'POST') {
       const times = this.get<Record<string, string>>('times', {});
-      if (body.time && /^\d\d:\d\d$/.test(body.time)) times[body.key] = body.time; else delete times[body.key];
+      if (typeof body.key !== 'string') return json({ error: 'Movement unavailable' }, 400);
+      if (typeof body.time === 'string' && CLOCK.test(body.time)) times[body.key] = body.time; else delete times[body.key];
       this.put('times', times);
       this.snapshot();
       after();
@@ -515,7 +524,7 @@ export class Transport extends DurableObject<Env> {
       const { code, was, legs } = body as TourSplit;
       const flight = (f: unknown) => typeof f === 'string' && /^[A-Z0-9][A-Z0-9 ]{1,15}$/.test(f);
       if (typeof code !== 'string' || !was || !isDate(was.date) || !flight(was.flight) || !Array.isArray(legs) || legs.length > 10
-        || !legs.every(l => l && isDate(l.date) && flight(l.flight) && /^([01]\d|2[0-3]):[0-5]\d$/.test(l.time)
+        || !legs.every(l => l && isDate(l.date) && flight(l.flight) && CLOCK.test(l.time)
           && ['BA','NA'].includes(l.port) && Number.isSafeInteger(l.pax) && l.pax > 0)) return json({ error: 'Invalid split' }, 400);
       const others = this.get<TourSplit[]>('splits', []).filter(s => s.code !== code || s.was.date !== was.date || s.was.flight !== was.flight);
       const row = this.get<Record<string, ListCache>>('lists', {})[`${was.date}/departure`]?.rows.departure?.find(r => r.code === code && r.flight === was.flight);
@@ -537,6 +546,12 @@ export class Transport extends DurableObject<Env> {
       if (typeof body.text === 'string' && body.text.trim()) orders[key] = { text: body.text.slice(0, 8000), base: String(body.base ?? '').slice(0, 8000), at: Date.now() };
       else delete orders[key];
       this.put('orders', orders);
+      return reply();
+    }
+    if (path === 'order/sent' && req.method === 'POST') {
+      const only = typeof body.only === 'string' ? body.only : '';
+      if (!isDate(body.date) || !['en','ar'].includes(body.lang) || (only && !DRIVERS.some(d => d.id === only)) || typeof body.text !== 'string') return json({ error: 'Invalid order' }, 400);
+      this.put('sent', { ...this.get<Record<string, OrderSent>>('sent', {}), [`${body.date}|${body.lang}|${only}`]: { text: body.text.slice(0, 8000), at: Date.now() } });
       return reply();
     }
     if (path === 'settings' && req.method === 'POST') {
@@ -565,10 +580,16 @@ export default {
     if (url.pathname.startsWith('/api/')) {
       const origin = req.headers.get('origin');
       if (req.method !== 'GET' && origin && origin !== url.origin) return json({ error: 'Invalid origin' }, 403);
-      return env.TRANSPORT.getByName('karbala').fetch(req);
+      const res = await env.TRANSPORT.getByName('karbala').fetch(req);
+      const headers = new Headers(res.headers);
+      headers.set('X-Build', BUILD);
+      return new Response(res.body, { status: res.status, headers });
     }
     if (url.pathname === '/favicon.ico') return new Response(null, { status: 204 });
-    return new Response(APP as string, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' } });
+    // the page is one file with its fonts inside, so a phone that already has this build is told so and downloads nothing
+    const headers = { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache', ...BUILD && { ETag: `W/"${BUILD}"` } };
+    if (BUILD && req.headers.get('if-none-match')?.includes(BUILD)) return new Response(null, { status: 304, headers });
+    return new Response(APP as string, { headers });
   },
   async scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext) {
     ctx.waitUntil(env.TRANSPORT.getByName('karbala').heartbeat());

@@ -154,7 +154,11 @@ export interface AccountRow {
 /** A WhatsApp order the desk edited by hand, and the generated text it was edited from. */
 export interface OrderEdit { text: string; base: string; at: number }
 
+/** The order as last copied or opened in WhatsApp, to tell when the driver's copy is out of date. */
+export interface OrderSent { text: string; at: number }
+
 export interface BoardState {
+  sent?: Record<string, OrderSent>; // same keys as orders; absent while an older Worker answers
   orders: Record<string, OrderEdit>; // "date|lang|driver" → the edited message
   now: number;
   today: string;

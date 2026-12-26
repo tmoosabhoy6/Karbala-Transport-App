@@ -122,9 +122,26 @@ Nida, misc and taxi. Credit and balance are reference values. Accounts can show 
 The Worker exports the breakdown to a new FAIZ VEHICLES tab in the app's accounts workbook.
 No historical workbook import is required. Daily, Faiz and Accounts print with three signature spaces.
 
+## Working faster
+
+- **Search** (`/` or Ctrl+K) finds a tour ID, flight, group, leader or day anywhere on the board and opens it.
+  ← and → change the day, `T` returns to today, Escape closes a job. The browser's Back button closes a job, then goes
+  back a day or a section, and the address of an open job can be shared.
+- **Next to book** under an open job moves to the day's next trip without vehicles.
+- **Cancel vehicle** has no question first. **Undo** puts the booking back, voucher included.
+- The **WhatsApp order** button turns white when the order changed after it was last copied or opened, for today and later
+  days. The order screen lists the new lines and the lines that went.
+- The run line on an airport job uses the drive estimates above and warns when the vehicles reach the airport less than
+  2 hours before the flight.
+- **Activity** (list icon) records bookings, changes and cancellations, and tours that are new, changed or gone in NKERP
+  for today and tomorrow. It keeps the last 200 lines and shows 60.
+- The voucher for a whole day fills only the lines without one.
+- Changing a list price also changes earlier bookings priced from the list. Typed prices stay.
+- A single failed sync is retried by itself. The red banner shows only when a source has not been read for 3 minutes.
+
 ## Where the data is saved
 
-Everything the desk enters (bookings, Daily notes and pickups, typed flight times, edited WhatsApp orders,
+Everything the desk enters (bookings, Daily notes and pickups, typed flight times, edited and sent WhatsApp orders,
 prices, vouchers, Faiz expenses) is saved in a Cloudflare Durable Object SQLite database that belongs to the Worker, not to the code.
 Shipping a new version replaces the code only; the saved data stays. `npm run deploy` reads every booking before
 and after the deploy and fails loudly if any is missing. Bookings are never deleted by age. NKERP and KRB - 25
@@ -143,7 +160,10 @@ default for buses and coasters on Baghdad airport trips and switchable on any li
 - `shared/`: catalog (vehicles, drivers, programs, prices), the Barnamaj logic, accounts rows and the WhatsApp order.
 - `worker/`: Cloudflare Worker + Durable Object (SQLite state, the cron, the API), NKERP client, KRB - 25 reader,
   Google Sheets client and the accounts sheet writer.
-- `src/`: the React web app (English / Arabic), built into one HTML file the Worker serves.
+- `src/`: the React web app (English / Arabic), built into one HTML file the Worker serves. Each build has an id, so a browser
+  that has it downloads nothing, and an open tab offers to refresh when a newer one is live.
+- Motion: [Motion](https://github.com/motiondivision/motion) (MIT) for lists, drag and exits. `src/animations.css` and
+  `src/fx.tsx` hold the rest, after patterns from [Magic UI](https://github.com/magicuidesign/magicui) (MIT).
 
 ## Deploy
 

@@ -39,4 +39,10 @@ export function googleFlightUrl(flight: string, date: string) {
   return `https://www.google.com/search?q=${encodeURIComponent(`${flight} flight ${d}`)}`;
 }
 
+/** 95 → "1 h 35 min". */
+export const span = (minutes: number, t: { h: string; min: string }) => {
+  const h = Math.floor(minutes / 60), m = Math.round(minutes % 60);
+  return [h && `${h} ${t.h}`, (m || !h) && `${m} ${t.min}`].filter(Boolean).join(' ');
+};
+
 export const cx = (...xs: (string | false | null | undefined)[]) => xs.filter(Boolean).join(' ');

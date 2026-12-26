@@ -2,10 +2,18 @@ import type { AccountRow, Allocation, BoardState, Job, Settings } from '../share
 
 export interface RangeData { from: string; to: string; jobs: Job[]; allocations: Allocation[]; settings: Settings; rows: AccountRow[] }
 
+/** The page's own build, and what to do when the server starts serving another one. */
+const BUILD = document.querySelector<HTMLMetaElement>('meta[name="build"]')?.content;
+export const onNewBuild = { call: () => {} };
+
 async function call<T>(path: string, body?: unknown): Promise<T> {
-  const res = await fetch('/api/' + path, body === undefined ? { cache: 'no-store' } : {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  // a phone that loses signal must not sit on "Saving…"; a full sync can take over a minute
+  const signal = AbortSignal.timeout(path === 'sync' ? 150_000 : 40_000);
+  const res = await fetch('/api/' + path, body === undefined ? { cache: 'no-store', signal } : {
+    signal, method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
   });
+  const live = res.headers.get('x-build');
+  if (BUILD && live && live !== BUILD) onNewBuild.call();
   const j = await res.json().catch(() => ({ error: `The server answered ${res.status}` }));
   if (!res.ok || j.error) throw new Error(j.error || `The server answered ${res.status}`);
   return j as T;
@@ -19,6 +27,7 @@ export const api = {
   cancelFlight: (key: string, cancelled: boolean) => call<BoardState>('cancel', { key, cancelled }),
   daily: (key: string, patch: import('../shared/daily.ts').DailyFields) => call<BoardState>('daily', {key, ...patch}),
   order: (o: { date: string; lang: string; only?: string; text: string | null; base?: string }) => call<BoardState>('order', o),
+  sent: (o: { date: string; lang: string; only?: string; text: string }) => call<BoardState>('order/sent', o),
   remove: (id: string) => call<BoardState>('alloc/delete', { id }),
   time: (key: string, time: string | null) => call<BoardState>('time', { key, time }),
   settings: (s: Record<string, unknown>) => call<BoardState>('settings', s),

@@ -1,5 +1,5 @@
-import { airportPlan, fleet, returnProgram, returnQuantities, type Pair } from '../shared/airport.ts';
-import { openTours, remainingSeats, seats } from '../shared/daily.ts';
+import { airportPlan, airportRun, fleet, returnProgram, returnQuantities, type Pair } from '../shared/airport.ts';
+import { jobTime, openTours, remainingSeats, seats } from '../shared/daily.ts';
 import { useEffect, useRef, useState } from 'react';
 import { AMIR_AR } from '../shared/accounts.ts';
 import { ampm, carried, defaultNida, lineView, parseClock } from '../shared/barnamaj.ts';
@@ -7,7 +7,7 @@ import { DRIVERS, PROGRAMS, VEHICLES, listPrice, type DriverId, type ProgramId, 
 import type { Allocation, Job, Settings } from '../shared/types.ts';
 import { dName, dNameEn, pName, useT, vName } from './i18n.ts';
 import { Icon, type IconName } from './icons.tsx';
-import { clock, cx, dayMonth, flightDay, fmt, googleFlightUrl, weekday } from './util.ts';
+import { clock, cx, dayMonth, flightDay, fmt, googleFlightUrl, span, weekday } from './util.ts';
 
 export interface Actions {
   save: (a: Partial<Allocation>[]) => Promise<boolean>;
@@ -15,6 +15,8 @@ export interface Actions {
   setTime: (key: string, time: string | null) => Promise<boolean>;
   cancelFlight: (key: string, cancelled: boolean) => Promise<boolean>;
   setPickup: (key: string, time: string) => Promise<boolean>;
+  /** Remember the order as it was copied or opened in WhatsApp. */
+  sent: (o: { date: string; lang: string; only?: string; text: string }) => void;
 }
 
 export const ICON: Record<string, IconName> = {
@@ -82,7 +84,7 @@ export function JobCard({ job, allocs, settings, selected, onSelect, index = 0, 
     if (booked && !wasBooked.current) { setFresh(true); const h = setTimeout(() => setFresh(false), 900); wasBooked.current = booked; return () => clearTimeout(h); }
     wasBooked.current = booked;
   }, [booked]);
-  const c = clock(job.type === 'arrival' ? job.time : job.daily?.pickup || job.time);
+  const c = clock(jobTime(job));
   return (
     <button type="button" onClick={onSelect} aria-pressed={selected}
       className={cx('card', `tone-${TONE[job.type]}`, selected && 'is-sel', job.cancelled && 'is-cancelled', booked && 'is-booked', job.needsTime && 'needs-time', wide && 'wide')}
@@ -93,7 +95,7 @@ export function JobCard({ job, allocs, settings, selected, onSelect, index = 0, 
             {c ? <><b>{c.hm}</b><small>{c.p}</small></> : <b className="dim">—:—</b>}
           </span>
           <span className="card-kind"><Icon name={ICON[job.type]} size={15} /><span>{dated ? `${weekday(job.date, lang)} ${dayMonth(job.date, lang)}` : job.type === 'arrival' ? t.lands : job.type === 'departure' ? (job.time ? t.leaves : t.flight) : t.section[job.section]}</span></span>
-          <span className="card-pax"><b>{job.pax}</b> {t.pax}</span>
+          <span className="card-pax"><b key={job.pax}>{job.pax}</b> {t.pax}</span>
         </span>
         <span className="card-title">{jobTitle(job, t)}</span>
         <span className="card-sub">{jobSub(job, t)}</span>
@@ -105,7 +107,7 @@ export function JobCard({ job, allocs, settings, selected, onSelect, index = 0, 
           {job.needsTime && <span className="flag"><Icon name="alert" size={12} /> {t.needsTime}</span>}
           {job.cancelled ? <span className="flag cancelled"><Icon name="x" size={12} /> {t.cancelled}</span> : mine.length ? (
             <span className="booked-sum">
-              <span>{mine.map((a) => `${a.qty} × ${vName(a.vehicle, lang)}`).join(', ')}</span>
+              <span className="booked-cars">{mine.map((a) => `${a.qty} × ${vName(a.vehicle, lang)}`).join(', ')}</span>
               <small className={cx((short > 0 || missing) && 'warn')}>{short ? '+' + short + ' ' + t.pax : missing ? t.priceMissing : `${fmt(amount)} IQD`}</small>
             </span>
           ) : !job.needsTime && <span className="open-pill"><Icon name="plus" size={13} /> {t.addVehicle}</span>}
@@ -124,7 +126,7 @@ export function JobDetail({ jobs, job, allocs, settings, actions, onClose }: { j
   const [adding, setAdding] = useState(mine.length === 0 && job.type !== 'kn'); // Najaf runs are planned on the Sub-venue tab
   const [editing, setEditing] = useState<string | null>(null);
   useEffect(() => { setAdding(job.type !== 'kn' && !allocs.some((a) => a.job === job.key)); setEditing(null); }, [job.key]); // eslint-disable-line react-hooks/exhaustive-deps
-  const c = clock(job.type === 'arrival' ? job.time : job.daily?.pickup || job.time);
+  const c = clock(jobTime(job));
   // Both sides in one save: a vehicle booked on the arrival alone would be a second hire.
   const collect = async ({ out: { booking }, back, vehicle, qty }: Pair) => {
     const { key, date, program } = back.job;
@@ -147,7 +149,8 @@ export function JobDetail({ jobs, job, allocs, settings, actions, onClose }: { j
         <span><small>{t.route}</small><b dir="ltr">{job.route || '—'}</b></span>
         <span><small>{t.amount}</small><b className={cx('money-b', missing && 'warn')}>{vehicles ? (missing ? t.priceMissing : fmt(amount)) : '—'}</b></span>
       </div>
-      {job.section === 'airport' && <CancelFlight job={job} booked={mine.length > 0} actions={actions} />}
+      {job.cancelled && <CancelFlight job={job} booked={mine.length > 0} actions={actions} />}
+      <RunLine job={job} />
       {job.type !== 'private' && !job.cancelled && <Pickup job={job} actions={actions} />}
       {job.type === 'departure' && job.flightDate && (
         <p className="detail-note"><Icon name="plane" size={14} /> {job.flight} · {t.flightAt} {[flightTimes(job), `${weekday(job.flightDate, lang)} ${dayMonth(job.flightDate, lang)}`].filter(Boolean).join(' · ')}</p>
@@ -157,20 +160,6 @@ export function JobDetail({ jobs, job, allocs, settings, actions, onClose }: { j
       {mine.length > 0 && remainingSeats(job,mine)>0 && <p className="detail-note warn">{remainingSeats(job,mine)} {lang==='ar'?'مقعد مطلوب':'more seats needed'}</p>}
       {job.needsTime && <TimeFix job={job} actions={actions} />}
       {!job.needsTime && !job.cancelled && job.timeTyped && <TimeFix job={job} actions={actions} compact />}
-
-      {job.tours.length > 0 && (
-        <div className="detail-sec">
-          <h3>{t.tours} <small>{job.tours.length}</small></h3>
-          <div className="tours">
-            {job.tours.map((tr, i) => (
-              <span className="tour" key={tr.code + i} style={{ ['--i' as string]: Math.min(i, 14) }}>
-                <b>{tr.code}</b><span>{tr.group}</span>{tr.leader && <span className="leader">{tr.leader}</span>}<i>{tr.pax}</i>
-                {job.nkerpTimes && tr.time && <span className="tt">{ampm(tr.time)}</span>}
-              </span>
-            ))}
-          </div>
-        </div>
-      )}
 
       {job.type === 'kn' && remainingSeats(job, mine) > 0 && <p className="detail-note"><Icon name="swap" size={14} /> {t.planHint}</p>}
       {!job.cancelled && <div className="detail-sec">
@@ -198,8 +187,39 @@ export function JobDetail({ jobs, job, allocs, settings, actions, onClose }: { j
               </button>}
         </div>
       </div>}
+      {job.tours.length > 0 && (
+        <div className="detail-sec">
+          <h3>{t.tours} <small>{job.tours.length}</small></h3>
+          <div className="tours">
+            {job.tours.map((tr, i) => (
+              <span className="tour" key={tr.code + i} style={{ ['--i' as string]: Math.min(i, 14) }}>
+                <b>{tr.code}</b><span>{tr.group}</span>{tr.leader && <span className="leader">{tr.leader}</span>}<i>{tr.pax}</i>
+                {job.nkerpTimes && tr.time && <span className="tt">{ampm(tr.time)}</span>}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+      {job.section === 'airport' && !job.cancelled && <CancelFlight job={job} booked={mine.length > 0} actions={actions} />}
     </div>
   );
+}
+
+/** The run between Karbala and the airport on the desk's drive estimates, with the vehicles where they should be by now. */
+function RunLine({ job }: { job: Job }) {
+  const { t } = useT();
+  const run = airportRun(job);
+  if (!run) return null;
+  const now = Date.now() / 60000 + 180; // Iraq time
+  const gone = Math.max(0, Math.min(1, (now - run.from) / run.drive));
+  const at = (m: number) => ampm(new Date(m * 60000).toISOString().slice(11, 16));
+  const airport = t.ports[job.port!], dep = job.type === 'departure';
+  const late = run.spare != null && run.spare < 120;
+  return <div className={cx('run', late && 'late')} style={{ ['--gone' as string]: gone }}>
+    <div className="run-ends"><span><b>{dep ? t.karbala : airport}</b><small>{at(run.from)}</small></span><span><b>{dep ? airport : t.karbala}</b><small>{t.about} {at(run.to)}</small></span></div>
+    <div className="run-road" aria-hidden="true"><i /><span><Icon name="bus" size={16} /></span></div>
+    <p>{span(run.drive, t)}{run.spare != null && <> · {run.spare >= 0 ? <b>{t.beforeFlight(span(run.spare, t))}</b> : null}</>}{late && <em className="warn"><Icon name="alert" size={14} /> {t.tooLate}</em>}</p>
+  </div>;
 }
 
 /** Cancels a flight, or one flight of a set that leaves together. Its vehicles are cancelled first, so no charge is dropped unseen. */
@@ -283,10 +303,11 @@ export function LineEditor({ job, initial, settings, actions, onDone, extra, rem
   const [busy, setBusy] = useState(false);
   const isPrivate = job.type === 'private';
   const typedPax = job.type === 'musayyab' || isPrivate;
-  const [name, setName] = useState(initial?.group ?? '');
-  const [tourText, setTourText] = useState(initial?.tourText ?? '');
-  const [time, setTime] = useState(initial?.time ? ampm(initial.time) : '');
-  const [route, setRoute] = useState(initial?.route ?? '');
+  // another vehicle on a private booking is for the same people, time and route
+  const [name, setName] = useState(initial?.group ?? job.groups);
+  const [tourText, setTourText] = useState(initial?.tourText ?? (isPrivate ? job.codes : ''));
+  const [time, setTime] = useState(ampm(initial ? initial.time : isPrivate ? job.time : ''));
+  const [route, setRoute] = useState(initial?.route ?? (isPrivate ? job.route : ''));
   const [timeBad, setTimeBad] = useState(false);
   const codes = [...new Set(job.tours.map(x => x.code).filter(Boolean))];
   const pickedPax = tours ? carried(initial ?? {}, job.tours.filter(x => tours.includes(x.code))) : (initial?.autoLoad ? initial.pax : remaining) ?? job.pax;
@@ -362,16 +383,14 @@ export function LineEditor({ job, initial, settings, actions, onDone, extra, rem
         </div>
       </fieldset>
       <div className="f-row">
-        <label className="field f-prog"><span>{t.programLabel}</span>
-          <select value={prog} onChange={e => setProg(e.target.value as ProgramId)}>
-            {PROGRAMS.filter(p=>p.id!=='safwan').map(p => <option key={p.id} value={p.id}>{p[lang]}</option>)}
-          </select>
-        </label>
         <label className="field f-pax"><span>{t.paxCount}</span>
           <input type="number" min={typedPax ? 1 : 0} required={typedPax} value={pax} placeholder={String(pickedPax)} onChange={e=>setPax(e.target.value)} />
         </label>
       </div>
-      <strong className={capacity < count ? 'warn' : ''}>{count} {t.pax} · {capacity} {ar ? 'مقعد' : 'seats'}</strong>
+      <div className={cx('meter', capacity < count && 'short')} role="status">
+        <span><b>{count}</b> {t.pax} · <b>{capacity}</b> {ar ? 'مقعد' : 'seats'}</span><em>{count > 0 && (capacity < count ? t.seatsShort(count - capacity) : t.seatsOk)}</em>
+        <i aria-hidden="true"><i style={{ transform: `scaleX(${count ? Math.min(1, capacity / count) : 0})` }} /></i>
+      </div>
       {airport && !editedLines && lighter && <small>{ar
         ? `استُخدم ${vName(lighter,lang)} سابقاً لهذا العدد. الحد مع السامان ${seats(job,lighter)} ركاب.`
         : `Past orders also used a ${vName(lighter,lang)} for this group size. Its full-luggage limit is ${seats(job,lighter)}.`}</small>}
@@ -430,6 +449,13 @@ export function LineEditor({ job, initial, settings, actions, onDone, extra, rem
         <label><input type="checkbox" checked={returnFare} onChange={e=>setReturnFare(e.target.checked)} /> {ar ?
           'سعر مرجع واحد عندما ترجع نفس السيارة باستلام بسعر القائمة. يُحسب النداء بشكل منفصل.' :
           'One return fare when the same vehicle brings an arrival back at list prices. Nida stays separate.'}</label>}
+      <details className="more" open={!!initial && (prog !== job.program || !!tours || !!note)}>
+      <summary>{t.more}<Icon name="down" size={16} /></summary>
+      <label className="field f-prog"><span>{t.programLabel}</span>
+        <select value={prog} onChange={e => setProg(e.target.value as ProgramId)}>
+          {PROGRAMS.filter(p=>p.id!=='safwan').map(p => <option key={p.id} value={p.id}>{p[lang]}</option>)}
+        </select>
+      </label>
       {codes.length > 1 && (
         <fieldset className="f-tours">
           <legend>{t.carries} <small>{t.splitHelp}</small></legend>
@@ -456,6 +482,7 @@ export function LineEditor({ job, initial, settings, actions, onDone, extra, rem
         <span>{t.note}</span>
         <input value={note} placeholder={t.notePh} onChange={(e) => setNote(e.target.value)} maxLength={140} />
       </label>
+      </details>
 
       <div className="editor-foot">
         <span className="editor-total">
@@ -465,13 +492,13 @@ export function LineEditor({ job, initial, settings, actions, onDone, extra, rem
         </span>
         <span className="editor-btns">
           {initial && (
-            <button type="button" className="btn btn-danger btn-ghost" disabled={busy} onClick={async () => { if (!confirm(ar ? 'إلغاء الحجز ومصاريف هذه السيارة؟' : 'Cancel this vehicle and its charges?')) return; setBusy(true); const ok = await actions.remove(initial.id); setBusy(false); if (ok) onDone(); }}>
+            <button type="button" className="btn btn-danger btn-ghost" disabled={busy} onClick={async () => { setBusy(true); const ok = await actions.remove(initial.id); setBusy(false); if (ok) onDone(); }}>
               <Icon name="trash" size={16} /> {ar ? 'إلغاء السيارة' : 'Cancel vehicle'}
             </button>
           )}
           <button type="button" className="btn btn-ghost" onClick={onDone} disabled={busy}>{t.cancel}</button>
           <button type="submit" className="btn btn-primary" disabled={!lines.length || busy || (typedPax && !Number(pax)) || (isPrivate && !name.trim()) || (tours != null && tours.length === 0)}>
-            {busy ? t.saving : t.save}
+            {busy && <i className="spinner" />}{busy ? t.saving : t.save}
           </button>
         </span>
       </div>

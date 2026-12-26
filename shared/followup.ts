@@ -1,6 +1,7 @@
 import { orderTime } from './accounts.ts';
 import { airportPlan } from './airport.ts';
 import { addDays } from './barnamaj.ts';
+import { overnight as leavesNextDay } from './daily.ts';
 import type { BoardState } from './types.ts';
 
 /** One check per movement, even when several vehicles leave together. */
@@ -16,7 +17,7 @@ export function followUp({ jobs, allocations, now }: Pick<BoardState, 'jobs' | '
       return time && orderTime(time, exact);
     });
     const time = lines.length ? times.sort()[0] : job.daily?.pickup || job.time;
-    const overnight = Boolean(job.type === 'departure' && time && time < '06:00' && job.time && job.time >= '18:00');
+    const overnight = leavesNextDay(job, time);
     const at = time ? (overnight ? addDays(date, 1) : date) + 'T' + time : '';
     return { job, lines, time, overnight, at, done: job.daily?.completedOn === date, past: !!at && at < iraqNow };
   });

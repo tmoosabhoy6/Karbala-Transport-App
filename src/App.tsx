@@ -1,29 +1,46 @@
-import { FollowUp } from './FollowUp.tsx';
+import { AnimatePresence, motion, MotionConfig } from 'motion/react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { orderChanges, whatsapp } from '../shared/accounts.ts';
+import { addDays, ampm } from '../shared/barnamaj.ts';
+import { byTime, dispatchPax, jobTime, overnight } from '../shared/daily.ts';
+import type { Allocation, BoardState, SyncEvent } from '../shared/types.ts';
+import { Accounts } from './Accounts.tsx';
+import { api, onNewBuild } from './api.ts';
+import logoWhite from './assets/logo-white.png';
+import { BoardView, dayJobs, dayTotal, Inspector, isOpen, type Tab } from './Board.tsx';
 import { Daily } from './Daily.tsx';
 import { Departures } from './Departures.tsx';
 import { FaizLedger } from './Faiz.tsx';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { addDays, ampm } from '../shared/barnamaj.ts';
-import type { Allocation, BoardState } from '../shared/types.ts';
-import { Accounts } from './Accounts.tsx';
-import { api } from './api.ts';
-import logoWhite from './assets/logo-white.png';
-import { BoardView, dayJobs, dayTotal, Inspector, isOpen, type Tab } from './Board.tsx';
+import { FollowUp } from './FollowUp.tsx';
+import { petals, Ticker } from './fx.tsx';
 import { LangCtx, STRINGS, useT, type Lang, type T } from './i18n.ts';
 import { Icon, type IconName } from './icons.tsx';
 import { TONE, type Actions } from './Job.tsx';
-import { transition, useCount, useIndicator, usePrevious } from './motion.ts';
-import { Band, PricesPanel, WhatsAppPanel } from './Panels.tsx';
-import { cx, dayMonth, fmt, relDay, store, weekday } from './util.ts';
+import { transition, useIndicator } from './motion.ts';
+import { Band, LogPanel, PricesPanel, WhatsAppPanel } from './Panels.tsx';
+import { Search } from './Search.tsx';
+import { cx, dayMonth, relDay, store, weekday } from './util.ts';
 
 const TABS: { id: Tab; icon: IconName }[] = [
-  { id: 'today', icon: 'day' }, { id: 'followup', icon: 'clock' }, { id: 'airport', icon: 'land' }, { id: 'departures', icon: 'takeoff' }, { id: 'atraf', icon: 'dome' },
+  { id: 'today', icon: 'day' }, { id: 'followup', icon: 'clock' }, { id: 'airport', icon: 'land' }, { id: 'departures', icon: 'image' }, { id: 'atraf', icon: 'dome' },
   { id: 'subvenue', icon: 'swap' }, { id: 'private', icon: 'car' }, { id: 'faiz', icon: 'bus' }, { id: 'accounts', icon: 'receipt' },
 ];
 
-function readHash(): { tab: Tab; date?: string } {
-  const [tab, date] = location.hash.replace(/^#\/?/, '').split('/');
-  return { tab: (TABS.some((t) => t.id === tab) ? tab : 'today') as Tab, date: /^\d{4}-\d\d-\d\d$/.test(date ?? '') ? date : undefined };
+interface Place { tab: Tab; date?: string; sel: string | null }
+/** #/today/2026-12-26/<job>: the browser's Back button closes a job, then goes back a day or a tab. */
+function readHash(): Place {
+  const [tab, date, sel] = location.hash.replace(/^#\/?/, '').split('/');
+  let job: string | null = null;
+  try { job = sel ? decodeURIComponent(sel) : null; } catch { /* a cut link opens the day */ }
+  return { tab: (TABS.some((t) => t.id === tab) ? tab : 'today') as Tab, date: /^\d{4}-\d\d-\d\d$/.test(date ?? '') ? date : undefined, sel: job };
+}
+
+/** The board comes back whole every 20 seconds. Parts that did not change keep their identity, so nothing redraws or reloads for them. */
+function keepSame(old: BoardState | null, next: BoardState): BoardState {
+  if (!old) return next;
+  const out = { ...next } as Record<string, unknown>;
+  for (const [k, v] of Object.entries(old)) if (k in out && JSON.stringify(v) === JSON.stringify(out[k])) out[k] = v;
+  return out as unknown as BoardState;
 }
 
 export default function App() {
@@ -32,18 +49,24 @@ export default function App() {
   const [board, setBoard] = useState<BoardState | null>(null);
   const [error, setError] = useState<string | null>(null);
   const showBoard = useCallback((next: BoardState) => {
-    setBoard(old => old && old.now > next.now ? old : next);
+    setBoard(old => old && old.now > next.now ? old : keepSame(old, next));
     setError(null);
   }, []);
-  const [tab, setTabRaw] = useState<Tab>(() => readHash().tab);
-  const [date, setDateRaw] = useState<string | undefined>(() => readHash().date);
-  const [sel, setSel] = useState<string | null>(null);
-  const [panel, setPanel] = useState<'wa' | 'prices' | null>(null);
-  const [toast, setToast] = useState<{ text: string; bad?: boolean; n: number } | null>(null);
+  const [{ tab, date, sel }, setPlace] = useState(readHash);
+  const [dir, setDir] = useState('none'); // which way the day last moved
+  const [panel, setPanel] = useState<'wa' | 'prices' | 'log' | 'search' | null>(null);
+  const [toast, setToast] = useState<{ text: string; bad?: boolean; n: number; act?: { label: string; run: () => void } } | null>(null);
+  const latest = useRef(board);
+  latest.current = board;
   const [syncing, setSyncing] = useState(false);
+  const day = date ?? board?.today;
 
-  const setTab = (x: Tab) => transition(() => { setTabRaw(x); setSel(null); });
-  const setDate = (d: string | undefined) => { setDateRaw(d); setSel(null); };
+  const setSel = useCallback((sel: string | null) => setPlace(p => ({ ...p, sel })), []);
+  const setTab = (tab: Tab) => transition(() => { setDir('none'); setPlace(p => ({ ...p, tab, sel: null })); });
+  const setDate = (d: string, sel: string | null = null) => {
+    if (d !== day) setDir(d > day! ? 'fwd' : 'back');
+    setPlace(p => ({ ...p, date: d === board?.today ? undefined : d, sel }));
+  };
 
   useEffect(() => {
     document.documentElement.lang = lang;
@@ -59,40 +82,74 @@ export default function App() {
     const h = setInterval(() => { if (document.visibilityState === 'visible') void load(); }, 20_000);
     const onFocus = () => void load();
     window.addEventListener('focus', onFocus);
-    return () => { clearInterval(h); window.removeEventListener('focus', onFocus); };
+    const onShow = () => { if (document.visibilityState === 'visible') void load(); }; // phones do not send focus when the app comes back
+    document.addEventListener('visibilitychange', onShow);
+    return () => { clearInterval(h); window.removeEventListener('focus', onFocus); document.removeEventListener('visibilitychange', onShow); };
   }, [load]);
 
-  const day = date ?? board?.today;
+  const first = useRef(true);
   useEffect(() => {
-    const h = `#/${tab}${date ? `/${date}` : ''}`;
-    if (location.hash !== h) history.replaceState(null, '', h);
-  }, [tab, date]);
+    const h = `#/${tab}${date || sel ? `/${date ?? ''}` : ''}${sel ? `/${encodeURIComponent(sel)}` : ''}`;
+    if (location.hash !== h) history[first.current ? 'replaceState' : 'pushState'](null, '', h);
+    first.current = false;
+  }, [tab, date, sel]);
   useEffect(() => {
-    const on = () => { const r = readHash(); setTabRaw(r.tab); setDateRaw(r.date); };
-    window.addEventListener('hashchange', on);
-    return () => window.removeEventListener('hashchange', on);
+    const on = () => { setDir('none'); setPlace(readHash()); };
+    window.addEventListener('popstate', on);
+    return () => window.removeEventListener('popstate', on);
   }, []);
-  useEffect(() => {
-    const key = (e: KeyboardEvent) => { if (e.key === 'Escape' && sel && !panel) setSel(null); };
-    window.addEventListener('keydown', key);
-    return () => window.removeEventListener('keydown', key);
-  }, [sel, panel]);
+  const openToday = board ? dayJobs(board, board.today).filter((j) => isOpen(j, board)).length : 0;
+  useEffect(() => { document.title = `${openToday ? `(${openToday}) ` : ''}${t.app}`; }, [openToday, t]);
 
-  const flash = useCallback((text: string, bad = false) => setToast({ text, bad, n: Date.now() }), []);
-  useEffect(() => { if (!toast) return; const h = setTimeout(() => setToast(null), toast.bad ? 6000 : 2200); return () => clearTimeout(h); }, [toast]);
+  const keys = useRef((_: KeyboardEvent) => {});
+  keys.current = (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); if (board && !panel) setPanel('search'); return; }
+    if (panel || e.ctrlKey || e.metaKey || e.altKey) return;
+    const el = e.target as HTMLElement;
+    if (el.closest('input:not([type=checkbox]):not([type=radio]), textarea, select')) { if (e.key === 'Escape') el.blur(); return; } // never lose a half-typed form to Escape
+    if (e.key === 'Escape' && sel) setSel(null);
+    else if (e.key === '/' && board) { e.preventDefault(); setPanel('search'); }
+    else if (board && day && tab !== 'accounts' && tab !== 'faiz') {
+      const step = (e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0) * (lang === 'ar' ? -1 : 1);
+      const next = e.key.toLowerCase() === 't' ? board.today : step ? addDays(day, step) : day;
+      if (next !== day && next >= board.from && next <= board.to) setDate(next);
+    }
+  };
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => keys.current(e);
+    window.addEventListener('keydown', on);
+    return () => window.removeEventListener('keydown', on);
+  }, []);
+
+  const flash = useCallback((text: string, bad = false, act?: { label: string; run: () => void }) => setToast({ text, bad, act, n: Date.now() }), []);
+  const life = toast?.act ? (toast.n === Infinity ? 0 : 9000) : toast?.bad ? 6000 : 2200;
+  useEffect(() => { if (!toast || !life) return; const h = setTimeout(() => setToast(null), life); return () => clearTimeout(h); }, [toast, life]);
+  useEffect(() => {
+    onNewBuild.call = () => setToast(old => old?.n === Infinity ? old : { text: STRINGS[lang].newBuild, n: Infinity, act: { label: STRINGS[lang].refresh, run: () => location.reload() } });
+  }, [lang]);
 
   const run = useCallback(async (p: Promise<BoardState>) => {
     try { showBoard(await p); flash(STRINGS[lang].saved); return true; }
-    catch (e) { flash(STRINGS[lang].errorSave + (e as Error).message, true); return false; }
-  }, [lang, flash, showBoard]);
+    catch (e) {
+      flash(STRINGS[lang].errorSave + (e as Error).message, true);
+      void load(); // the answer may have been lost after the save went through: show what the server really holds
+      return false;
+    }
+  }, [lang, flash, showBoard, load]);
 
   const actions: Actions = useMemo(() => ({
     save: (a: Partial<Allocation>[]) => run(api.save(a)),
-    remove: (id: string) => run(api.remove(id)),
+    remove: async (id: string) => {
+      const was = latest.current?.allocations.find(a => a.id === id);
+      const ok = await run(api.remove(id));
+      if (ok && was) flash(STRINGS[lang].removed, false, { label: STRINGS[lang].undo, run: () => { setToast(null); void run(api.save([{ ...was, id: undefined }])); } });
+      return ok;
+    },
     setTime: (key: string, time: string | null) => run(api.time(key, time)),
     cancelFlight: (key: string, cancelled: boolean) => run(api.cancelFlight(key, cancelled)),
+    sent: (o) => { api.sent(o).then(showBoard, () => { /* the order itself is not affected */ }); },
     setPickup: (key: string, time: string) => run(api.daily(key, { pickup: time })),
-  }), [run]);
+  }), [run, flash, lang, showBoard]);
 
   const syncNow = async () => {
     setSyncing(true);
@@ -105,14 +162,17 @@ export default function App() {
     finally { setSyncing(false); }
   };
   const isAcc = tab === 'accounts';
-  const stale = board && board.now - (board.sync.nkerpOk ?? 0) > 3 * 60_000;
-  const problem = error || board?.sync.error || (stale ? 'NKERP' : null);
+  // one failed read in a minute is retried by itself: only trouble that lasts is worth a banner
+  const old = (at?: number) => !!board && board.now - (at ?? 0) > 3 * 60_000;
+  const lasting = old(board?.sync.nkerpOk) || (!!board?.sync.error && (old(board.sync.krbOk) || old(board.sync.sheetOk)));
+  const problem = error || (lasting ? board?.sync.error || 'NKERP' : null);
+  const plain = tab === 'airport' || tab === 'departures' || tab === 'followup'; // the inspector opens only for a job
 
   return (
-    <LangCtx.Provider value={{ lang, t }}>
+    <LangCtx.Provider value={{ lang, t }}><MotionConfig reducedMotion="user">
       <div className={cx('app', isAcc && 'is-acc', sel && 'has-sel')}>
-        <Rail tab={tab} setTab={setTab} board={board} syncing={syncing} onSync={syncNow} error={problem}
-          lang={lang} setLang={setLang} onPrices={() => setPanel('prices')} />
+        <Rail tab={tab} setTab={setTab} board={board} syncing={syncing} onSync={syncNow} error={problem} openToday={openToday}
+          lang={lang} setLang={setLang} onPanel={setPanel} />
 
         <div className="stage">
           {!board && !error && <Skeleton />}
@@ -121,40 +181,49 @@ export default function App() {
 
           {board && day && !isAcc && tab !== 'faiz' && (
             <>
-              <Hero tracking={tab === 'followup'} board={board} date={day} onPick={(d) => setDate(d === board.today ? undefined : d)} onOrder={() => setPanel('wa')} sel={sel} onSelect={setSel} />
+              <Hero tracking={tab === 'followup'} board={board} date={day} dir={dir} onPick={setDate} onOrder={() => setPanel('wa')} sel={sel} onSelect={setSel} />
               {(tab === 'today' || tab === 'atraf') && <SheetCheck board={board} date={day} />}
-              {tab === 'followup' ? (
-                <FollowUp key={day} board={board} date={day} complete={(key, done) => run(api.complete(key, day, done))} />
-              ) : (
-                <div className={cx('work',(tab==='airport' || tab==='departures') && 'daily-work')}>
-                  <div className="board-wrap" key={`${tab}`}>
-                    {tab === 'airport' ? <Daily key={day} board={board} date={day} sel={sel} select={setSel}
-                      save={(key,patch)=>run(api.daily(key,patch))} /> :
-                      tab === 'departures' ? <Departures key={day} board={board} date={day} select={setSel} flash={flash}
-                        save={(key,patch)=>run(api.daily(key,patch))} /> : <BoardView tab={tab} b={board} date={day} sel={sel} onSelect={setSel} actions={actions} />}
-                  </div>
-                  <aside className={cx('inspector', sel && 'open')} aria-label={t.dayView}>
-                    <div className="insp-scrim" onClick={() => setSel(null)} aria-hidden="true" />
-                    <div className="insp-panel">
-                      <Inspector tab={tab} b={board} date={day} sel={sel} onSelect={setSel} actions={actions} flash={flash} />
-                    </div>
-                  </aside>
+              <div className={cx('work', plain && 'daily-work', `dir-${dir}`)}>
+                <div className="board-wrap" key={tab}>
+                  {tab === 'followup' ? <FollowUp key={day} board={board} date={day} sel={sel} select={setSel} complete={(key, done) => run(api.complete(key, day, done))} /> :
+                    tab === 'airport' ? <Daily key={day} board={board} date={day} sel={sel} select={setSel} save={(key, patch) => run(api.daily(key, patch))} /> :
+                    tab === 'departures' ? <Departures key={day} board={board} date={day} select={setSel} flash={flash} save={(key, patch) => run(api.daily(key, patch))} /> :
+                    <BoardView tab={tab} b={board} date={day} sel={sel} onSelect={setSel} actions={actions} />}
                 </div>
-              )}
+                <aside className={cx('inspector', sel && 'open')} aria-label={t.dayView}>
+                  <div className="insp-scrim" onClick={() => setSel(null)} aria-hidden="true" />
+                  <div className="insp-panel">
+                    <Inspector tab={tab} b={board} date={day} sel={sel} onSelect={setSel} actions={actions} flash={flash} />
+                  </div>
+                </aside>
+              </div>
             </>
           )}
           {board && tab === 'faiz' && <FaizLedger board={board} actions={actions}/>}
           {board && isAcc && <Accounts board={board} flash={flash} />}
         </div>
 
-        {board && day && panel === 'wa' && <WhatsAppPanel board={board} date={day} onClose={() => setPanel(null)} flash={flash} save={(o) => run(api.order(o))} />}
-        {board && panel === 'prices' && <PricesPanel board={board} onClose={() => setPanel(null)} save={(s) => run(api.settings(s))} />}
+        <AnimatePresence>
+          {board && day && panel === 'wa' && <WhatsAppPanel key="wa" board={board} date={day} onClose={() => setPanel(null)} flash={flash} save={(o) => run(api.order(o))}
+            sent={actions.sent} />}
+          {board && panel === 'prices' && <PricesPanel key="prices" board={board} onClose={() => setPanel(null)} save={(s) => run(api.settings(s))} />}
+          {board && panel === 'log' && <LogPanel key="log" log={board.log} onClose={() => setPanel(null)} />}
+        </AnimatePresence>
+        {board && panel === 'search' && <Search board={board} onClose={() => setPanel(null)}
+          onPick={(j) => { setPanel(null); if (tab === 'accounts' || tab === 'faiz' || tab === 'private') setPlace(p => ({ ...p, tab: 'today' })); setDate(j.date, j.key); }} />}
 
         <div className="toast-zone" aria-live="polite">
-          {toast && <div key={toast.n} className={cx('toast', toast.bad && 'bad')}><Icon name={toast.bad ? 'alert' : 'check'} size={16} /> {toast.text}</div>}
+          <AnimatePresence mode="popLayout">
+            {toast && <motion.div key={toast.n} className={cx('toast', toast.bad && 'bad')} initial={{ opacity: 0, y: 28, scale: 0.9 }} animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 12, scale: 0.96, transition: { duration: 0.16 } }} transition={{ type: 'spring', stiffness: 520, damping: 34 }}>
+              <Icon name={toast.bad ? 'alert' : 'check'} size={16} /> {toast.text}
+              {toast.act && <button type="button" onClick={toast.act.run}>{toast.act.label}</button>}
+              {life > 0 && <i className="toast-life" style={{ animationDuration: `${life}ms` }} />}
+            </motion.div>}
+          </AnimatePresence>
         </div>
       </div>
-    </LangCtx.Provider>
+    </MotionConfig></LangCtx.Provider>
   );
 }
 
@@ -173,6 +242,10 @@ function SheetCheck({ board, date }: { board: BoardState; date: string }) {
 
 /* ---------------- the maroon rail ---------------- */
 
+/** What changed in the work. Sync trouble has its own card, so it does not push the news off the list. */
+const isNews = (l: SyncEvent) => l.level !== 'error' && l.text !== 'Sync recovered';
+const iraqClock = (at: number) => new Date(at + 3 * 3600_000).toISOString().slice(11, 16);
+
 function ago(ms: number, t: T) {
   const s = Math.max(0, Math.round(ms / 1000));
   if (s < 45) return t.justNow;
@@ -180,9 +253,9 @@ function ago(ms: number, t: T) {
   return m < 60 ? t.ago(m, t.min) : t.ago(Math.round(m / 60), t.h);
 }
 
-function Rail({ tab, setTab, board, syncing, onSync, error, lang, setLang, onPrices }: {
-  tab: Tab; setTab: (t: Tab) => void; board: BoardState | null; syncing: boolean; onSync: () => void; error: string | null;
-  lang: Lang; setLang: (l: Lang) => void; onPrices: () => void;
+function Rail({ tab, setTab, board, syncing, onSync, error, openToday, lang, setLang, onPanel }: {
+  tab: Tab; setTab: (t: Tab) => void; board: BoardState | null; syncing: boolean; onSync: () => void; error: string | null; openToday: number;
+  lang: Lang; setLang: (l: Lang) => void; onPanel: (p: 'prices' | 'log' | 'search') => void;
 }) {
   const { t } = useT();
   const nav = useRef<HTMLElement>(null);
@@ -192,19 +265,22 @@ function Rail({ tab, setTab, board, syncing, onSync, error, lang, setLang, onPri
   const ok = board?.sync.nkerpOk;
   const bad = Boolean(error || board?.sync.error);
   const busy = syncing || board?.sync.running;
-  const openToday = board ? dayJobs(board, board.today).filter((j) => isOpen(j, board)).length : 0;
+  // on a phone the sections scroll sideways: keep the open one in sight
+  useEffect(() => { const n = nav.current, el = n?.querySelector<HTMLElement>('.nav-item.on'); if (n && el) n.scrollTo({ left: el.offsetLeft - n.clientWidth / 2 + el.offsetWidth / 2, behavior: 'smooth' }); }, [tab]);
+  const news = board?.log.filter(isNews) ?? [];
   return (
     <aside className="rail">
       <div className="rail-brand">
         <img src={logoWhite} alt="" width={64} height={68} />
         <span><b>{t.app}</b><small>{lang === 'ar' ? 'جمعية فيض حسيني' : 'Faiz-e-Husaini Society'}</small></span>
       </div>
-      <Band dark height={14} className="rail-band" />
+      <div className={cx('rail-band-wrap', busy && 'busy')}><Band dark height={14} className="rail-band" /></div>
+      <button type="button" className="find-btn" onClick={() => onPanel('search')} aria-label={t.search}><Icon name="search" size={18} /><span>{t.search}</span><kbd>/</kbd></button>
 
       <nav className="rail-nav" ref={nav} aria-label="Sections">
         {ind && <span className="nav-ind" style={{ transform: `translateY(${ind.y}px)`, height: ind.h }} aria-hidden="true" />}
         {TABS.map((x) => (
-          <button key={x.id} type="button" className={cx('nav-item', tab === x.id && 'on')} onClick={() => setTab(x.id)} aria-current={tab === x.id ? 'page' : undefined}>
+          <button key={x.id} type="button" className={cx('nav-item', `nav-${x.id}`, tab === x.id && 'on')} onClick={() => setTab(x.id)} aria-current={tab === x.id ? 'page' : undefined}>
             <Icon name={x.icon} size={20} />
             <span className="long">{t.tabs[x.id]}</span>
             <span className="short">{t.short[x.id]}</span>
@@ -219,24 +295,18 @@ function Rail({ tab, setTab, board, syncing, onSync, error, lang, setLang, onPri
           <span><b>{busy ? t.syncing : bad ? t.syncProblem : 'NKERP · KRB - 25'}</b><small>{ok ? `${t.synced} ${ago(Date.now() - ok, t)}` : t.syncNow}</small></span>
           <Icon name="sync" size={16} className="spin" />
         </button>
-        {board && board.log.length > 0 && (
+        {news.length > 0 && (
           <div className="feed">
             <h3>{t.log}</h3>
-            <ul>
-              {board.log.slice(0, 6).map((l) => (
-                <li key={l.at + l.text} className={l.level}>
-                  <time>{new Date(l.at + 3 * 3600_000).toISOString().slice(11, 16)}</time>
-                  <span>{l.text}</span>
-                </li>
-              ))}
-            </ul>
+            <ul>{news.slice(0, 6).map((l) => <li key={l.at + l.text}><time>{iraqClock(l.at)}</time><span dir="auto">{l.text}</span></li>)}</ul>
           </div>
         )}
         <div className="rail-tools">
           <button type="button" className="lang-btn" onClick={() => setLang(lang === 'en' ? 'ar' : 'en')} aria-label="Language">
             <span className={cx(lang === 'en' && 'on')}>EN</span><span className={cx(lang === 'ar' && 'on')}>عربي</span>
           </button>
-          <button type="button" className="rail-icon" onClick={onPrices} title={t.prices} aria-label={t.prices}><Icon name="sliders" /></button>
+          <button type="button" className="rail-icon" onClick={() => onPanel('log')} title={t.log} aria-label={t.log}><Icon name="list" /></button>
+          <button type="button" className="rail-icon" onClick={() => onPanel('prices')} title={t.prices} aria-label={t.prices}><Icon name="sliders" /></button>
           {board?.sync.sheetUrl && <a className="rail-icon" href={board.sync.sheetUrl} target="_blank" rel="noreferrer" title={t.sheet} aria-label={t.sheet}><Icon name="sheet" /></a>}
         </div>
       </div>
@@ -246,44 +316,65 @@ function Rail({ tab, setTab, board, syncing, onSync, error, lang, setLang, onPri
 
 /* ---------------- the maroon hero: the day ---------------- */
 
-function Hero({ tracking, board, date, onPick, onOrder, sel, onSelect }: {
-  tracking: boolean; board: BoardState; date: string; onPick: (d: string) => void; onOrder: () => void; sel: string | null; onSelect: (k: string | null) => void;
+/** The driver's copy of a day's order is out of date: what is on the order now is not what was last copied or opened. */
+function orderStale(board: BoardState, date: string) {
+  if (date < board.today) return false;
+  return Object.entries(board.sent ?? {}).some(([key, sent]) => {
+    const [d, l, only] = key.split('|');
+    if (d !== date) return false;
+    const now = whatsapp(date, board.jobs, board.allocations, board.settings, l as Lang, only || undefined), edit = board.orders?.[key];
+    const { added, removed } = orderChanges(sent.text, edit?.text ?? now);
+    return added.length + removed.length > 0 || (!!edit && edit.base !== now);
+  });
+}
+
+function Hero({ tracking, board, date, dir, onPick, onOrder, sel, onSelect }: {
+  tracking: boolean; board: BoardState; date: string; dir: string; onPick: (d: string) => void; onOrder: () => void; sel: string | null; onSelect: (k: string | null) => void;
 }) {
   const { t, lang } = useT();
-  const prev = usePrevious(date);
-  const dir = prev && prev !== date ? (date > prev ? 'fwd' : 'back') : 'none';
-  const jobs = dayJobs(board, date).filter((j) => !j.cancelled).sort((a, b) => (a.time ?? '99').localeCompare(b.time ?? '99'));
+  const jobs = dayJobs(board, date).filter((j) => !j.cancelled).sort(byTime);
   const open = jobs.filter((j) => isOpen(j, board)).length;
-  const pax = jobs.reduce((s, j) => s + j.pax, 0);
   const tot = dayTotal(board, date);
-  const nJobs = useCount(jobs.length), nOpen = useCount(open), nIqd = useCount(tot.total, 900);
   const rel = relDay(date, board.today, t);
+  const stale = useMemo(() => orderStale(board, date), [board, date]);
+  const strip = useRef<HTMLDivElement>(null);
+  // the last open trip of this day was just booked
+  const was = useRef({ date, open });
+  useEffect(() => {
+    if (was.current.date === date && was.current.open > 0 && open === 0 && jobs.length && strip.current) petals(strip.current);
+    was.current = { date, open };
+  }, [date, open, jobs.length]);
+  const clock = new Date(board.now + 3 * 3600_000).toISOString().slice(11, 16);
+  // the needle stands before the first trip still to come
+  const next = date === board.today ? jobs.findIndex((j) => overnight(j) || (jobTime(j) ?? '99') > clock) : -1;
   return (
     <header className="hero">
       <div className="hero-top">
         <div className={cx('hero-date', `dir-${dir}`)} key={date}>
           <h1><span className="wd">{weekday(date, lang, 'long')}</span> <span className="dm">{dayMonth(date, lang, 'long')}</span></h1>
           {rel && <span className="hero-rel">{rel}</span>}
+          {!rel && <button type="button" className="hero-today" onClick={() => onPick(board.today)} title={t.goToday}><Icon name="day" size={15} /> {t.today}</button>}
         </div>
         {!tracking && <dl className="hero-stats">
-          <div><dt>{t.total}</dt><dd>{nJobs}</dd></div>
-          <div className={cx(open > 0 && 'hot')}><dt>{t.open}</dt><dd>{nOpen}</dd></div>
-          <div><dt>{t.dispatchPax}</dt><dd>{pax}</dd></div>
-          <div className="iqd"><dt>{t.dayTotal} · IQD</dt><dd>{fmt(nIqd)}</dd></div>
+          <div><dt>{t.trips}</dt><dd><Ticker value={jobs.length} /></dd></div>
+          <div className={cx(open > 0 && 'hot')}><dt>{t.open}</dt><dd><Ticker value={open} /></dd></div>
+          <div><dt>{t.dispatchPax}</dt><dd><Ticker value={dispatchPax(jobs)} /></dd></div>
+          <div className="iqd"><dt>{t.dayTotal} · IQD</dt><dd><Ticker value={tot.total} /></dd></div>
         </dl>}
-        <button type="button" className="btn btn-wa hero-wa" onClick={onOrder}><Icon name="whatsapp" size={19} /> {t.whatsapp}</button>
+        <button type="button" className={cx('btn btn-wa hero-wa', stale && 'stale')} onClick={onOrder} title={stale ? t.orderChanged : undefined}>
+          <Icon name="whatsapp" size={19} /> <span>{t.whatsapp}{stale && <small>{t.orderChanged}</small>}</span></button>
       </div>
 
       <DateRibbon tracking={tracking} board={board} date={date} onPick={onPick} />
 
       {!tracking && jobs.length > 0 && (
-        <div className="strip" role="list" aria-label={t.tabs.today}>
+        <div className="strip" aria-label={t.tabs.today} role="group" ref={strip} key={date}>
           {jobs.map((j, i) => {
             const st = j.needsTime ? 'time' : isOpen(j, board) ? 'open' : 'done';
+            const label = `${ampm(jobTime(j)) || '—'} · ${j.flight ?? t[j.type as 'atrafK'] ?? j.groups} · ${j.pax} ${t.pax} · ${st === 'time' ? t.needsTime : st === 'open' ? t.open : t.booked}`;
             return (
-              <button key={j.key} type="button" role="listitem" className={cx('seg-j', st, `tone-${TONE[j.type]}`, sel === j.key && 'sel')}
-                style={{ ['--i' as string]: i, flexGrow: Math.max(1, Math.sqrt(j.pax)) }} onClick={() => onSelect(sel === j.key ? null : j.key)}
-                title={`${j.time ? ampm(j.time) : '—'} · ${j.flight ?? t[j.type as 'atrafK'] ?? ''} · ${j.pax} ${t.pax}`}>
+              <button key={j.key} type="button" className={cx('seg-j', st, `tone-${TONE[j.type]}`, sel === j.key && 'sel', i === next && 'now')}
+                style={{ ['--i' as string]: i, flexGrow: Math.max(1, Math.sqrt(j.pax)) }} onClick={() => onSelect(sel === j.key ? null : j.key)} title={label} aria-label={label}>
                 <span />
               </button>
             );
@@ -319,7 +410,7 @@ function DateRibbon({ tracking, board, date, onPick }: { tracking: boolean; boar
   const step = (n: number) => { const i = days.indexOf(date) + n; if (days[i]) onPick(days[i]); };
   return (
     <div className="dates">
-      <button type="button" className="date-arrow flip" onClick={() => step(-1)} aria-label="Previous day"><Icon name="left" /></button>
+      <button type="button" className="date-arrow flip" onClick={() => step(-1)} aria-label={t.prevDay} title={t.prevDay}><Icon name="left" /></button>
       <div className="date-strip" ref={ref}>
         {ind && <span className="date-ind" style={{ transform: `translateX(${ind.x}px)`, width: ind.w }} aria-hidden="true" />}
         {days.map((d) => {
@@ -337,7 +428,7 @@ function DateRibbon({ tracking, board, date, onPick }: { tracking: boolean; boar
           );
         })}
       </div>
-      <button type="button" className="date-arrow flip" onClick={() => step(1)} aria-label="Next day"><Icon name="right" /></button>
+      <button type="button" className="date-arrow flip" onClick={() => step(1)} aria-label={t.nextDay} title={t.nextDay}><Icon name="right" /></button>
     </div>
   );
 }
@@ -345,7 +436,7 @@ function DateRibbon({ tracking, board, date, onPick }: { tracking: boolean; boar
 function Skeleton() {
   return (
     <div className="skeleton" aria-busy="true">
-      <div className="sk sk-hero" />
+      <div className="sk sk-hero"><span className="sk-road"><Icon name="bus" size={34} /></span></div>
       <div className="sk-lanes">{Array.from({ length: 3 }, (_, i) => <div key={i} className="sk sk-lane" style={{ animationDelay: `${i * 120}ms` }} />)}</div>
     </div>
   );

@@ -1,7 +1,10 @@
+import { motion, useDragControls } from 'motion/react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { AMIR_AR, whatsapp } from '../shared/accounts.ts';
+import { AMIR_AR, orderChanges, whatsapp } from '../shared/accounts.ts';
 import { AMMAR_PRICES, DRIVERS, PROGRAMS, VEHICLES, type VehicleId } from '../shared/catalog.ts';
-import type { BoardState, OrderEdit } from '../shared/types.ts';
+import type { BoardState, OrderEdit, OrderSent, SyncEvent } from '../shared/types.ts';
+import { dayJobs, isOpen } from './Board.tsx';
+import { CopyButton } from './fx.tsx';
 import { useT, type Lang } from './i18n.ts';
 import { Icon } from './icons.tsx';
 import { cx, dayMonth, fmt, weekday } from './util.ts';
@@ -30,26 +33,34 @@ export function Band({ className, height = 22, dark, drift }: { className?: stri
 /* ---------------- a side sheet ---------------- */
 
 function Sheet({ title, onClose, children, wide }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
-  const { t } = useT();
+  const { t, lang } = useT();
   const ref = useRef<HTMLDivElement>(null);
+  const drag = useDragControls();
+  const phone = matchMedia('(max-width: 640px)').matches, away = phone ? { y: '100%' } : { x: lang === 'ar' ? '-100%' : '100%' };
+  // read when it is needed: a new handler comes with every board refresh, and must not move the focus while someone types
+  const close = useRef(onClose);
+  close.current = onClose;
   useEffect(() => {
     const prev = document.activeElement as HTMLElement | null;
     ref.current?.querySelector<HTMLElement>('button, select, input, textarea')?.focus();
-    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') close.current(); };
     window.addEventListener('keydown', key);
     return () => { window.removeEventListener('keydown', key); prev?.focus?.(); };
-  }, [onClose]);
+  }, []);
   return (
-    <div className="sheet-wrap" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className={cx('sheet', wide && 'wide')} role="dialog" aria-modal="true" aria-label={title} ref={ref}>
-        <div className="sheet-head">
+    <motion.div className="sheet-wrap" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, transition: { duration: 0.2 } }} role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <motion.div className={cx('sheet', wide && 'wide')} role="dialog" aria-modal="true" aria-label={title} ref={ref}
+        initial={away} animate={{ x: 0, y: 0 }} exit={{ ...away, transition: { duration: 0.22, ease: [0.4, 0, 1, 1] } }} transition={{ type: 'spring', stiffness: 380, damping: 40 }}
+        drag={phone ? 'y' : false} dragListener={false} dragControls={drag} dragConstraints={{ top: 0, bottom: 0 }} dragElastic={{ top: 0, bottom: 0.7 }}
+        onDragEnd={(_, i) => { if (i.offset.y > 110 || i.velocity.y > 600) onClose(); }}>
+        <div className="sheet-head" onPointerDown={e => { if (phone && !(e.target as Element).closest('button')) drag.start(e); }}>
           <h2>{title}</h2>
           <button type="button" className="btn btn-ghost icon-btn" onClick={onClose} aria-label={t.close}><Icon name="x" /></button>
         </div>
         <Band className="band-thin" height={14} />
         <div className="sheet-body">{children}</div>
-      </div>
-    </div>
+      </motion.div>
+    </motion.div>
   );
 }
 
@@ -57,14 +68,17 @@ function Sheet({ title, onClose, children, wide }: { title: string; onClose: () 
 
 type SaveOrder = (o: { date: string; lang: string; only?: string; text: string | null; base?: string }) => Promise<boolean>;
 
-export function WhatsAppPanel({ board, date, onClose, flash, save }: { board: BoardState; date: string; onClose: () => void; flash: (s: string) => void; save: SaveOrder }) {
+export function WhatsAppPanel({ board, date, onClose, flash, save, sent }: { board: BoardState; date: string; onClose: () => void; flash: (s: string, bad?: boolean) => void; save: SaveOrder;
+  sent: (o: { date: string; lang: string; only?: string; text: string }) => void }) {
   const { t, lang } = useT();
   const [msgLang, setMsgLang] = useState<Lang>(lang);
   const [only, setOnly] = useState<string | undefined>(undefined);
   const drivers = useMemo(() => DRIVERS.filter((d) => board.allocations.some((a) => a.date === date && !a.job.startsWith('faiz|') && a.driver === d.id)), [board, date]);
   const generated = useMemo(() => whatsapp(date, board.jobs, board.allocations, board.settings, msgLang, only), [board, date, msgLang, only]);
+  const open = dayJobs(board, date).filter((j) => isOpen(j, board) && !board.allocations.some((a) => a.job === j.key)).length;
   return (
     <Sheet title={`${t.whatsapp} · ${weekday(date, lang)} ${dayMonth(date, lang)}`} onClose={onClose}>
+      {open > 0 && <div className="notice warn" role="status"><Icon name="alert" /> {t.orderOpen(open)}</div>}
       <div className="wa-controls">
         <div className="field">
           <span>{t.orderFor}</span>
@@ -84,14 +98,15 @@ export function WhatsAppPanel({ board, date, onClose, flash, save }: { board: Bo
         </div>
       </div>
       <OrderText key={`${date}|${msgLang}|${only ?? ''}`} generated={generated} edit={board.orders?.[`${date}|${msgLang}|${only ?? ''}`]}
+        last={board.sent?.[`${date}|${msgLang}|${only ?? ''}`]} sent={(text) => sent({ date, lang: msgLang, only, text })}
         rtl={msgLang === 'ar'} flash={flash} save={(text) => save({ date, lang: msgLang, only, text, base: generated })} />
     </Sheet>
   );
 }
 
 /** The message, editable. What the desk types is saved for that day, language and driver until it is rebuilt from the bookings. */
-function OrderText({ generated, edit, rtl, flash, save }: {
-  generated: string; edit?: OrderEdit; rtl: boolean; flash: (s: string) => void; save: (text: string | null) => Promise<boolean>;
+function OrderText({ generated, edit, last, rtl, flash, save, sent }: {
+  generated: string; edit?: OrderEdit; last?: OrderSent; rtl: boolean; flash: (s: string, bad?: boolean) => void; sent: (text: string) => void; save: (text: string | null) => Promise<boolean>;
 }) {
   const { t } = useT();
   const source = edit?.text ?? generated;
@@ -112,13 +127,15 @@ function OrderText({ generated, edit, rtl, flash, save }: {
   keepRef.current = keep;
   useEffect(() => () => { void keepRef.current(); }, []);
   const reset = async () => { if (!edit || await save(null)) { setDirty(false); setText(generated); } };
-  const copy = async () => {
-    try { await navigator.clipboard.writeText(text); flash(t.copied); }
-    catch { const ta = document.querySelector<HTMLTextAreaElement>('.wa-text'); ta?.select(); document.execCommand('copy'); flash(t.copied); }
-  };
   const edited = dirty ? text !== generated : !!edit;
+  const since = last && orderChanges(last.text, text), changed = !!since && since.added.length + since.removed.length > 0;
   return (
     <>
+      {last && <div className={cx('sent', changed && 'changed')} role="status">
+        <p><Icon name={changed ? 'alert' : 'check'} size={16} /> {changed ? <b>{t.orderChanged}</b> : t.orderSentAt(new Date(last.at + 3 * 3600_000).toISOString().slice(11, 16))}</p>
+        {changed && ([['added', t.orderAdded], ['removed', t.orderGone]] as const).map(([k, title]) => since[k].length > 0 && <div key={k} className={k}>
+          <small>{title}</small><ul>{since[k].map((line, i) => <li key={i} dir={rtl ? 'rtl' : 'ltr'}>{line}</li>)}</ul></div>)}
+      </div>}
       <div className="wa-bubble" dir={rtl ? 'rtl' : 'ltr'}>
         <textarea className="wa-text" aria-label={t.whatsapp} value={text} rows={Math.min(28, text.split('\n').length + 1)}
           onChange={(e) => { setText(e.target.value); setDirty(true); }} onBlur={keep} />
@@ -130,8 +147,8 @@ function OrderText({ generated, edit, rtl, flash, save }: {
         </p>
       ) : <p className="help">{t.orderHelp}</p>}
       <div className="sheet-foot">
-        <button type="button" className="btn" onClick={copy}><Icon name="copy" size={16} /> {t.copy}</button>
-        <a className="btn btn-wa" href={`https://wa.me/?text=${encodeURIComponent(text)}`} target="_blank" rel="noreferrer">
+        <CopyButton text={text} flash={flash} onDone={() => sent(text)} />
+        <a className="btn btn-wa" onClick={() => sent(text)} href={`https://wa.me/?text=${encodeURIComponent(text)}`} target="_blank" rel="noreferrer">
           <Icon name="whatsapp" size={18} /> {t.openWhatsApp}
         </a>
       </div>
@@ -139,11 +156,26 @@ function OrderText({ generated, edit, rtl, flash, save }: {
   );
 }
 
+/* ---------------- what happened ---------------- */
+
+export function LogPanel({ log, onClose }: { log: SyncEvent[]; onClose: () => void }) {
+  const { t, lang } = useT();
+  const days = new Map<string, SyncEvent[]>();
+  for (const l of log) { const d = new Date(l.at + 3 * 3600_000).toISOString().slice(0, 10); days.set(d, [...days.get(d) ?? [], l]); }
+  return <Sheet title={t.log} onClose={onClose}>
+    {!log.length && <p className="help">{t.logEmpty}</p>}
+    {[...days].map(([d, list]) => <section className="log-day" key={d}>
+      <h3>{weekday(d, lang, 'long')} {dayMonth(d, lang, 'long')}</h3>
+      <ul>{list.map((l, i) => <li key={i} className={l.level}><time>{new Date(l.at + 3 * 3600_000).toISOString().slice(11, 16)}</time><span dir="auto">{l.text}</span></li>)}</ul>
+    </section>)}
+  </Sheet>;
+}
+
 /* ---------------- Haji Ammar's prices ---------------- */
 
 const PRICED: VehicleId[] = ['bus', 'coaster28', 'coaster', 'hiace', 'staria', 'carnival', 'tucson', 'taxi'];
 
-export function PricesPanel({ board, onClose, save }: { board: BoardState; onClose: () => void; save: (s: Record<string, unknown>) => Promise<boolean> }) {
+export function PricesPanel({ board, onClose: close, save }: { board: BoardState; onClose: () => void; save: (s: Record<string, unknown>) => Promise<boolean> }) {
   const { t, lang } = useT();
   const [grid, setGrid] = useState(() => structuredClone(board.settings.prices));
   const [nida, setNida] = useState(() => ({ ...board.settings.nida }));
@@ -151,9 +183,12 @@ export function PricesPanel({ board, onClose, save }: { board: BoardState; onClo
   const [busy, setBusy] = useState(false);
   const dirty = JSON.stringify(grid) !== JSON.stringify(board.settings.prices) || JSON.stringify(nida) !== JSON.stringify(board.settings.nida)
     || JSON.stringify(amir) !== JSON.stringify(board.settings.amir);
+  const say = (en: string, ar: string) => lang === 'ar' ? ar : en;
+  const onClose = () => { if (!dirty || confirm(say('Close without saving the new prices?', 'الإغلاق بدون حفظ الأسعار الجديدة؟'))) close(); };
   return (
     <Sheet title={`${t.prices} · حجي عمار`} onClose={onClose} wide>
       <p className="help">{t.pricesHelp}</p>
+      <div className="notice warn"><Icon name="alert" /> {say('A new price also changes earlier bookings that use this list. Bookings with a typed price stay as they are.', 'السعر الجديد يغيّر أيضاً الحجوزات السابقة المسعّرة من هذه القائمة. الحجوزات ذات السعر المكتوب لا تتغير.')}</div>
       <div className="table-scroll">
         <table className="prices">
           <thead>
@@ -204,8 +239,10 @@ export function PricesPanel({ board, onClose, save }: { board: BoardState; onClo
         </div>
       </div>
       <div className="sheet-foot">
-        <button type="button" className="btn btn-ghost" disabled={busy} onClick={async () => { setBusy(true); if (await save({ reset: true })) { setGrid(structuredClone(AMMAR_PRICES)); onClose(); } setBusy(false); }}>{t.resetPrices}</button>
-        <button type="button" className="btn btn-primary" disabled={busy || !dirty} onClick={async () => { setBusy(true); if (await save({ prices: grid, nida, amir })) onClose(); setBusy(false); }}>{busy ? t.saving : t.save}</button>
+        <button type="button" className="btn btn-ghost" disabled={busy} onClick={async () => {
+          if (!confirm(say('Replace every edited price, Nida and Ziyarat al-Amir rate with the printed list?', 'استبدال كل الأسعار والنداء وزيارة الامير المعدّلة بالقائمة المطبوعة؟'))) return;
+          setBusy(true); if (await save({ reset: true })) close(); setBusy(false); }}>{t.resetPrices}</button>
+        <button type="button" className="btn btn-primary" disabled={busy || !dirty} onClick={async () => { setBusy(true); if (await save({ prices: grid, nida, amir })) close(); setBusy(false); }}>{busy ? t.saving : t.save}</button>
       </div>
     </Sheet>
   );

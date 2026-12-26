@@ -6,8 +6,8 @@ import type { AccountRow, BoardState } from '../shared/types.ts';
 import { api, type RangeData } from './api.ts';
 import logo from './assets/logo.png';
 import { useT } from './i18n.ts';
+import { Ticker } from './fx.tsx';
 import { Icon } from './icons.tsx';
-import { useCount } from './motion.ts';
 import { Band } from './Panels.tsx';
 import { cx, dayMonth, fmt, weekday } from './util.ts';
 
@@ -43,7 +43,6 @@ export function Accounts({ board, flash }: { board: BoardState; flash: (s: strin
   const total = rows.reduce((s, r) => s + r.iqd, 0);
   const missing = rows.filter((r) => r.missingPrice).length;
 
-  const nTotal = useCount(total, 900), nRows = useCount(rows.length);
   const vouchered = rows.filter((r) => r.voucher).length;
   const days = [...byDay].map(([d, list]) => ({ d, sum: list.reduce((s, r) => s + r.iqd, 0), n: list.length }));
   const maxDay = Math.max(1, ...days.map((x) => x.sum));
@@ -64,13 +63,13 @@ export function Accounts({ board, flash }: { board: BoardState; flash: (s: strin
             <span className="hero-rel">{sheetDate(from)} — {sheetDate(to)}</span>
           </div>
           <dl className="hero-stats">
-            <div><dt>{t.rows}</dt><dd>{nRows}</dd></div>
+            <div><dt>{t.rows}</dt><dd><Ticker value={rows.length} /></dd></div>
             <div><dt>{t.voucherPh}</dt><dd>{vouchered}/{rows.length}</dd></div>
-            <div className="iqd"><dt>{t.grandTotal}</dt><dd>{fmt(nTotal)}</dd></div>
+            <div className="iqd"><dt>{t.grandTotal}</dt><dd><Ticker value={total} /></dd></div>
           </dl>
           <div className="acc-tools">
-            <label className="field">{t.vehicle}<select value={scope} onChange={e=>setScope(e.target.value)}>
-              {Object.entries(labels).map(([k,v])=><option key={k} value={k}>{v}</option>)}
+            <label className="field"><span>{t.vehicle}</span><select value={scope} onChange={e=>setScope(e.target.value)}>
+              {Object.entries(labels).map(([k,v])=><option key={k} value={k}>{k !== 'all' ? v : lang === 'ar' ? 'كل المركبات' : 'All vehicles'}</option>)}
             </select></label>
             <label className="field"><span>{t.from}</span><input type="date" value={from} max={to} onChange={(e) => setFrom(e.target.value)} /></label>
             <label className="field"><span>{t.to}</span><input type="date" value={to} min={from} onChange={(e) => setTo(e.target.value)} /></label>
@@ -104,8 +103,8 @@ export function Accounts({ board, flash }: { board: BoardState; flash: (s: strin
                 <table className="ledger" dir="ltr">
                   <thead>
                     <tr>
-                      <th>DATE</th><th>GROUP</th><th>TOUR ID</th><th>ROUTE</th><th>VEHICLE</th><th>PAX</th><th>QTY</th>
-                      <th>PRICE</th><th>AMOUNT</th><th>NIDA</th><th>VOUCHER NO.</th><th>IQD</th><th>USD</th>
+                      <th className="print-only">DATE</th><th>GROUP</th><th>TOUR ID</th><th>ROUTE</th><th>VEHICLE</th><th>PAX</th><th>QTY</th>
+                      <th>PRICE</th><th className="print-only">AMOUNT</th><th className="print-only">NIDA</th><th>VOUCHER NO.</th><th>IQD</th><th>USD</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -115,7 +114,7 @@ export function Accounts({ board, flash }: { board: BoardState; flash: (s: strin
                   </tbody>
                   <tfoot>
                     <tr>
-                      <td colSpan={11} className="r">{t.grandTotal} · {rows.length} {t.rows}</td>
+                      <td colSpan={11} className="r print-only">{t.grandTotal} · {rows.length} {t.rows}</td><td colSpan={8} className="r no-print">{t.grandTotal} · {rows.length} {t.rows}</td>
                       <td className="num total">{fmt(total)}</td><td className="num total">{usd ? fmt(usd) : ''}</td>
                     </tr>
                   </tfoot>
@@ -129,7 +128,7 @@ export function Accounts({ board, flash }: { board: BoardState; flash: (s: strin
           <div className="insp-panel">
             <div className="summary">
               <div className="sum-sec">
-                <h3>{t.dayTotal}</h3>
+                <h3>{t.byDay}</h3>
                 {days.length === 0 && <p className="dim small">{t.noRows}</p>}
                 {days.map((x, i) => (
                   <div key={x.d} className="bar-row" style={{ ['--i' as string]: i, ['--w' as string]: x.sum / maxDay }}>
@@ -144,7 +143,7 @@ export function Accounts({ board, flash }: { board: BoardState; flash: (s: strin
                   <h3>{t.vehicle}</h3>
                   {byVehicle.map(([v, x]) => <div key={v} className="sum-row static"><b>{v}</b><span>× {x.qty}</span><i className="money-i">{fmt(x.iqd)}</i></div>)}
                   {nida > 0 && <div className="sum-row static"><b>NIDA</b><span /><i className="money-i">{fmt(nida)}</i></div>}
-                  {usd > 0 && <div className="sum-row static"><b>ZIYARAT AL-AMIR</b><span>USD</span><i className="money-i">${fmt(usd)}</i></div>}
+                  {usd > 0 && <div className="sum-row static wide-b"><b>ZIYARAT AL-AMIR</b><span /><i className="money-i">${fmt(usd)}</i></div>}
                 </div>
               )}
               <p className="help">{t.accountsHelp}</p>
@@ -159,31 +158,33 @@ export function Accounts({ board, flash }: { board: BoardState; flash: (s: strin
 function DayRows({ date, rows, onVoucher, dayLabel }: { date: string; rows: AccountRow[]; onVoucher: (ids: string[], v: string) => void; dayLabel: string }) {
   const { t } = useT();
   const [all, setAll] = useState('');
+  // a voucher typed on a line is never replaced by the one for the whole day
+  const blank = rows.filter((r) => !r.voucher).map((r) => r.id);
   const sub = rows.reduce((s, r) => s + r.iqd, 0);
   return (
     <>
       <tr className="day-row no-print">
-        <td colSpan={13}>
+        <td colSpan={10}>
           <span className="day-label">{dayLabel}</span>
-          <form className="day-voucher" onSubmit={(e) => { e.preventDefault(); if (all.trim()) { onVoucher(rows.map((r) => r.id), all.trim()); setAll(''); } }}>
-            <input value={all} onChange={(e) => setAll(e.target.value)} placeholder={t.voucherAll} aria-label={t.voucherAll} />
-            <button type="submit" className="btn btn-sm" disabled={!all.trim()}>{t.apply}</button>
+          <form className="day-voucher" onSubmit={(e) => { e.preventDefault(); if (all.trim()) { onVoucher(blank, all.trim()); setAll(''); } }}>
+            <input value={all} onChange={(e) => setAll(e.target.value)} placeholder={t.voucherAll} aria-label={t.voucherAll} disabled={!blank.length} />
+            <button type="submit" className="btn btn-sm" disabled={!all.trim() || !blank.length}>{t.apply}{blank.length > 0 && ` · ${blank.length}`}</button>
           </form>
           <span className="day-sub">{fmt(sub)} IQD</span>
         </td>
       </tr>
       {rows.map((r) => (
         <tr key={r.id} className={cx(r.nida && 'nida-row', r.missingPrice && 'missing')}>
-          <td className="nowrap">{sheetDate(date)}</td>
+          <td className="nowrap print-only">{sheetDate(date)}</td>
           <td className="grp">{r.group}</td>
-          <td className="ids">{r.tourIds}</td>
+          <td className="ids">{r.tourIds.split('/').join('/\u200b')}</td>
           <td className="c">{r.route}</td>
           <td className="c">{r.vehicle}</td>
           <td className="num">{r.pax ?? ''}</td>
           <td className="num">{r.qty}</td>
           <td className="num">{r.price != null ? fmt(r.price) : r.nida ? '' : <em className="warn">{t.priceMissing}</em>}</td>
-          <td className="num">{fmt(r.amount)}</td>
-          <td className="c">{r.nidaText}</td>
+          <td className="num print-only">{fmt(r.amount)}</td>
+          <td className="c print-only">{r.nidaText}</td>
           <td className="c voucher"><Voucher row={r} onSave={onVoucher} /></td>
           <td className="num strong">{r.usd ? '' : fmt(r.iqd)}</td>
           <td className="num strong">{r.usd ? fmt(r.usd) : ''}</td>

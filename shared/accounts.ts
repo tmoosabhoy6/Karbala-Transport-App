@@ -105,6 +105,17 @@ export function returnTag({out, back, vehicle: id, qty}: Pair) {
   return `${qty} ${vehicle(id).ar} مغادرة ${airport} الساعة ${dispatch} ومرجع الساعة ${landing}${nextDay}`;
 }
 
+/** What a driver holding an older copy of the order does not know: the lines added since, and the lines no longer on it. */
+export function orderChanges(sent: string, now: string) {
+  const lines = (text: string) => text.split(/\n+/).map(l => l.trim()).filter(l => l && !l.startsWith('*'));
+  const was = lines(sent), added: string[] = [];
+  for (const line of lines(now)) {
+    const i = was.indexOf(line);
+    if (i < 0) added.push(line); else was.splice(i, 1);
+  }
+  return { added, removed: was };
+}
+
 /**
  * The order the desk sends on WhatsApp: one day, every booked line, optionally one driver only. One line per
  * booking, as the desk writes it by hand: vehicle, what it does, where, and when. No flights, pax or group names.

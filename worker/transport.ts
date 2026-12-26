@@ -1,5 +1,5 @@
 import type { Lists } from '../shared/barnamaj.ts';
-import { dispatchPax } from '../shared/daily.ts';
+import { dispatchPax, grounded } from '../shared/daily.ts';
 import type { Job, NkerpDay, TourRow, TourSplit } from '../shared/types.ts';
 import { LIST_NAMES, NkerpError, rowsFromList, type ListName, type Nkerp } from './nkerp.ts';
 
@@ -35,6 +35,26 @@ export function splitTours(lists: Record<string, ListCache>, splits: TourSplit[]
     if (!row || pax(legs) !== row.pax || legs.some(l => !departures(l.date))) continue;
     set(was.date, departures(was.date)!.filter(r => r !== row));
     for (const leg of legs) set(leg.date, [...departures(leg.date)!, { ...row, ...leg }]);
+  }
+  return out;
+}
+
+/** What NKERP changed on these days since the last read, for the desk's activity list: new, gone, more or fewer pax, another time. */
+export function listChanges(before: Record<string, ListCache>, after: Record<string, ListCache>, days: string[]) {
+  const out: string[] = [];
+  for (const date of days) for (const list of ['arrival', 'departure'] as const) {
+    const key = `${date}/${list}`, was = before[key]?.rows[list], now = after[key]?.rows[list];
+    if (!was || !now) continue; // a first read is not a change
+    const left = [...was];
+    const name = (r: TourRow) => `${r.code} ${r.group} (${list} ${r.flight} ${date.slice(8)}/${date.slice(5, 7)}`;
+    for (const r of now) {
+      if (grounded({ ...r, type: list })) continue;
+      const i = left.findIndex(o => o.code === r.code && o.flight === r.flight);
+      const [o] = i < 0 ? [] : left.splice(i, 1);
+      if (!o) out.push(`New in NKERP: ${name(r)}, ${r.pax} pax)`);
+      else if (o.pax !== r.pax || o.time !== r.time) out.push(`Changed in NKERP: ${name(r)})${o.pax === r.pax ? '' : ` ${o.pax} → ${r.pax} pax`}${o.time === r.time ? '' : ` ${o.time} → ${r.time}`}`);
+    }
+    for (const o of left) if (!grounded({ ...o, type: list })) out.push(`Gone from NKERP: ${name(o)}, ${o.pax} pax)`);
   }
   return out;
 }
