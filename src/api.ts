@@ -1,6 +1,8 @@
-import type { AccountRow, Allocation, BoardState, Job, Settings } from '../shared/types.ts';
+import type { AccountRow, Allocation, BoardState, DeskFlight, Job, Settings, TourRow, TourSplit } from '../shared/types.ts';
 
 export interface RangeData { from: string; to: string; jobs: Job[]; allocations: Allocation[]; settings: Settings; rows: AccountRow[] }
+
+export type FoundTour = TourRow & { type: 'arrival' | 'departure' };
 
 /** The page's own build, and what to do when the server starts serving another one. */
 const BUILD = document.querySelector<HTMLMetaElement>('meta[name="build"]')?.content;
@@ -25,6 +27,9 @@ export const api = {
   save: (lines: Partial<Allocation>[]) => call<BoardState>('alloc', { lines }),
   complete: (key: string, date: string, done: boolean) => call<BoardState>('complete', { key, date, done }),
   cancelFlight: (key: string, cancelled: boolean) => call<BoardState>('cancel', { key, cancelled }),
+  tours: (codes: string[]) => call<{ rows: FoundTour[] }>(`tours?codes=${encodeURIComponent(codes.join(','))}`),
+  flight: (f: DeskFlight) => call<BoardState>('flight', f),
+  undoFlight: (undo: Pick<TourSplit, 'code' | 'type' | 'was'>) => call<BoardState>('flight', { undo }),
   daily: (key: string, patch: import('../shared/daily.ts').DailyFields) => call<BoardState>('daily', {key, ...patch}),
   order: (o: { date: string; lang: string; only?: string; text: string | null; base?: string }) => call<BoardState>('order', o),
   sent: (o: { date: string; lang: string; only?: string; text: string }) => call<BoardState>('order/sent', o),

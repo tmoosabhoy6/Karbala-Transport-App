@@ -17,6 +17,7 @@ export interface TourRow {
   flight: string;      // "G9 371", "NA" for no flight
   port: Port;
   transport: boolean;
+  moved?: TourSplit['was']; // the desk put it on this flight: where it was before, null when NKERP does not have the tour
 }
 
 export type JobType = 'arrival' | 'departure' | 'atrafK' | 'atrafB' | 'musayyab' | 'kn' | 'private';
@@ -111,11 +112,19 @@ export interface MovementTotal {
   noTransport?: number;
 }
 
-/** One NKERP departure row whose passengers now leave on several flights. */
+/** A tour the desk put on other flights than NKERP shows, or added because NKERP does not have it (was: null). */
 export interface TourSplit {
   code: string;
-  was: Pick<TourRow, 'date' | 'flight' | 'pax'>;
+  type?: 'arrival' | 'departure'; // absent on older records = departure
+  was: Pick<TourRow, 'date' | 'flight' | 'pax'> | null;
+  group?: string; // only for a tour NKERP does not have
   legs: Pick<TourRow, 'date' | 'time' | 'flight' | 'pax' | 'port'>[];
+}
+
+/** A flight typed by the desk, with the tours it takes from other flights or adds. */
+export interface DeskFlight extends Pick<TourRow, 'date' | 'time' | 'flight' | 'port'> {
+  type: 'arrival' | 'departure';
+  tours: { code: string; pax: number; was: TourSplit['was']; group?: string }[];
 }
 
 export type NkerpDay = Partial<Record<'arrival' | 'departure' | 'transfer', MovementTotal>>;

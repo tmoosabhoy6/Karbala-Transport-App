@@ -4,7 +4,7 @@ import { buildJobs, type Lists } from '../shared/barnamaj.ts';
 import { dailyJobs, grounded } from '../shared/daily.ts';
 import type { Allocation } from '../shared/types.ts';
 import { rowsFromList } from './nkerp.ts';
-import { readList, reconcile, splitTours, type ListCache } from './transport.ts';
+import { addFlight, readList, reconcile, splitTours, undoMove, type ListCache } from './transport.ts';
 
 const date = '2026-12-23', next = '2026-12-24';
 const raw = { TourId: 1, TourReferenceNo: 'TEST/1', OfficeName: 'Example', NoOfPax: 4, Transport: true,
@@ -97,6 +97,43 @@ test('a split tour leaves on each of its flights until NKERP changes the row', (
   assert.deepEqual([date, next].map(d => reconcile([date, next], lists, jobs)[d].departure!.dispatch), [8, 9]);
   assert.equal(cache[date + '/departure'].rows.departure!.length, 2);
   for (const was of [{ ...split.was, pax: 13 }, { ...split.was, flight: 'IA 1' }]) assert.deepEqual(splitTours(cache, [{ ...split, was }]), cache);
+});
+
+test('a flight added by the desk moves tours, whole or in part, adds missing ones, and gives way to NKERP', () => {
+  const [r] = rowsFromList('arrival', date, [raw]).arrival!;
+  const row = { ...r, code: '9', port: 'NA' as const, flight: 'QR 460', time: '21:05', pax: 4 };
+  const { cache } = plan({ arrival: [row, { ...r, code: '8', date: next, flight: 'QR 444', time: '10:15' }], transfer: [], departure: [{ ...r, code: '7', pax: 7 }] });
+  const was = { date, flight: 'QR 460', pax: 4 };
+  const to = { type: 'arrival' as const, date: next, flight: 'QR444', time: '10:15', port: 'BA' as const };
+  const on = (splits: Parameters<typeof splitTours>[1], day: string, type: 'arrival' | 'departure' = 'arrival', lists = cache) =>
+    splitTours(lists, splits)[`${day}/${type}`].rows[type]!.map(x => `${x.code} ${x.flight} ${x.pax}`);
+  const moved = addFlight(cache, [], { ...to, tours: [{ code: '9', pax: 4, was }, { code: '5', pax: 2, was: null, group: 'New' }] });
+  assert.deepEqual([on(moved, date), on(moved, next)], [[], ['8 QR 444 4', '9 QR 444 4', '5 QR 444 2']]);
+  const lists = splitTours(cache, moved);
+  const jobs = buildJobs({ arrival: [date, next].flatMap(d => lists[d + '/arrival'].rows.arrival!), departure: [], transfer: [] }, {}, {}, [], date, next);
+  assert.deepEqual(jobs.map(j => [j.key, j.pax, j.time]), [[`arrival|${next}|BA|QR 444`, 10, '10:15']]);
+  assert.equal(reconcile([next], lists, jobs)[next].arrival!.dispatch, 10);
+  // part of a tour, then the rest, then both back one at a time
+  const part = addFlight(cache, [], { ...to, tours: [{ code: '9', pax: 1, was }] });
+  assert.deepEqual([on(part, date), on(part, next)], [['9 QR 460 3'], ['8 QR 444 4', '9 QR 444 1']]);
+  const rest = { ...was, pax: 3 };
+  const all = addFlight(cache, part, { ...to, flight: 'G9 368', tours: [{ code: '9', pax: 3, was: rest }] });
+  assert.deepEqual([on(all, date), on(all, next)], [[], ['8 QR 444 4', '9 QR 444 1', '9 G9 368 3']]);
+  assert.deepEqual(undoMove(all, { code: '9', type: 'arrival', was: rest }), part);
+  assert.deepEqual(undoMove(part, { code: '9', type: 'arrival', was }), []);
+  // a leg of an older record, saved without a type, moves again
+  const leg = { time: '11:05', port: 'BA' as const, flight: 'G9 369' };
+  const old = { code: '7', was: { date, flight: 'XY 1', pax: 7 }, legs: [{ ...leg, date, pax: 5 }, { ...leg, date, flight: 'OV336', pax: 2 }] };
+  const again = addFlight(cache, [old], { ...leg, type: 'departure', date: next, tours: [{ code: '7', pax: 5, was: { date, flight: 'G9 369', pax: 5 } }] });
+  assert.deepEqual([on(again, date, 'departure'), on(again, next, 'departure')], [['7 OV336 2'], ['7 G9 369 5']]);
+  // NKERP caught up: nobody is counted twice
+  const fixed = { ...cache, [date + '/arrival']: { at: 2, rows: { arrival: [] } },
+    [next + '/arrival']: { at: 2, rows: { arrival: [{ ...row, ...to, flight: 'QR 444' }, { ...r, code: '5', date: next, pax: 3 }] } } };
+  assert.deepEqual(on(moved, next, 'arrival', fixed), ['9 QR 444 4', '5 XY 1 3']);
+  assert.throws(() => addFlight(cache, [], { ...to, tours: [{ code: '9', pax: 5, was }] }), /changed/);
+  assert.throws(() => addFlight(cache, [], { ...to, tours: [{ code: '9', pax: 4, was: null, group: 'x' }] }), /in NKERP/);
+  assert.throws(() => addFlight(cache, moved, { ...to, tours: [{ code: '9', pax: 4, was: { ...was, date: next, flight: 'QR 444' } }] }), /already/);
+  assert.throws(() => addFlight(cache, [], { ...to, date: '2027-03-01', tours: [{ code: '9', pax: 4, was }] }), /outside/);
 });
 
 test('confirm a drop, retain the prior list on disagreement and accept a confirmed cancellation', async () => {

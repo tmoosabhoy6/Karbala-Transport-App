@@ -147,6 +147,13 @@ export default function App() {
     },
     setTime: (key: string, time: string | null) => run(api.time(key, time)),
     cancelFlight: (key: string, cancelled: boolean) => run(api.cancelFlight(key, cancelled)),
+    addFlight: (f) => run(api.flight(f).then((next) => {
+      const is = (key: string) => key.startsWith(`${f.type}|${f.date}|${f.port}|`) && key.replace(/\s/g, '').endsWith(`|${f.flight.replace(/\s/g, '').toUpperCase()}`);
+      const job = next.jobs.find((j) => is(j.key) || j.daily?.joined?.some(is));
+      if (job) setPlace((p) => ({ ...p, date: job.date === next.today ? undefined : job.date, sel: job.key }));
+      return next;
+    })),
+    undoFlight: (move) => run(api.undoFlight(move)),
     sent: (o) => { api.sent(o).then(showBoard, () => { /* the order itself is not affected */ }); },
     setPickup: (key: string, time: string) => run(api.daily(key, { pickup: time })),
   }), [run, flash, lang, showBoard]);

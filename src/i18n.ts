@@ -58,6 +58,9 @@ const en = {
   amirPer: 'USD per vehicle', amirRates: 'مع زيارة الامير per vehicle (USD)',
   orderEdited: 'Edited by hand', orderStale: 'The bookings changed after this message was edited.', orderReset: 'Rebuild from bookings',
   orderHelp: 'Type in the message to change it. Your wording is saved for this day.',
+  addFlight: { arrival: 'Add arrival flight', departure: 'Add departure flight' }, addFlightHelp: 'For last-minute changes that are not in NKERP yet. Once NKERP is corrected, it takes over by itself.',
+  flightDate: 'Flight date', airport: 'Airport', tourIdsPh: 'e.g. 3892, 3135', wasOn: (f: string, d: string) => `Move from ${f}, ${d}`, movedFrom: (f: string, d: string) => `moved here from ${f}, ${d}`,
+  notInNkerp: 'added by the desk, not in NKERP', newTour: 'Not in NKERP. Type the group and pax.', pickRow: 'Tick the passengers who take this flight.',
 };
 
 type Strings = typeof en;
@@ -117,6 +120,9 @@ const ar: Strings = {
   amirPer: 'دولار للمركبة', amirRates: 'مع زيارة الامير للمركبة (دولار)',
   orderEdited: 'معدّل يدوياً', orderStale: 'تغيّرت الحجوزات بعد تعديل هذه الرسالة.', orderReset: 'إعادة الإنشاء من الحجوزات',
   orderHelp: 'اكتب في الرسالة لتعديلها. يُحفظ تعديلك لهذا اليوم.',
+  addFlight: { arrival: 'إضافة رحلة وصول', departure: 'إضافة رحلة مغادرة' }, addFlightHelp: 'للتغييرات الأخيرة التي لم تصل إلى NKERP بعد. عند تصحيح NKERP تُعتمد بياناته تلقائياً.',
+  flightDate: 'تاريخ الرحلة', airport: 'المطار', tourIdsPh: 'مثال 3892, 3135', wasOn: (f, d) => `نقل من ${f}، ${d}`, movedFrom: (f, d) => `نُقلت من ${f}، ${d}`,
+  notInNkerp: 'أضافها المكتب وليست في NKERP', newTour: 'غير موجودة في NKERP. اكتب المجموعة والعدد.', pickRow: 'اختر الركاب المسافرين على هذه الرحلة.',
 };
 
 export const STRINGS = { en, ar };

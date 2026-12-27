@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { AMIR_AR } from '../shared/accounts.ts';
 import { ampm, carried, defaultNida, lineView, parseClock } from '../shared/barnamaj.ts';
 import { DRIVERS, PROGRAMS, VEHICLES, listPrice, type DriverId, type ProgramId, type VehicleId } from '../shared/catalog.ts';
-import type { Allocation, Job, Settings } from '../shared/types.ts';
+import type { Allocation, DeskFlight, Job, Settings, TourSplit } from '../shared/types.ts';
 import { dName, dNameEn, pName, useT, vName } from './i18n.ts';
 import { Icon, type IconName } from './icons.tsx';
 import { clock, cx, dayMonth, flightDay, fmt, googleFlightUrl, span, weekday } from './util.ts';
@@ -16,6 +16,8 @@ export interface Actions {
   setTime: (key: string, time: string | null) => Promise<boolean>;
   cancelFlight: (key: string, cancelled: boolean) => Promise<boolean>;
   setPickup: (key: string, time: string) => Promise<boolean>;
+  addFlight: (f: DeskFlight) => Promise<boolean>;
+  undoFlight: (move: Pick<TourSplit, 'code' | 'type' | 'was'>) => Promise<boolean>;
   /** Remember the order as it was copied or opened in WhatsApp. */
   sent: (o: { date: string; lang: string; only?: string; text: string }) => void;
 }
@@ -199,6 +201,12 @@ export function JobDetail({ jobs, job, allocs, settings, actions, onClose }: { j
               </span>
             ))}
           </div>
+          {job.tours.filter((tr) => tr.moved !== undefined && !(tr.moved?.date === tr.date && tr.moved.flight === tr.flight)).map((tr, i) => (
+            <p className="detail-note" key={i}>
+              <span><b>{tr.code}</b> · {tr.moved ? t.movedFrom(tr.moved.flight, dayMonth(tr.moved.date, lang)) : t.notInNkerp}</span>
+              <button type="button" className="btn btn-sm" onClick={() => actions.undoFlight({ code: tr.code, type: job.type as 'arrival', was: tr.moved! })}>{t.undo}</button>
+            </p>
+          ))}
         </div>
       )}
       {job.section === 'airport' && !job.cancelled && <CancelFlight job={job} booked={mine.length > 0} actions={actions} />}

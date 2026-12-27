@@ -1,6 +1,6 @@
 import type { Lists } from '../shared/barnamaj.ts';
 import { dispatchPax, grounded } from '../shared/daily.ts';
-import type { Job, NkerpDay, TourRow, TourSplit } from '../shared/types.ts';
+import type { DeskFlight, Job, NkerpDay, TourRow, TourSplit } from '../shared/types.ts';
 import { LIST_NAMES, NkerpError, rowsFromList, type ListName, type Nkerp } from './nkerp.ts';
 
 export interface ListCache { rows: Partial<Lists>; at: number; error?: string }
@@ -21,22 +21,57 @@ export async function readList(client: Pick<Nkerp, 'list'>, list: ListName, date
 }
 
 /**
- * Put a split tour's passengers on the flights they really take. A split applies only while NKERP still
- * holds the exact row it replaced, so a correction made in NKERP takes over without counting anyone twice.
+ * Put tours on the flights they really take. A move applies only while NKERP still holds the exact row it replaced,
+ * and an added tour only until NKERP has it, so a correction made in NKERP takes over without counting anyone twice.
+ * Moves run in order: a later one can start from where an earlier one put the tour.
  */
 export function splitTours(lists: Record<string, ListCache>, splits: TourSplit[]) {
   const out = { ...lists };
-  const departures = (date: string) => out[`${date}/departure`]?.rows.departure;
-  const set = (date: string, departure: TourRow[]) => {
-    out[`${date}/departure`] = { ...out[`${date}/departure`], rows: { departure } };
-  };
-  for (const { code, was, legs } of splits) {
-    const row = departures(was.date)?.find(r => r.code === code && r.flight === was.flight && r.pax === was.pax);
-    if (!row || pax(legs) !== row.pax || legs.some(l => !departures(l.date))) continue;
-    set(was.date, departures(was.date)!.filter(r => r !== row));
-    for (const leg of legs) set(leg.date, [...departures(leg.date)!, { ...row, ...leg }]);
+  for (const { code, type = 'departure', was, group = '', legs } of splits) {
+    const rows = (date: string) => out[`${date}/${type}`]?.rows[type];
+    const set = (date: string, next: TourRow[]) => { out[`${date}/${type}`] = { ...out[`${date}/${type}`], rows: { [type]: next } }; };
+    const row = was ? rows(was.date)?.find(r => r.code === code && r.flight === was.flight && r.pax === was.pax)
+      : inNkerp(lists, type, code) ? undefined
+      : { tourId: 0, code, ref: code, office: group, group, leader: '', transport: true };
+    if (!row || (was && pax(legs) !== was.pax) || legs.some(l => !rows(l.date))) continue;
+    if (was) set(was.date, rows(was.date)!.filter(r => r !== row));
+    for (const leg of legs) set(leg.date, [...rows(leg.date)!, { ...row, ...leg, moved: was }]);
   }
   return out;
+}
+
+const inNkerp = (lists: Record<string, ListCache>, type: 'arrival' | 'departure', code: string) =>
+  Object.values(lists).flatMap(l => l.rows[type] ?? []).find(r => r.code === code);
+
+const squash = (flight: string) => flight.replace(/\s/g, '');
+const sameMove = (a: TourSplit, b: Pick<TourSplit, 'code' | 'type' | 'was'>) => a.code === b.code
+  && (a.type ?? 'departure') === (b.type ?? 'departure')
+  && a.was?.date === b.was?.date && a.was?.flight === b.was?.flight && a.was?.pax === b.was?.pax;
+
+/** Take one move back: the tour returns to the flight it was on before. */
+export const undoMove = (splits: TourSplit[], move: Pick<TourSplit, 'code' | 'type' | 'was'>) => splits.filter(s => !sameMove(s, move));
+
+/** The desk's moves with one more flight: each tour comes off the flight it was on, or is added when NKERP does not have it. */
+export function addFlight(lists: Record<string, ListCache>, splits: TourSplit[], { type, date, time, port, tours, ...f }: DeskFlight): TourSplit[] {
+  const there = splitTours(lists, splits)[`${date}/${type}`]?.rows[type];
+  if (!there) throw new Error(`${date} is outside the days on the board`);
+  // Written the way the tours already on it have it, so they stay one flight.
+  const flight = there.find(r => r.port === port && squash(r.flight) === squash(f.flight))?.flight ?? f.flight.replace(/^([A-Z0-9]{2})(?=\d)/, '$1 ');
+  for (const { code, pax: n, was, group } of tours) {
+    const move: TourSplit = { code, type, was: null, group, legs: [{ date, time, flight, pax: n, port }] };
+    if (was) {
+      const row = splitTours(lists, splits)[`${was.date}/${type}`]?.rows[type]?.find(r => r.code === code && r.flight === was.flight && r.pax === was.pax);
+      if (!row || n > row.pax) throw new Error(`Tour ${code} changed. Look it up again.`);
+      if (row.date === date && row.flight === flight && row.port === port) throw new Error(`Tour ${code} is already on ${flight}`);
+      move.was = { date: row.date, flight: row.flight, pax: row.pax };
+      if (n < row.pax) move.legs.push({ date: row.date, time: row.time, flight: row.flight, pax: row.pax - n, port: row.port });
+    } else {
+      const row = inNkerp(lists, type, code);
+      if (row) throw new Error(`Tour ${code} is in NKERP on ${row.flight} ${row.date}. Look it up again.`);
+    }
+    splits = [...undoMove(splits, move), move];
+  }
+  return splits;
 }
 
 /** What NKERP changed on these days since the last read, for the desk's activity list: new, gone, more or fewer pax, another time. */

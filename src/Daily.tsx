@@ -9,6 +9,7 @@ import { useT, vName } from './i18n.ts';
 import { Icon } from './icons.tsx';
 import { cx, dayMonth, flightDay, weekday } from './util.ts';
 import { Signatures } from './Signatures.tsx';
+import { NEW_FLIGHT } from './Board.tsx';
 import { DispatchBreakdown, DispatchTotal } from './Movement.tsx';
 
 type Save = (key: string, fields: DailyFields) => Promise<boolean>;
@@ -99,6 +100,7 @@ export function Daily({ board, date, sel, select, save }: {
             </tbody>
           </table>
         </div>
+        <button type="button" className="btn btn-add no-print" onClick={() => select(NEW_FLIGHT[kind])}><Icon name="plus" size={16} /> {t.addFlight[kind]}</button>
       </section>;
     })}
     <Signatures/>

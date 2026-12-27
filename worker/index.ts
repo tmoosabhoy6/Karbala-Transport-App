@@ -9,13 +9,13 @@ import { assignLoads, dailyJobs, canJoin, followDeparture, grounded, movementTim
 import { returnQuantities } from '../shared/airport.ts';
 import { validFaiz } from '../shared/faiz.ts';
 import { accountRows } from '../shared/accounts.ts';
-import { addDays, buildJobs, DEFAULT_SETTINGS, lineView, type Lists } from '../shared/barnamaj.ts';
+import { addDays, buildJobs, DEFAULT_SETTINGS, lineView, normFlight, type Lists } from '../shared/barnamaj.ts';
 import { driver, DRIVERS, PROGRAMS, vehicle, VEHICLES } from '../shared/catalog.ts';
-import type { Allocation, BoardState, Job, KrbDay, OrderEdit, OrderSent, Settings, SyncEvent, SyncStatus, TourSplit } from '../shared/types.ts';
+import type { Allocation, BoardState, DeskFlight, Job, KrbDay, OrderEdit, OrderSent, Settings, SyncEvent, SyncStatus, TourSplit } from '../shared/types.ts';
 import { Sheets } from './google.ts';
 import { headingRows, KRB_TAB, parseKrb } from './krb.ts';
 import { LIST_NAMES, Nkerp, type ListName } from './nkerp.ts';
-import { listChanges, readList, reconcile, splitTours, type ListCache } from './transport.ts';
+import { addFlight, listChanges, readList, reconcile, splitTours, undoMove, type ListCache } from './transport.ts';
 import { EMPTY_SHEET, ensureLayout, writeAll, type SheetMemory } from './sheet.ts';
 // @ts-expect-error: a Text module (wrangler rule), the built web app
 import APP from '../dist/app.html';
@@ -522,20 +522,38 @@ export class Transport extends DurableObject<Env> {
       after();
       return reply();
     }
-    if (path === 'split' && req.method === 'POST') {
-      // A tour whose passengers were moved to different flights. No legs = back to NKERP's single row.
-      const { code, was, legs } = body as TourSplit;
-      const flight = (f: unknown) => typeof f === 'string' && /^[A-Z0-9][A-Z0-9 ]{1,15}$/.test(f);
-      if (typeof code !== 'string' || !was || !isDate(was.date) || !flight(was.flight) || !Array.isArray(legs) || legs.length > 10
-        || !legs.every(l => l && isDate(l.date) && flight(l.flight) && CLOCK.test(l.time)
-          && ['BA','NA'].includes(l.port) && Number.isSafeInteger(l.pax) && l.pax > 0)) return json({ error: 'Invalid split' }, 400);
-      const others = this.get<TourSplit[]>('splits', []).filter(s => s.code !== code || s.was.date !== was.date || s.was.flight !== was.flight);
-      const row = this.get<Record<string, ListCache>>('lists', {})[`${was.date}/departure`]?.rows.departure?.find(r => r.code === code && r.flight === was.flight);
-      if (legs.length && (!row || legs.reduce((n, l) => n + l.pax, 0) !== row.pax)) return json({ error: 'The flights must add up to the tour in NKERP' }, 400);
-      const split = legs.length ? [{ code, was: { date: was.date, flight: was.flight, pax: row!.pax },
-        legs: legs.map(({ date, time, flight, pax, port }) => ({ date, time, flight, pax, port })) }] : [];
-      this.put('splits', [...others, ...split]);
-      this.log('info', legs.length ? `${code} split: ${legs.map(l => `${l.pax} pax ${l.flight} ${l.date}`).join(', ')}` : `${code} back on ${was.flight}`);
+    if (path === 'tours' && req.method === 'GET') {
+      // Every flight these tours are on, including those the board leaves out (Safwan, grounded flights).
+      const codes = (url.searchParams.get('codes') ?? '').split(',');
+      const lists = Object.values(this.flights());
+      return json({ rows: (['arrival', 'departure'] as const).flatMap(type =>
+        lists.flatMap(l => l.rows[type] ?? []).filter(r => codes.includes(r.code)).map(r => ({ ...r, type }))) });
+    }
+    if (path === 'flight' && req.method === 'POST') {
+      // A flight typed by the desk with the tours on it, or `undo`: one tour back where it was.
+      const { undo, type, date, time, port, tours } = body;
+      const count = (n: unknown) => Number.isSafeInteger(n) && (n as number) > 0;
+      const text = (s: unknown, max: number) => typeof s === 'string' && s.trim().length > 0 && s.length <= max;
+      const flight = typeof body.flight === 'string' ? normFlight(body.flight) : '';
+      if (!undo && (!['arrival', 'departure'].includes(type) || !isDate(date) || !/^[A-Z0-9]{2} ?\d[A-Z0-9 ]{0,12}$/.test(flight)
+        || typeof time !== 'string' || !CLOCK.test(time) || !['BA', 'NA'].includes(port) || !Array.isArray(tours) || !tours.length || tours.length > 30
+        || !tours.every(x => x && text(x.code, 20) && count(x.pax) && (x.was ? isDate(x.was.date) && text(x.was.flight, 40) && count(x.was.pax) : text(x.group, 60))))) {
+        return json({ error: 'Check the flight, time and tours' }, 400);
+      }
+      if (!undo && grounded({ type, date, port, flight })) return json({ error: 'Iraqi Airways arrivals into Najaf are left out of the app' }, 400);
+      const lists = this.get<Record<string, ListCache>>('lists', {}), splits = this.get<TourSplit[]>('splits', []);
+      let next: TourSplit[];
+      try { next = undo ? undoMove(splits, undo) : addFlight(lists, splits, { type, date, time, port, flight, tours }); }
+      catch (e) { return json({ error: (e as Error).message }, 409); }
+      // A flight left without passengers goes off the board, and its vehicles would stay booked unseen.
+      const from = addDays(today(), -PAST_DAYS), to = addDays(today(), this.settings().daysAhead + 1);
+      const flights = (s: TourSplit[]) => new Set(this.schedule(from, to, splitTours(lists, s)).filter(j => j.section === 'airport').map(j => j.key));
+      const was = flights(splits), now = flights(next);
+      const stranded = this.allocs().find(a => was.has(a.job) && !now.has(a.job));
+      if (stranded) return json({ error: `Cancel the vehicles on ${stranded.job.split('|')[3]} first` }, 409);
+      this.put('splits', next);
+      this.log('info', undo ? `${undo.code} ${undo.was ? `put back on ${undo.was.flight} ${undo.was.date}` : 'removed, it was added by the desk'}`
+        : `${flight} on ${date}: ${(tours as DeskFlight['tours']).map(x => `${x.code} ${x.pax} pax${x.was ? ` from ${x.was.flight} ${x.was.date}` : ''}`).join(', ')}`);
       this.snapshot();
       after();
       return reply();

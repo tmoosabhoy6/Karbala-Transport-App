@@ -6,6 +6,7 @@ import { whatsapp } from '../shared/accounts.ts';
 import { ampm, lineView } from '../shared/barnamaj.ts';
 import { DRIVERS } from '../shared/catalog.ts';
 import type { BoardState, Job, NkerpDay } from '../shared/types.ts';
+import { AddFlight } from './AddFlight.tsx';
 import { CopyButton, Ring } from './fx.tsx';
 import { DispatchBreakdown, DispatchTotal } from './Movement.tsx';
 import { useT, type Lang } from './i18n.ts';
@@ -17,6 +18,7 @@ import { cx, fmt } from './util.ts';
 export type Tab = 'today' | 'followup' | 'airport' | 'departures' | 'atraf' | 'subvenue' | 'private' | 'accounts' | 'faiz';
 export const NEW_PRIVATE = 'new:private';
 export const NEW_MUSAYYAB = 'new:musayyab';
+export const NEW_FLIGHT = { arrival: 'new:arrival', departure: 'new:departure' };
 
 const byTime = (a: Job, b: Job) => Number(!!a.cancelled) - Number(!!b.cancelled) || inOrder(a, b);
 export const dayJobs = (b: BoardState, date: string) => b.jobs.filter((j) => j.date === date);
@@ -90,11 +92,12 @@ export function BoardView({ tab, b, date, sel, onSelect, actions }: { actions: A
   const jobs = dayJobs(b, date).sort(byTime);
   const of = (...types: string[]) => jobs.filter((j) => types.includes(j.type));
   const upcoming = (type: string) => b.jobs.filter((j) => j.type === type && j.date > date).sort((x, y) => x.date.localeCompare(y.date) || byTime(x, y)).slice(0, 12);
+  const addFlight = (type: 'arrival' | 'departure') => <button type="button" className={cx('btn btn-add', sel === NEW_FLIGHT[type] && 'on')} onClick={() => onSelect(NEW_FLIGHT[type])}><Icon name="plus" size={16} /> {t.addFlight[type]}</button>;
   let lanes: LaneDef[] = [];
   if (tab === 'today') {
     lanes = [
-      { id: 'arr', title: t.arrivals, icon: 'land', tone: 'arr', list: 'arrival', jobs: of('arrival') },
-      { id: 'dep', title: t.departures, icon: 'takeoff', tone: 'dep', list: 'departure', jobs: of('departure') },
+      { id: 'arr', title: t.arrivals, icon: 'land', tone: 'arr', list: 'arrival', jobs: of('arrival'), after: addFlight('arrival') },
+      { id: 'dep', title: t.departures, icon: 'takeoff', tone: 'dep', list: 'departure', jobs: of('departure'), after: addFlight('departure') },
       { id: 'other', title: `${t.section.atraf} · ${t.section.subvenue} · ${t.section.private}`, icon: 'dome', tone: 'atr', jobs: of('atrafK', 'atrafB', 'musayyab', 'kn', 'private') },
     ];
   } else if (tab === 'atraf') {
@@ -144,6 +147,9 @@ export function Inspector({ tab, b, date, sel, onSelect, actions, flash }: {
         <span><small>{t.nextOpen} · {open.length}</small><b>{ampm(jobTime(next)) || '—'} · {jobTitle(next, t)}</b></span><i>{next.pax} {t.pax}</i><Icon name="right" size={18} className="flip-x" />
       </button>}
     </div>;
+  }
+  if (sel === NEW_FLIGHT.arrival || sel === NEW_FLIGHT.departure) {
+    return <div className="insp-in" key={`${sel}-${date}`}><AddFlight type={sel === NEW_FLIGHT.arrival ? 'arrival' : 'departure'} b={b} date={date} actions={actions} onClose={() => onSelect(null)} /></div>;
   }
   if (sel === NEW_MUSAYYAB || sel === NEW_PRIVATE || (tab === 'private' && !sel)) {
     const musayyab = sel === NEW_MUSAYYAB;

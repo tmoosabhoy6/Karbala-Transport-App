@@ -923,3 +923,10 @@ body { background: var(--ground); }
   .follow-flight { grid-area: 2 / 2; font-size: 13px; }
   .follow-done { grid-area: 1 / 3 / 3; }
 }
+
+/* a flight added by the desk */
+.add-flight { display: flex; flex-direction: column; gap: 14px; padding-top: 14px; }
+.add-tour { display: grid; grid-template-columns: minmax(0, 1fr) 84px; gap: 12px; align-items: end; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; }
+.add-tour > label:first-child:not(.field) { display: flex; gap: 10px; align-items: center; align-self: center; cursor: pointer; }
+.add-tour small { display: block; color: var(--ink-3); }
+.add-tour input:not([type=checkbox]) { width: 100%; }
