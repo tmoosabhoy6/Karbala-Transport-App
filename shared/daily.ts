@@ -1,4 +1,4 @@
-import { carried, defaultVehicle } from './barnamaj.ts';
+import { addDays, carried, defaultVehicle } from './barnamaj.ts';
 import { OVER } from './najaf.ts';
 import type { Allocation, Job, TourRow } from './types.ts';
 import type { VehicleId } from './catalog.ts';
@@ -26,6 +26,9 @@ export const jobTime = (j: Job) => j.type === 'arrival' ? j.time : j.daily?.pick
 /** A 23:10 departure with a typed 00:00 pickup leaves after midnight. */
 export const overnight = (j: Job, time = jobTime(j)) =>
   Boolean(j.type === 'departure' && time && time < '06:00' && j.time && j.time >= '18:00');
+/** The other way round: a 00:10 departure with a typed 23:30 pickup leaves the evening before, and dailyJobs puts it on that day. */
+const eveningBefore = (j: Job) =>
+  Boolean(j.type === 'departure' && j.daily?.pickup && j.daily.pickup >= '18:00' && j.time && j.time < '06:00');
 /** Jobs in the order their vehicles go, those without a time last. */
 export const byTime = (a: Job, b: Job) => {
   const at = (j: Job) => Number(overnight(j)) + (jobTime(j) || '99');
@@ -33,7 +36,7 @@ export const byTime = (a: Job, b: Job) => {
 };
 
 export const movementTime = (j: Job) =>
-  Date.parse(`${j.date}T${j.time}:00Z`) / 60000;
+  Date.parse(`${eveningBefore(j) ? addDays(j.date, 1) : j.date}T${j.time}:00Z`) / 60000;
 
 function eligible(j: Job) {
   return !j.cancelled && j.type === 'departure' && (j.port === 'NA' || j.port === 'BA')
@@ -91,7 +94,7 @@ export function dailyJobs(all: Job[], fields: Record<string, DailyFields>, lines
       daily: { ...daily, joined: others.map(j=>j.key),
         accommodation: daily?.accommodation ?? join(all.map(j=>fields[j.key]?.accommodation ?? '')) },
     };
-  });
+  }).map(j => eveningBefore(j) ? { ...j, date: addDays(j.date, -1) } : j);
 }
 
 export const seats = (job: Job, id: VehicleId) =>

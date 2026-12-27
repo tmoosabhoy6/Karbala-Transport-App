@@ -77,6 +77,19 @@ test('flights consolidate; departures leave 7h (Baghdad) / 5h (Najaf) before, on
   assert.equal(resolved[0].needsTime, false);
 });
 
+test('from 28/12/2026 departures leave 6h (Baghdad) / 4.5h (Najaf) before, and earlier flights keep 7h / 5h', () => {
+  const leaves = (date: string, port: 'BA' | 'NA', time: string) => {
+    const [j] = buildJobs({ arrival: [], transfer: [], departure: [row({ date, port, time })] }, {}, {}, [], '2026-12-26', '2026-12-29');
+    return [j.date, j.time];
+  };
+  assert.deepEqual(leaves('2026-12-28', 'BA', '16:40'), ['2026-12-28', '10:40']);
+  assert.deepEqual(leaves('2026-12-28', 'NA', '10:10'), ['2026-12-28', '05:40']);
+  assert.deepEqual(leaves('2026-12-28', 'BA', '04:20'), ['2026-12-27', '22:20']);
+  assert.deepEqual(leaves('2026-12-28', 'NA', '03:30'), ['2026-12-27', '23:00']);
+  assert.deepEqual(leaves('2026-12-27', 'BA', '16:30'), ['2026-12-27', '09:30']);
+  assert.deepEqual(leaves('2026-12-27', 'NA', '14:45'), ['2026-12-27', '09:45']);
+});
+
 test('a departure still waiting for its flight time is on the day it would leave, not the day of the flight', () => {
   const day = '2026-12-25', next = '2026-12-26';
   const rows = (flight: string, port: 'BA' | 'NA', ...times: string[]) =>

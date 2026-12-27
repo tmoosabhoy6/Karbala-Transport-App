@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { accountRows, whatsapp } from './accounts.ts';
+import { airportRun } from './airport.ts';
 import { buildJobs, DEFAULT_SETTINGS, lineView } from './barnamaj.ts';
 import { assignLoads, canJoin, dailyJobs, dispatchPax, followDeparture, openTours, remainingSeats, seats } from './daily.ts';
 import { faizCells, faizHeaders, faizTotal, validFaiz } from './faiz.ts';
@@ -101,6 +102,20 @@ test('booked vehicles move with a departure whose flight time moves it to anothe
   assert.equal(followDeparture(later,lines,'2026-12-19'),false,'accounts of days already worked stay put');
   assert.equal(line.date,'2026-12-17');
   assert.equal(followDeparture({...a,date:'2026-12-18'},[other],date),false,'arrivals and other jobs keep their day');
+});
+
+test('a pickup typed before midnight puts a departure worked out for after it on the evening before',()=>{
+  const flight = (name:string,time:string) => ({...tour,date:'2026-12-31',flight:name,time});
+  const raw = buildJobs({arrival:[],departure:[flight('RJ 819','06:20'),flight('TK 803','06:30')],transfer:[]},{},{},[],'2026-12-30','2026-12-31');
+  const [rj,tk] = raw, apart = {[tk.key]:{joined:[]}};
+  const on = (pickup:string) => dailyJobs(raw,{...apart,[rj.key]:{joined:[],pickup}}).find(j=>j.key===rj.key)!;
+  assert.deepEqual([rj.date,rj.time],['2026-12-31','00:20']);
+  assert.deepEqual(['','00:45','23:30'].map(p=>on(p).date),['2026-12-31','2026-12-31','2026-12-30']);
+  assert.equal(airportRun(on('23:30'))!.spare,260); // 23:30 + 2.5 h, flight 06:20
+  assert.ok(canJoin(on('23:30'),tk),'it can still travel with a flight ten minutes later');
+  const line = {...bus,job:rj.key,date:rj.date};
+  assert.equal(followDeparture(on('23:30'),[line],'2026-12-27'),true);
+  assert.match(whatsapp('2026-12-30',[on('23:30')],[line],DEFAULT_SETTINGS,'en'),/11:30 PM/);
 });
 
 test('Faiz has zero hire and charges operating costs exactly once including Nida and taxi',()=>{

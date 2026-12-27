@@ -1,7 +1,7 @@
 /**
  * The Karbala Daily Barnamaj logic (from the Barnamaj Transformer), applied to live NKERP rows:
  * group names, flight consolidation, conflicting times, departure out timing and Karbala → Najaf sub-venue totals.
- * Changes from the Transformer, as the desk asked: Najaf departures leave 5 hours before the flight (was 6),
+ * Changes from the Transformer, as the desk asked: departures leave at the hours in leadHours,
  * Safwan is handled externally, and a departure sits on the day it leaves Karbala.
  */
 import { airportVehicle, AMIR, AMMAR_PRICES, NIDA, isBigVehicle, listPrice, type ProgramId, type VehicleId } from './catalog.ts';
@@ -83,8 +83,11 @@ export function parseClock(input: string): string | null {
   return null;
 }
 
-/** Hours before the flight that a departure leaves Karbala: Baghdad 7, Najaf 5. */
-export const leadHours = (port: Port) => (port === 'BA' ? 7 : port === 'NA' ? 5 : 0);
+/** Hours before the flight that a departure leaves Karbala: Baghdad 6, Najaf 4.5. Flights before 28/12/2026 keep the 7 and 5 they were worked with. */
+export const leadHours = (port: Port, flightDate: string) => {
+  const now = flightDate >= '2026-12-28';
+  return port === 'BA' ? (now ? 6 : 7) : port === 'NA' ? (now ? 4.5 : 5) : 0;
+};
 
 /* ---------------- routes and defaults ---------------- */
 
@@ -165,7 +168,7 @@ function consolidate(kind: 'arrival' | 'departure', rows: TourRow[], times: Reco
     else {
       // Vehicles leave hours before the flight, so an early flight belongs to the evening before. While NKERP's times
       // disagree the hour stays open, and the departure waits on the first day it could still leave.
-      const leaves = (job.flightTime ? [job.flightTime] : distinct).map((t) => shift(date, t, -leadHours(port) * 60));
+      const leaves = (job.flightTime ? [job.flightTime] : distinct).map((t) => shift(date, t, -leadHours(port, date) * 60));
       const out = leaves.find((x) => x.date >= today) ?? leaves.at(-1);
       if (out) job.date = out.date;
       if (out && job.flightTime) job.time = out.time;
