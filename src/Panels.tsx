@@ -174,7 +174,7 @@ export function LogPanel({ log, onClose }: { log: SyncEvent[]; onClose: () => vo
 
 /* ---------------- Haji Ammar's prices ---------------- */
 
-const PRICED: VehicleId[] = ['bus', 'coaster28', 'coaster', 'hiace', 'staria', 'tahoe', 'carnival', 'tucson', 'taxi'];
+const PRICED: VehicleId[] = ['bus55', 'bus', 'coaster28', 'coaster', 'hiace', 'staria', 'tahoe', 'carnival', 'tucson', 'taxi'];
 
 export function PricesPanel({ board, onClose: close, save }: { board: BoardState; onClose: () => void; save: (s: Record<string, unknown>) => Promise<boolean> }) {
   const { t, lang } = useT();
@@ -220,7 +220,7 @@ export function PricesPanel({ board, onClose: close, save }: { board: BoardState
       <div className="field nida-rates">
         <span>{t.nidaRates}</span>
         <div className="f-row">
-          {(['bus', 'coaster28', 'coaster'] as VehicleId[]).map((v) => (
+          {(['bus55', 'bus', 'coaster28', 'coaster'] as VehicleId[]).map((v) => (
             <label className="field" key={v}>
               <span>{lang === 'ar' ? VEHICLES.find((x) => x.id === v)!.ar : VEHICLES.find((x) => x.id === v)!.en}</span>
               <input inputMode="numeric" value={fmt(nida[v] ?? 0)} onChange={(e) => setNida((n) => ({ ...n, [v]: Number(e.target.value.replace(/\D/g, '')) || 0 }))} />
@@ -231,7 +231,7 @@ export function PricesPanel({ board, onClose: close, save }: { board: BoardState
       <div className="field nida-rates">
         <span>{t.amirRates}</span>
         <div className="f-row">
-          {(['bus', 'coaster28', 'coaster'] as VehicleId[]).map((v) => (
+          {(['bus55', 'bus', 'coaster28', 'coaster'] as VehicleId[]).map((v) => (
             <label className="field" key={v}>
               <span>{lang === 'ar' ? VEHICLES.find((x) => x.id === v)!.ar : VEHICLES.find((x) => x.id === v)!.en}</span>
               <input inputMode="numeric" aria-label={`${AMIR_AR} ${v}`} value={fmt(amir[v] ?? 0)} onChange={(e) => setAmir((n) => ({ ...n, [v]: Number(e.target.value.replace(/\D/g, '')) || 0 }))} />

@@ -32,8 +32,8 @@ export function SubvenuePlan({ job, b, actions, onEdit }: { job: Job; b: BoardSt
   const tours = open.map(({ code, group, pax }) => ({ code, group, pax }));
   const booked = new Map<string, Load['vehicle']>();
   for (const a of mine) {
-    if (!['bus', 'coaster', 'coaster28'].includes(a.vehicle)) continue;
-    for (const x of job.tours) if (a.tours?.includes(x.code)) booked.set(groupKey(x.group), a.vehicle === 'bus' ? 'bus' : 'coaster');
+    if (!['bus55', 'bus', 'coaster', 'coaster28'].includes(a.vehicle)) continue;
+    for (const x of job.tours) if (a.tours?.includes(x.code)) booked.set(groupKey(x.group), a.vehicle.startsWith('bus') ? 'bus' : 'coaster');
   }
   tours.sort((a, b) => a.code.localeCompare(b.code));
   return <>

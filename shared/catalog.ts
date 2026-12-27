@@ -1,9 +1,9 @@
 /**
  * Vehicles, drivers, programs and Haji Ammar's price list (شركة الروضتين لنقل المسافرين, 2026).
- * Prices are per vehicle in thousands of IQD, exactly as printed on the list. Every other driver is priced by hand.
+ * Prices are per vehicle in thousands of IQD, exactly as printed on the list. The 55-seat bus is not on it. Every other driver is priced by hand.
  */
 
-export type VehicleId = 'bus' | 'coaster28' | 'coaster' | 'hiace' | 'staria' | 'tahoe' | 'carnival' | 'tucson' | 'taxi';
+export type VehicleId = 'bus55' | 'bus' | 'coaster28' | 'coaster' | 'hiace' | 'staria' | 'tahoe' | 'carnival' | 'tucson' | 'taxi';
 export type DriverId = 'faiz' | 'ammar' | 'abuali' | 'ayad' | 'safa' | 'sayyidmuhammad' | 'abuhassan' | 'abuibrahim';
 export type ProgramId =
   | 'atraf' | 'musayyab' | 'najafDrop' | 'najafReturn' | 'ziyaratNajafAirport' | 'najafKufa'
@@ -15,6 +15,7 @@ export interface Driver { id: DriverId; en: string; ar: string; defaultPrices: b
 export interface Program { id: ProgramId; en: string; ar: string }
 
 export const VEHICLES: Vehicle[] = [
+  { id: 'bus55', en: 'Bus 55', ar: 'باص ٥٥', seats: 55, sheet: 'BUS 55' }, // before Bus: seatsOf takes the first name that fits
   { id: 'bus', en: 'Bus', ar: 'باص', seats: 50, sheet: 'BUS' },
   { id: 'coaster28', en: 'Coaster 28', ar: 'كوستر ٢٨', seats: 28, sheet: 'COASTER 28' },
   { id: 'coaster', en: 'Coaster', ar: 'كوستر', seats: 21, sheet: 'COASTER' },
@@ -28,13 +29,13 @@ export const VEHICLES: Vehicle[] = [
 
 // Full luggage on airport runs.
 export const LUGGAGE: Record<VehicleId, number> = {
-  bus: 50, coaster28: 18, coaster: 9, hiace: 7, staria: 5, tahoe: 4, carnival: 4, tucson: 3, taxi: 3,
+  bus55: 55, bus: 50, coaster28: 18, coaster: 9, hiace: 7, staria: 5, tahoe: 4, carnival: 4, tucson: 3, taxi: 3,
 };
 
 export function airportVehicle(pax: number): VehicleId {
-  // Taxi is the usual desk order for one or two.
+  // Taxi is the usual desk order for one or two. The 55-seat bus is only ever chosen by the desk.
   if (pax === 1 || pax === 2) return 'taxi';
-  return VEHICLES.findLast(v => v.id !== 'taxi' && LUGGAGE[v.id] >= pax)?.id ?? 'bus';
+  return VEHICLES.findLast(v => v.id !== 'taxi' && v.id !== 'bus55' && LUGGAGE[v.id] >= pax)?.id ?? 'bus';
 }
 
 export const DRIVERS: Driver[] = [
@@ -104,12 +105,12 @@ const OLD_CARNIVAL: Partial<Record<string, number>> = {
 };
 
 /** Nida per vehicle, IQD. Buses and coasters are flat; other vehicles take a typed amount. */
-export const NIDA: Partial<Record<VehicleId, number>> = { bus: 200_000, coaster28: 180_000, coaster: 180_000 };
+export const NIDA: Partial<Record<VehicleId, number>> = { bus55: 200_000, bus: 200_000, coaster28: 180_000, coaster: 180_000 };
 
 /** مع زيارة الامير (Najaf ziyarat on an airport run), USD per vehicle. Other vehicles take a typed amount. */
-export const AMIR: Partial<Record<VehicleId, number>> = { bus: 20, coaster28: 30, coaster: 30 };
+export const AMIR: Partial<Record<VehicleId, number>> = { bus55: 20, bus: 20, coaster28: 30, coaster: 30 };
 
-export const vehicle = (id: string) => VEHICLES.find((v) => v.id === id) ?? VEHICLES[2];
+export const vehicle = (id: string) => VEHICLES.find((v) => v.id === id) ?? VEHICLES.find((v) => v.id === 'coaster')!;
 export const driver = (id: string) => DRIVERS.find((d) => d.id === id) ?? DRIVERS[0];
 export const program = (id: string) => PROGRAMS.find((p) => p.id === id) ?? PROGRAMS[PROGRAMS.length - 1];
 
@@ -121,4 +122,4 @@ export function listPrice(table: Record<string, PriceRow>, drv: string, prog: st
   return typeof k === 'number' && k > 0 ? k * 1000 : null;
 }
 
-export const isBigVehicle = (v: string) => v === 'bus' || v === 'coaster' || v === 'coaster28';
+export const isBigVehicle = (v: string) => v === 'bus55' || v === 'bus' || v === 'coaster' || v === 'coaster28';

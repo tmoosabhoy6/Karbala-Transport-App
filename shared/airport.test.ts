@@ -4,7 +4,8 @@ import { airportPlan, fleet, returnQuantities } from './airport.ts';
 import { accountRows, returnTag, whatsapp } from './accounts.ts';
 import { buildJobs, DEFAULT_SETTINGS, lineView } from './barnamaj.ts';
 import { LUGGAGE, VEHICLES } from './catalog.ts';
-import { dailyJobs, seats } from './daily.ts';
+import { dailyJobs, remainingSeats, seats } from './daily.ts';
+import { seatsOf } from './najaf.ts';
 import type { Allocation, Job, TourRow } from './types.ts';
 
 const day = '2026-12-17', next = '2026-12-18';
@@ -38,12 +39,24 @@ test('unresolved times and unknown airports do not produce joins or returns',()=
 
 test('luggage is limited to arrivals and departures and fleet covers each threshold',()=>{
   const raw = jobs([row('X','10:00')],[row('Y','10:00')]);
-  for (const j of raw) assert.deepEqual(VEHICLES.map(v=>seats(j,v.id)),[50,18,9,7,5,4,4,3,3]);
+  for (const j of raw) assert.deepEqual(VEHICLES.map(v=>seats(j,v.id)),[55,50,18,9,7,5,4,4,3,3]);
   assert.deepEqual(VEHICLES.map(v=>seats({...raw[0],type:'atrafK'},v.id)),VEHICLES.map(v=>v.seats));
   assert.deepEqual([3,4,5,7,9,18,19,50].map(n=>fleet(n)[0].vehicle),
     ['tucson','carnival','staria','hiace','coaster','coaster28','bus','bus']);
   assert.deepEqual(fleet(107),[{vehicle:'bus',qty:2},{vehicle:'hiace',qty:1}]);
   assert.deepEqual(fleet(90),[{vehicle:'bus',qty:2}]);
+});
+
+test('a 55-seat bus takes 52, has no list price, and is never suggested',()=>{
+  const [job] = jobs([],[row('G9 368','10:15',52,'BA')]);
+  const line = {...book(job),vehicle:'bus55' as const};
+  assert.equal(remainingSeats(job,[{...line,vehicle:'bus'}]),2);
+  assert.equal(remainingSeats(job,[line]),0);
+  const view = lineView(line,job,DEFAULT_SETTINGS);
+  assert.deepEqual([view.price,view.amount],[null,0]);
+  assert.equal(job.vehicle,'bus');
+  assert.equal(seatsOf('#BUS 55-1'),55);
+  assert.equal(seatsOf('#BUS-1'),50);
 });
 
 test('desk choices for small parties and mixed fleets still cover full luggage',()=>{

@@ -60,7 +60,8 @@ KRB - 25 keeps explicit totals, including zero. The desk flags differences from 
   in its panel, and arrivals and departures also have one on the Daily sheet. A typed pickup replaces the
   worked-out time on the board, in the accounts and on the WhatsApp order, where it is written exactly as typed.
 - Airport passenger limits with full luggage are Bus 50, Coaster 28 18, Coaster 21 9, HiAce 7,
-  Staria 5, Tahoe 4, Carnival 4, Tucson 3 and Taxi 3. The desk usually orders a taxi for one or two
+  Staria 5, Tahoe 4, Carnival 4, Tucson 3 and Taxi 3. The 55-seat bus takes 55; the desk chooses it, the app never
+  suggests it, and it has no price until one is typed. The desk usually orders a taxi for one or two
   passengers (enter its fare by hand) and a Tucson for three. After each full bus, ten or more
   remaining passengers get another bus. Suggestions follow the selected tours or typed passenger
   count until the vehicle lines are edited. Smaller historical choices are flagged with their luggage limits.

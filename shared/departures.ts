@@ -79,7 +79,7 @@ export function departureCards(date: string, jobs: Job[], allocs: Allocation[], 
   });
   return {
     cards: [...cards.values()].sort((a, b) => a.at.localeCompare(b.at)).map(c => ({ ...c.card,
-      location: c.card.location || LOCATIONS[c.vehicles.has('bus') ? 1 : 0],
+      location: c.card.location || LOCATIONS[c.vehicles.has('bus') || c.vehicles.has('bus55') ? 1 : 0],
       vehicle: [...c.vehicles].map(([id, qty]) => (qty > 1 ? `${qty} × ` : '') + vehicle(id).en.toUpperCase()).join(' + ') })),
     left,
   };
