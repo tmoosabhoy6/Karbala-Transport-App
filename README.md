@@ -118,7 +118,7 @@ KRB - 25 keeps explicit totals, including zero. The desk flags differences from 
 ## Faiz vehicles
 
 Choose Faiz vehicles in the driver field to book at zero hire cost. In Faiz vehicles, edit that booking
-to record expenses, or add a standalone expense. Amounts are IQD per entry across the booked quantity.
+to record expenses, or add a standalone expense. Remove deletes the line; on a booked vehicle that also cancels the booking. Amounts are IQD per entry across the booked quantity.
 The total includes petrol cash and card, meal, wash, parking, Dukhuliya, Mabeet, overtime, Arabana/puncture,
 Nida, misc and taxi. Credit and balance are reference values. Accounts can show all, hired or Faiz only.
 The Worker exports the breakdown to a new FAIZ VEHICLES tab in the app's accounts workbook.

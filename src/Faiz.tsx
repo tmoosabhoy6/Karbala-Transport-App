@@ -116,7 +116,8 @@ function ExpenseForm({line,actions,close,saved}: {
     </div>
     <div className="sheet-tools">
       <b>{t.grandTotal} · {fmt(faizTotal(f))} IQD</b>
-      {standalone && line.id && <button type="button" className="btn btn-danger" disabled={busy} onClick={async()=>{
+      {line.id && <button type="button" className="btn btn-danger" disabled={busy} onClick={async()=>{
+        if(!standalone && !confirm(ar?'هذا السطر حجز سيارة. حذفه يلغي الحجز أيضاً. هل تريد الحذف؟':'This line is a vehicle booking. Removing it also cancels the booking. Remove it?')) return;
         if(await actions.remove(line.id!)) close();
       }}>{t.remove}</button>}
       <button type="button" className="btn" onClick={close}>{t.cancel}</button>
