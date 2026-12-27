@@ -2,9 +2,11 @@
  * The "نزول نجف" WhatsApp list → buses and coasters for the KARBALA TO NAJAF sheet (from the Pax Grouper).
  * Only the groups and their pax are read; hotels and rooms are ignored.
  */
-import { vehicle } from './catalog.ts';
-import type { Job } from './types.ts';
-import { COASTERS, planTransfer } from './subvenue.ts';
+import { carried } from './barnamaj.ts';
+import { vehicle, VEHICLES } from './catalog.ts';
+import { openTours } from './daily.ts';
+import type { Allocation, Job } from './types.ts';
+import { COASTERS, OVER, planTransfer, sum, type Part } from './subvenue.ts';
 export { COASTERS, OVER } from './subvenue.ts';
 
 /** Arabic spellings the desk may write for each Barnamaj group name. A name missing here is picked by hand once. */
@@ -71,9 +73,9 @@ export function readList(text: string, jobs: Job[], date: string, picks: Record<
 export interface Line { name: string; pax: string; codes: string }
 export interface Page { title: string; lines: Line[]; label: string; driver: string }
 
-const SEATS = { BUS: vehicle('bus').seats, COASTER: vehicle('coaster').seats };
 export const isCoaster = (p: Page) => /COASTER|كوستر/i.test(p.label);
-export const seatsOf = (label: string) => /BUS|باص/i.test(label) ? SEATS.BUS : SEATS.COASTER;
+export const isBus = (p: Page) => /BUS|باص/i.test(p.label);
+export const seatsOf = (label: string) => (VEHICLES.find(v => label.replace('باص', 'BUS').toUpperCase().includes(v.sheet)) ?? vehicle('coaster')).seats;
 export const paxOf = (p: Page) => p.lines.reduce((n, l) => n + (Number(l.pax) || 0), 0);
 
 /** The coasters' usual drivers, in the order on the desk's sheet. */
@@ -90,15 +92,44 @@ export function loadVehicles(groups: Found[], buses = 0, drivers = DRIVERS): Pag
   const count = { bus: 0, coaster: 0 };
   return loads.sort((a, b) => a.vehicle.localeCompare(b.vehicle)).map(load => {
     const n = count[load.vehicle]++;
-    const lines = new Map<string, Line>();
-    for (const { group, pax, code } of load.tours) {
-      const line = lines.get(group) ?? { name: group, pax: '0', codes: '' };
-      line.pax = String(Number(line.pax) + pax);
-      line.codes = [line.codes, code].filter(Boolean).join('/');
-      lines.set(group, line);
+    return page(load.tours, load.vehicle, n + 1, load.vehicle === 'bus' ? '' : drivers[n]);
+  });
+}
+
+function page(tours: Part[], id: string, number: number, driver = ''): Page {
+  const lines = new Map<string, Line>();
+  for (const { group, pax, code } of tours) {
+    const line = lines.get(group) ?? { name: group, pax: '0', codes: '' };
+    line.pax = String(Number(line.pax) + pax);
+    line.codes = [...new Set([...line.codes.split('/'), code])].filter(Boolean).join('/');
+    lines.set(group, line);
+  }
+  return { title: 'KARBALA TO NAJAF', lines: [...lines.values()], label: `#${vehicle(id).sheet}-${number}`, driver };
+}
+
+/** One page per vehicle booked for the day, with the tours booked on it. Only Faiz coasters have a usual driver. */
+export function bookedPages(job: Job, allocations: Allocation[], drivers = DRIVERS): Page[] {
+  const mine = allocations.filter(a => a.job === job.key)
+    .sort((a, b) => a.vehicle.localeCompare(b.vehicle) || Number(b.driver === 'faiz') - Number(a.driver === 'faiz'));
+  const cars = mine.flatMap(a => Array.from({ length: a.qty }, () => ({ a, tours: [] as Part[] })));
+  /** A line of several vehicles, or without tour IDs, does not say who rides where: fill the emptiest vehicle first. */
+  const seat = (parts: Part[], into: typeof cars) => {
+    const room = (c: typeof cars[number]) => vehicle(c.a.vehicle).seats + OVER - sum(c.tours);
+    for (const p of parts) for (let left = p.pax; left > 0;) {
+      const car = into.reduce((best, c) => room(c) > room(best) ? c : best);
+      const pax = room(car) > 0 ? Math.min(left, room(car)) : left;
+      car.tours.push({ code: p.code, group: SHEET_NAME[p.group.toUpperCase()] ?? p.group.toUpperCase(), pax });
+      left -= pax;
     }
-    return { title: 'KARBALA TO NAJAF', lines: [...lines.values()], label: '#' + load.vehicle.toUpperCase() + '-' + (n + 1),
-      driver: load.vehicle === 'bus' ? '' : drivers[n] ?? '' };
+  };
+  const named = mine.filter(a => a.tours?.length);
+  for (const a of named) seat(job.tours.filter(t => a.tours!.includes(t.code)).map(t => ({ ...t, pax: carried(a, [t]) })), cars.filter(c => c.a === a));
+  const unnamed = cars.filter(c => !c.a.tours?.length);
+  if (unnamed.length) seat(openTours(job, named)!, unnamed);
+  const count: Record<string, number> = {};
+  return cars.map(({ a, tours }) => {
+    const n = count[a.vehicle] = (count[a.vehicle] ?? 0) + 1;
+    return page(tours, a.vehicle, n, a.driver === 'faiz' ? a.faiz?.driver || (a.vehicle === 'coaster' ? drivers[n - 1] : '') : '');
   });
 }
 

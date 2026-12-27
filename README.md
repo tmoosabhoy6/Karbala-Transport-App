@@ -105,7 +105,8 @@ KRB - 25 keeps explicit totals, including zero. The desk flags differences from 
 - **Iraqi Airways arrivals into Najaf** (IA flights) are left out from 25/12/2026, all of them cancelled. NKERP's total still counts
   them as cancelled flights. One with vehicles booked stays on the board until those are cancelled. To bring them back, remove
   `grounded` in `shared/daily.ts`.
-- **Najaf PDF** (inside Departure images) takes the pasted نزول نجف list, matches each group to that day's sub-venue tour IDs
+- **Najaf PDF** (inside Departure images) makes the KARBALA TO NAJAF sheet. **From bookings** gives one page per vehicle booked for the
+  open day; press it again after a booking changes. Or it takes the pasted نزول نجف list, matches each group to that day's sub-venue tour IDs
   and keeps each group at one boarding stop. It uses up to four Faiz coasters and adds buses as needed. A divided group is split by tour ID where it can be. Choose a coaster driver
   from the dropdown (remembered for the next list) or type a bus driver's name. **Split again** restores the automatic plan.
   Edit any page before downloading. The list and edits stay on the device, and nothing here changes bookings.

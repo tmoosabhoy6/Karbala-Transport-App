@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { COASTERS, isCoaster, loadVehicles, OVER, paxOf, pdfName, readList, seatsOf, type Found } from './najaf.ts';
+import { bookedPages, COASTERS, isCoaster, loadVehicles, OVER, paxOf, pdfName, readList, seatsOf, type Found } from './najaf.ts';
 import { pdfOf } from './pdf.ts';
-import type { Job } from './types.ts';
+import type { Allocation, Job } from './types.ts';
 
 const MESSAGE = `*نزول نجف ٢٥/١٢*
 =============
@@ -98,6 +98,21 @@ test('every split keeps all pax and never goes past the limit', () => {
     }
     assert.ok(pages.every(p => paxOf(p) <= seatsOf(p.label) + OVER && p.lines.every(l => Number(l.pax) > 0)));
   }
+});
+
+test('the PDF of the bookings has a page per booked vehicle and leaves out people not booked', () => {
+  const day = job('2026-12-28', [['Shahi', 50, '1'], ['Shahi', 30, '2'], ['Ezzi', 9, '3'], ['Kerai', 4, '4']]);
+  const line = (vehicle: string, driver: string, tours: string[], more = {}) => ({ job: day.key, vehicle, driver, tours, qty: 1, ...more }) as Allocation;
+  const show = (lines: Allocation[]) => bookedPages(day, lines).map(p => `${p.label} ${p.lines.map(l => `${l.name} ${l.pax} (${l.codes})`).join(', ')} ${p.driver}`.trim());
+  assert.deepEqual(show([line('coaster', 'ammar', ['2'], { split: { 2: 18 } }), line('coaster', 'faiz', ['2', '3'], { split: { 2: 12 } }), line('bus', 'ammar', ['1']),
+    { ...line('bus', 'ammar', ['4']), job: 'kn|2026-12-29' }]),
+  ['#BUS-1 SHAHI 50 (1)', '#COASTER-1 SHAHI 12 (2), EZZI TOURS 9 (3) فراس', '#COASTER-2 SHAHI 18 (2)']);
+  assert.deepEqual(show([line('hiace', 'faiz', ['3'], { faiz: { driver: 'رائد' } })]), ['#HIACE-1 EZZI TOURS 9 (3) رائد']);
+  assert.deepEqual(show([line('bus', 'ammar', ['1', '2'], { qty: 2 })]), ['#BUS-1 SHAHI 50 (1)', '#BUS-2 SHAHI 30 (2)']);
+  assert.deepEqual(show([line('coaster', 'ammar', ['3', '4']), line('bus', 'ammar', [], { qty: 2 })]),
+    ['#BUS-1 SHAHI 50 (1)', '#BUS-2 SHAHI 30 (2)', '#COASTER-1 EZZI TOURS 9 (3), KERAI 4 (4)']);
+  assert.deepEqual(show([line('taxi', 'ammar', [])]), ['#TAXI-1 SHAHI 80 (1/2), EZZI TOURS 9 (3), KERAI 4 (4)']);
+  assert.deepEqual(['#HIACE-1', '#COASTER 28-1', '#COASTER-1', 'باص', '#7'].map(seatsOf), [14, 28, 21, 50, 21]);
 });
 
 test('the PDF points at each of its objects', () => {

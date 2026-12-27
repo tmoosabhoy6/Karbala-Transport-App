@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { COASTERS, DRIVERS, isCoaster, loadVehicles, OVER, paxOf, pdfName, plain, readList, seatsOf, type Line, type Page } from '../shared/najaf.ts';
+import { bookedPages, COASTERS, DRIVERS, isBus, isCoaster, loadVehicles, OVER, paxOf, pdfName, plain, readList, seatsOf, type Line, type Page } from '../shared/najaf.ts';
 import { mixedStops } from '../shared/subvenue.ts';
 import type { BoardState } from '../shared/types.ts';
 import { useT } from './i18n.ts';
@@ -9,14 +9,14 @@ import { cx, store } from './util.ts';
 
 const COASTER_DRIVERS = ['فراس', 'ابراهيم', 'عباس', 'ثمين', 'وسام', 'ابو ابراهيم', 'شاكر', 'فراس عباس', 'رائد'];
 
-/** The pasted list and the pages as edited, kept on this device so leaving the tab or the page loses nothing. */
-interface Work { text: string; buses?: number; pages: Page[]; picks: Record<string, string>; drivers: string[] }
+/** The pasted list (or the day whose bookings filled the pages) and the pages as edited, kept on this device so leaving the tab or the page loses nothing. */
+interface Work { text: string; booked?: string; buses?: number; pages: Page[]; picks: Record<string, string>; drivers: string[] }
 const saved = (): Work => {
   const empty = { text: '', pages: [], picks: {}, drivers: DRIVERS };
   try { return { ...empty, ...JSON.parse(store.get('najaf') ?? '{}') }; } catch { return empty; }
 };
 
-/** Pax Grouper for the Karbala → Najaf sub-venue: the WhatsApp list in, one editable page per bus or coaster out. */
+/** Pax Grouper for the Karbala → Najaf sub-venue: the WhatsApp list or the day's bookings in, one editable page per bus or coaster out. */
 export function Najaf({ board, date, flash }: { board: BoardState; date: string; flash: (text: string, bad?: boolean) => void }) {
   const { t, lang } = useT();
   const say = (en: string, ar: string) => lang === 'ar' ? ar : en;
@@ -25,10 +25,13 @@ export function Najaf({ board, date, flash }: { board: BoardState; date: string;
   const [busy, setBusy] = useState(false);
   const { text, pages, picks, drivers } = work;
   const list = readList(text, board.jobs, date, picks);
+  const day = work.booked ?? list.day;
+  const transfer = (d: string) => board.jobs.find(j => j.type === 'kn' && j.date === d);
+  const job = transfer(date), hasBookings = Boolean(job && board.allocations.some(a => a.job === job.key));
 
   const keep = (next: Work) => { setWork(next); setHeld(undefined); store.set('najaf', JSON.stringify(next)); };
   const split = (change: Partial<Work>) => {
-    const next = { ...work, ...change };
+    const next = { ...work, booked: undefined, ...change };
     keep({ ...next, pages: loadVehicles(readList(next.text, board.jobs, date, next.picks).groups, next.buses, drivers) });
   };
   const setPages = (next: Page[]) => keep({ ...work, pages: next });
@@ -40,7 +43,7 @@ export function Najaf({ board, date, flash }: { board: BoardState; date: string;
   };
   const addPage = () => {
     const coasters = pages.filter(isCoaster).length;
-    setPages([...pages, { title: pages[0].title, lines: [], ...coasters < COASTERS ? { label: `#COASTER-${coasters + 1}`, driver: drivers[coasters] ?? '' } : { label: `#BUS-${pages.length - coasters + 1}`, driver: '' } }]);
+    setPages([...pages, { title: pages[0].title, lines: [], ...coasters < COASTERS ? { label: `#COASTER-${coasters + 1}`, driver: drivers[coasters] ?? '' } : { label: `#BUS-${pages.filter(isBus).length + 1}`, driver: '' } }]);
   };
   const paste = (to: number) => {
     if (!held) return;
@@ -63,17 +66,17 @@ export function Najaf({ board, date, flash }: { board: BoardState; date: string;
     setBusy(true);
     try {
       const a = document.createElement('a'), url = URL.createObjectURL(await najafPdf(pages));
-      a.href = url; a.download = pdfName(list.day); a.click();
+      a.href = url; a.download = pdfName(day); a.click();
       setTimeout(() => URL.revokeObjectURL(url), 60_000);
     } catch { flash(say('Could not make the PDF', 'تعذّر إنشاء الملف'), true); }
     finally { setBusy(false); }
   };
 
   const onPages = pages.reduce((n, p) => n + paxOf(p), 0);
-  const nCoasters = pages.filter(isCoaster).length, nBuses = pages.length - nCoasters;
+  const nCoasters = pages.filter(isCoaster).length, nBuses = pages.filter(isBus).length;
   const minimum = loadVehicles(list.groups).filter(p => !isCoaster(p)).length;
   const maximum = Math.ceil(list.pax / (seatsOf('BUS') + OVER));
-  const mixed = mixedStops(pages.map(p => ({
+  const mixed = mixedStops(pages.filter(p => isBus(p) || isCoaster(p)).map(p => ({
     vehicle: isCoaster(p) ? 'coaster' : 'bus', tours: p.lines.map(l => ({ group: l.name })),
   })));
   const moreBuses = () => {
@@ -83,14 +86,17 @@ export function Najaf({ board, date, flash }: { board: BoardState; date: string;
       if (next.filter(p => !isCoaster(p)).length > nBuses) { keep({ ...work, buses, pages: next }); break; }
     }
   };
-  const dm = `${list.day.slice(8)}/${list.day.slice(5, 7)}`;
+  const dm = `${day.slice(8)}/${day.slice(5, 7)}`;
+  const expected = work.booked ? transfer(work.booked)?.pax ?? onPages : list.pax;
   const options = [...new Set([...list.missing.map(m => m.group), ...Object.values(picks)])];
 
   return <>
     <div className="sheet-tools">
       <strong>{say('Najaf PDF', 'ملف نزول نجف')}</strong>
-      <span>{say('Paste the نزول نجف list. Each group boards at one stop, even when it needs several vehicles.',
-        'الصق قائمة نزول نجف. تصعد كل مجموعة من موقف واحد حتى لو احتاجت إلى عدة سيارات.')}</span>
+      <span>{say('Take the vehicles booked for this day, or paste the نزول نجف list. Each group boards at one stop, even when it needs several vehicles.',
+        'خذ السيارات المحجوزة لهذا اليوم أو الصق قائمة نزول نجف. تصعد كل مجموعة من موقف واحد حتى لو احتاجت إلى عدة سيارات.')}</span>
+      <button className="btn" disabled={!hasBookings} title={hasBookings ? undefined : say('No vehicles are booked for this day', 'لا توجد سيارات محجوزة لهذا اليوم')}
+        onClick={() => keep({ ...work, text: '', buses: undefined, booked: date, pages: bookedPages(job!, board.allocations, drivers) })}><Icon name="bus" size={16} /> {say('From bookings', 'من الحجوزات')}</button>
       <button className="btn btn-primary" disabled={!pages.length || busy} onClick={download}><Icon name="print" size={16} /> {say('Download PDF', 'تنزيل PDF')}</button>
     </div>
     <div className="njf">
@@ -100,12 +106,12 @@ export function Najaf({ board, date, flash }: { board: BoardState; date: string;
         </label>
         <div className="njf-row">
           <span>{say('Buses', 'الباصات')}</span>
-          <button className="btn btn-sm icon-btn" aria-label={say('One bus less', 'باص أقل')} disabled={nBuses <= minimum} onClick={() => split({ buses: nBuses - 1 })}><Icon name="minus" size={14} /></button>
+          <button className="btn btn-sm icon-btn" aria-label={say('One bus less', 'باص أقل')} disabled={!list.pax || nBuses <= minimum} onClick={() => split({ buses: nBuses - 1 })}><Icon name="minus" size={14} /></button>
           <b>{nBuses}</b>
           <button className="btn btn-sm icon-btn" aria-label={say('One bus more', 'باص إضافي')} disabled={nBuses >= maximum} onClick={moreBuses}><Icon name="plus" size={14} /></button>
           <span>{say('coasters', 'كوستر')} <b>{nCoasters}</b></span>
           <button className="btn btn-sm" disabled={!list.pax} onClick={() => split({ buses: undefined })}><Icon name="sync" size={14} /> {say('Split again', 'إعادة التوزيع')}</button>
-          <button className="btn btn-sm btn-danger" disabled={!text} onClick={() => split({ text: '', buses: undefined })}><Icon name="trash" size={14} /> {say('Clear', 'مسح')}</button>
+          <button className="btn btn-sm btn-danger" disabled={!text && !pages.length} onClick={() => split({ text: '', buses: undefined })}><Icon name="trash" size={14} /> {say('Clear', 'مسح')}</button>
         </div>
         {list.groups.length > 0 && <>
           <div className="grid-scroll"><table className="daily-grid">
@@ -132,7 +138,10 @@ export function Najaf({ board, date, flash }: { board: BoardState; date: string;
 
       <div className="njf-pages">
         {!!mixed.length && <div className="notice warn" role="alert">{say('Groups at both stops', 'مجموعات في الموقفين')} · {mixed.join(', ')}</div>}
-        {pages.length > 0 && list.pax !== onPages && <div className="notice bad" role="alert"><Icon name="alert" /> {say(`The pages carry ${onPages} pax, the list has ${list.pax}.`, `الصفحات فيها ${onPages} نفر والقائمة ${list.pax}.`)}</div>}
+        {work.booked && <div className="dim">{say(`Vehicles booked for ${dm}`, `السيارات المحجوزة ليوم ${dm}`)}</div>}
+        {pages.length > 0 && expected !== onPages && <div className="notice bad" role="alert"><Icon name="alert" /> {work.booked
+          ? say(`The pages carry ${onPages} pax, NKERP has ${expected} for ${dm}.`, `الصفحات فيها ${onPages} نفر وفي NKERP ${expected} ليوم ${dm}.`)
+          : say(`The pages carry ${onPages} pax, the list has ${expected}.`, `الصفحات فيها ${onPages} نفر والقائمة ${expected}.`)}</div>}
         {held && <div className="notice" role="status"><Icon name={held.cut ? 'swap' : 'copy'} /> <bdi>{held.line.name} {held.line.pax}</bdi> {say('Choose the page to paste it on.', 'اختر الصفحة للصقها.')}
           <button className="btn btn-sm" onClick={() => setHeld(undefined)}>{t.cancel}</button></div>}
         {pages.map((p, i) => {
