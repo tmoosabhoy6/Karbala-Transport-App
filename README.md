@@ -81,8 +81,9 @@ KRB - 25 keeps explicit totals, including zero. The desk flags differences from 
   listed return fare on departure and zero hire on arrival. Nida remains separate on each leg.
   Unmatched units retain one-way pricing. Partial matches show an average unit price.
   Manual prices and older bookings do not opt into automatic return pricing.
-- WhatsApp orders show confirmed returns with the departure, including quantities for partial matches. When the vehicle
-  left the day before, the arrival's line also says which one it is, so it is not read as another hire.
+- WhatsApp orders write a confirmed return once, on the departure line (ومرجع الساعة ...). Its arrival is not listed under
+  الاستلام, which holds only the vehicles still to send; a note or Ziyarat al-Amir on that arrival goes in brackets after the
+  return time. When the vehicle left the day before, the arrival stays on its own day's order and says which one it is.
   Calculated times round down to the half hour except paired dispatches. Typed pickups stay exact.
   The layout follows the order the desk sent for 19/12/2026: a blank line between every vehicle, and the
   supplier's name only when the day's order covers more than one supplier.

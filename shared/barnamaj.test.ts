@@ -154,7 +154,6 @@ test('the order is written as the desk writes it by hand', () => {
   assert.equal(whatsapp(day, jobs, lines, DEFAULT_SETTINGS, 'ar', 'ammar'), [
     '*الاستلام*    18/12/2026',
     'كوستر استلام من مطار النجف الساعة 9:00 صباحا',
-    'كوستر استلام من مطار بغداد الساعة 11:00 صباحا',
     'هايس استلام من مطار النجف الساعة 9:00 ليلا',
     '*المغادرة*    18/12/2026',
     'كوستر مغادرة الى مطار بغداد الساعة 5:00 صباحا ومرجع الساعة 11:00 صباحا',
@@ -165,6 +164,26 @@ test('the order is written as the desk writes it by hand', () => {
   assert.doesNotMatch(whatsapp(day, jobs, other, DEFAULT_SETTINGS, 'ar', 'ammar'), /مرجع/);
   job('G9 368').time = '18:00';
   assert.doesNotMatch(whatsapp(day, jobs, lines, DEFAULT_SETTINGS, 'ar', 'ammar'), /مرجع/);
+});
+
+test('a return is on the order once, with its departure, and never again under the arrivals', () => {
+  // 28/12/2026: a bus and a HiAce were written on both, and four drivers were sent for the two of them
+  const day = '2026-12-28';
+  const at = (flight: string, time: string) => row({ date: day, flight, time });
+  const jobs = buildJobs({ arrival: [at('IA 432', '07:00'), at('G9 368', '10:15'), at('QR 444', '10:15')],
+    departure: [at('G9 369', '11:05'), at('RJ 813', '13:25')], transfer: [] }, {}, {}, [], day, day);
+  const book = (flight: string, vehicle: Allocation['vehicle'], more: Partial<Allocation> = {}): Allocation => ({ id: flight, job: jobs.find((j) => j.flight === flight)!.key,
+    date: day, vehicle, qty: 1, driver: 'ammar', program: 'baghdadAirport', price: null, nida: false, createdAt: 1, updatedAt: 1, ...more });
+  const order = (bus: Partial<Allocation> = {}, out: Partial<Allocation> = {}) => whatsapp(day, jobs, [book('IA 432', 'hiace'), book('QR 444', 'hiace'),
+    book('G9 368', 'bus', bus), book('G9 369', 'hiace'), book('RJ 813', 'bus', out)], DEFAULT_SETTINGS, 'ar', 'ammar').split('\n\n');
+  const hiaces = ['هايس استلام من مطار بغداد الساعة 7:00 صباحا'], head = ['*الاستلام*    28/12/2026', ...hiaces];
+  const left = ['*المغادرة*    28/12/2026', 'هايس مغادرة الى مطار بغداد الساعة 5:05 صباحا ومرجع الساعة 10:00 صباحا'];
+  const bus = 'باص مغادرة الى مطار بغداد الساعة 7:25 صباحا ومرجع الساعة 10:00 صباحا';
+  assert.deepEqual(order(), [...head, ...left, bus]);
+  assert.deepEqual(order({ qty: 3 }), [...head, '2 باص استلام من مطار بغداد الساعة 10:00 صباحا', ...left, bus], 'only the vehicles still to send');
+  assert.deepEqual(order({ amir: true, note: 'VIP' }), [...head, ...left, bus + ' (مع زيارة الامير · VIP)'], 'what the arrival line would have said');
+  assert.deepEqual(order({}, { noReturn: true }), [...head, 'باص استلام من مطار بغداد الساعة 10:00 صباحا', ...left,
+    'باص مغادرة الى مطار بغداد الساعة 7:00 صباحا'], 'a one-way departure leaves the arrival its own line');
 });
 
 test('the order for 19/12/2026 comes out exactly as the desk sent it', () => {

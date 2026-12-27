@@ -121,7 +121,8 @@ export function orderChanges(sent: string, now: string) {
  * booking, as the desk writes it by hand: vehicle, what it does, where, and when. No flights, pax or group names.
  * Laid out as the order sent for 19/12/2026 (pinned in the tests): a blank line between every vehicle, and the
  * supplier's name only when the day's order covers more than one supplier. Taxis and Tucsons go in a message of
- * their own (`light`), and are never on the main one.
+ * their own (`light`), and are never on the main one. A return is written once, on its departure: on 28/12/2026 it was
+ * also listed under the arrivals, and the supplier sent a second driver for it.
  */
 export function whatsapp(date: string, jobs: Job[], allocs: Allocation[], s: Settings, lang: Lang, only?: string, light = false): string {
   const w = W[lang];
@@ -138,38 +139,43 @@ export function whatsapp(date: string, jobs: Job[], allocs: Allocation[], s: Set
   const several = new Set(booked.map((a) => a.driver)).size > 1;
   const {pairs} = airportPlan(jobs,hired,false);
   const name = (id: string, list: { id: string; en: string; ar: string }[]) => list.find((x) => x.id === id)?.[lang] ?? id;
+  const dayMonth = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
+  const amir = (a: Allocation) => a.amir && a.driver !== 'faiz' && !/زيارة ال[اأ]مير/.test(a.note ?? '') && w.amir; // once, also when it was typed as the note
   const sections = new Map<string, string[]>();
   for (const l of lines) {
     const { a, type, port } = l;
+    const collects = pairs.filter(p => p.back.booking?.id === a.id);
+    const send = a.qty - collects.filter(p => p.out.booking!.date === date).reduce((n, p) => n + p.qty, 0);
+    if (!send) continue;
     const head = w[type as 'arrival'] ?? type;
     const returns = pairs.filter(p => p.out.booking?.id === a.id);
     // Rounding dispatch down could add almost half an hour to a five-hour airport wait.
     const clock = l.time ? ` ${w.at} ${orderClock(l.time, lang, l.typed || returns.length > 0)}` : '';
     const where = w[port as 'BA'] ?? '';
-    let text = `${a.qty > 1 ? `${a.qty} ` : ''}${lang === 'ar' ? vehicle(a.vehicle).ar : vehicle(a.vehicle).en} `;
+    let text = `${send > 1 ? `${send} ` : ''}${lang === 'ar' ? vehicle(a.vehicle).ar : vehicle(a.vehicle).en} `;
     if (type === 'arrival') {
       text += `${where ? `${w.pickup} ${where}` : head}${clock}`;
       // Its departure is on the day before's order, so without this the line reads as another hire.
-      for (const { out, qty } of pairs.filter(p => p.back.booking?.id === a.id && p.out.job.date !== date))
-        text += ` · ${w.overnight} ${out.job.date.slice(8)}/${out.job.date.slice(5, 7)} ${w.at} ${orderClock(out.time, lang, true)}${qty === a.qty ? '' : ` (${qty}/${a.qty})`}`;
+      for (const { out, qty } of collects.filter(p => p.out.booking!.date !== date))
+        text += ` · ${w.overnight} ${dayMonth(out.booking!.date)} ${w.at} ${orderClock(out.time, lang, true)}${qty === send ? '' : ` (${qty}/${send})`}`;
     } else if (type === 'departure') {
       text += `${where ? `${w.drop} ${where}` : head}${clock}`;
       for (const pair of returns) {
         const back = view(pair.back.booking!);
-        const next = back.a.date === date ? '' : ' ' + back.a.date;
-        const qty = pair.qty === a.qty ? '' : ` (${pair.qty}/${a.qty})`;
-        text += `${w.back} ${orderClock(back.time!, lang, back.typed)}${next}${qty}`;
+        const next = back.a.date === date ? '' : ' ' + dayMonth(back.a.date);
+        // on the same day the arrival has no line of its own to say these on
+        const more = [pair.qty !== a.qty && `${pair.qty}/${a.qty}`, ...next ? [] : [amir(back.a), back.a.note]].filter(Boolean).join(' · ');
+        text += `${w.back} ${orderClock(back.time!, lang, back.typed)}${next}${more && ` (${more})`}`;
       }
     } else if (type === 'kn') text += `${w.knRun}${clock}`;
     else if (type === 'private') { const v = lineView(a, byKey.get(a.job), s); text += `${[v.groups, v.route].filter(Boolean).join(' · ') || head}${clock}`; }
     else text += `${head}${clock}`;
-    // the toggle writes it once, also on bookings where the desk had typed it as the note
-    if (a.amir && a.driver !== 'faiz' && !/زيارة ال[اأ]مير/.test(a.note ?? '')) text += ` · ${w.amir}`;
+    if (amir(a)) text += ` · ${w.amir}`;
     if (a.note) text += ` · ${a.note}`;
     if (!only && several) text += ` — ${name(a.driver, DRIVERS)}`;
     (sections.get(head) ?? sections.set(head, []).get(head)!).push(text);
   }
-  const day = `${date.slice(8, 10)}/${date.slice(5, 7)}/${date.slice(0, 4)}`;
+  const day = `${dayMonth(date)}/${date.slice(0, 4)}`;
   return [...sections].flatMap(([head, items]) => [`*${head}*    ${day}`, ...items]).join('\n\n');
 }
 

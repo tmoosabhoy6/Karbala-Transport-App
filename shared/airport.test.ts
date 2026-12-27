@@ -149,7 +149,7 @@ test('an overnight return uses each booked vehicle once, honors opt-outs and sup
   assert.equal(airportPlan(raw,[{...out,noReturn:true},...backs]).pairs.length,0);
   assert.equal(airportPlan(raw,[{...out,driver:'safa'},...backs]).pairs.length,0);
   const msg = whatsapp(day,raw,[out,...backs],DEFAULT_SETTINGS,'en');
-  assert.match(msg,/return at 12:00 AM 2026-12-18 \(1\/2\)/);
+  assert.match(msg,/return at 12:00 AM 18\/12 \(1\/2\)/);
   assert.doesNotMatch(msg,/4:00 AM/);
 });
 
