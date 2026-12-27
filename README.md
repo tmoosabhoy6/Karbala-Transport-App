@@ -37,7 +37,7 @@ passenger movements across jobs, so a person taking two trips counts twice.
 
 The sync checks the list and row fields, confirms passenger or row count drops with a second read and
 checks every tour against the grouped jobs before publishing. NKERP normally returns zero for its page
-and row counters. A reported partial response or an unconfirmed full page is rejected. If a check fails,
+and row counters. A row NKERP repeats with every field equal counts once. A reported partial response or an unconfirmed full page is rejected. If a check fails,
 the last good data stays visible with a warning. A dash means there is no verified total.
 KRB - 25 keeps explicit totals, including zero. The desk flags differences from the listed tours.
 

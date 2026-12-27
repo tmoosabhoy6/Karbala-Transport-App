@@ -16,9 +16,14 @@ test('preserves distinct split rows, external passengers and Transport = No', ()
   assert.deepEqual(rowsFromList('arrival', date, []), { arrival: [] });
 });
 
-test('one invalid or duplicate row rejects the list instead of silently changing its total', () => {
+test('a trip NKERP lists twice counts once', () => {
+  const rows = rowsFromList('transfer', date, [transfer, { ...transfer, TourId: 2 }, { ...transfer }]).transfer!;
+  assert.deepEqual(rows.map(t => [t.tourId, t.pax]), [[1, 4], [2, 4]]);
+});
+
+test('one invalid row rejects the list instead of silently changing its total', () => {
   for (const patch of [
-    {}, { TourId: 0 }, { OfficeName: ' ' }, { TourReferenceNo: null }, { Transport: 'false' },
+    { TourId: 0 }, { OfficeName: ' ' }, { TourReferenceNo: null }, { Transport: 'false' },
     { NoOfPax: null }, { NoOfPax: -1 }, { NoOfPax: 1.5 }, { NoOfPax: 'x' },
     { PaxRequiredAcc: 2, PaxNotRequiredAcc: 1 }, { ArrivalPort: null }, { SubVenue: 'NAJAF' },
     { ArrivalTimeWithTimeZone: date + 'T25:20' }, { ArrivalTimeWithTimeZone: '2026-11-02T04:20' },

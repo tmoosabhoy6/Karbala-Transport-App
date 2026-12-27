@@ -150,7 +150,7 @@ export function rowsFromList(list: ListName, date: string, rows: Rec[]): Partial
       throw invalid('invalid local date or time');
     }
     const key = JSON.stringify(r, Object.keys(r).sort());
-    if (seen.has(key)) throw invalid('duplicate row');
+    if (seen.has(key)) continue; // NKERP sometimes lists the same trip twice, every field equal: count it once
     seen.add(key);
     const leader = r.GroupLeaderName ?? r.GroupLeadName;
     if (leader != null && typeof leader !== 'string') throw invalid('invalid group leader');
