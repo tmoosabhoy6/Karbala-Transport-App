@@ -327,9 +327,9 @@ function Rail({ tab, setTab, board, syncing, onSync, error, openToday, lang, set
 function orderStale(board: BoardState, date: string) {
   if (date < board.today) return false;
   return Object.entries(board.sent ?? {}).some(([key, sent]) => {
-    const [d, l, only] = key.split('|');
+    const [d, l, only, light] = key.split('|');
     if (d !== date) return false;
-    const now = whatsapp(date, board.jobs, board.allocations, board.settings, l as Lang, only || undefined), edit = board.orders?.[key];
+    const now = whatsapp(date, board.jobs, board.allocations, board.settings, l as Lang, only || undefined, !!light), edit = board.orders?.[key];
     const { added, removed } = orderChanges(sent.text, edit?.text ?? now);
     return added.length + removed.length > 0 || (!!edit && edit.base !== now);
   });

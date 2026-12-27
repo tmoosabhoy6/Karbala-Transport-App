@@ -3,7 +3,7 @@ import { faizTotal } from './faiz.ts';
 /** Accounts rows (the accounts workbook's columns) and the WhatsApp vehicle order, built from jobs and booked lines. */
 import { DRIVERS, vehicle } from './catalog.ts';
 import { lineView } from './barnamaj.ts';
-import type { AccountRow, Allocation, Job, Settings } from './types.ts';
+import type { AccountRow, Allocation, BoardState, Job, Settings } from './types.ts';
 
 const ORDER: Record<string, number> = { arrival: 0, departure: 1, kn: 2, atrafK: 4, atrafB: 5, musayyab: 6, private: 7 };
 
@@ -120,9 +120,10 @@ export function orderChanges(sent: string, now: string) {
  * The order the desk sends on WhatsApp: one day, every booked line, optionally one driver only. One line per
  * booking, as the desk writes it by hand: vehicle, what it does, where, and when. No flights, pax or group names.
  * Laid out as the order sent for 19/12/2026 (pinned in the tests): a blank line between every vehicle, and the
- * supplier's name only when the message covers more than one supplier.
+ * supplier's name only when the day's order covers more than one supplier. Taxis and Tucsons go in a message of
+ * their own (`light`), and are never on the main one.
  */
-export function whatsapp(date: string, jobs: Job[], allocs: Allocation[], s: Settings, lang: Lang, only?: string): string {
+export function whatsapp(date: string, jobs: Job[], allocs: Allocation[], s: Settings, lang: Lang, only?: string, light = false): string {
   const w = W[lang];
   const byKey = new Map(jobs.map((j) => [j.key, j]));
   const view = (a: Allocation) => {
@@ -130,10 +131,11 @@ export function whatsapp(date: string, jobs: Job[], allocs: Allocation[], s: Set
     return { a, type, port, time, typed: Boolean(job?.daily?.pickup || a.time) };
   };
   const hired = allocs.filter((a) => !a.job.startsWith('faiz|'));
-  const lines = hired.filter((a) => a.date === date && (!only || a.driver === only)).map(view)
+  const booked = hired.filter((a) => a.date === date && (!only || a.driver === only));
+  const lines = booked.filter((a) => ['taxi', 'tucson'].includes(a.vehicle) === light).map(view)
     .sort((x, y) => (ORDER[x.type] ?? 9) - (ORDER[y.type] ?? 9) || (x.time ?? '99').localeCompare(y.time ?? '99'));
   if (!lines.length) return w.none;
-  const several = new Set(lines.map((l) => l.a.driver)).size > 1;
+  const several = new Set(booked.map((a) => a.driver)).size > 1;
   const {pairs} = airportPlan(jobs,hired,false);
   const name = (id: string, list: { id: string; en: string; ar: string }[]) => list.find((x) => x.id === id)?.[lang] ?? id;
   const sections = new Map<string, string[]>();
@@ -169,4 +171,22 @@ export function whatsapp(date: string, jobs: Job[], allocs: Allocation[], s: Set
   }
   const day = `${date.slice(8, 10)}/${date.slice(5, 7)}/${date.slice(0, 4)}`;
   return [...sections].flatMap(([head, items]) => [`*${head}*    ${day}`, ...items]).join('\n\n');
+}
+
+/** The messages of one day's order: the main one, and the taxis and Tucsons when there are any. `to` is the driver part of the saved key. */
+export function orderMessages(b: BoardState, date: string, lang: Lang, only = '') {
+  const both = [false, true].map((light) => {
+    const to = only + (light ? '|light' : ''), key = `${date}|${lang}|${to}`;
+    return { to, light, generated: whatsapp(date, b.jobs, b.allocations, b.settings, lang, only, light), edit: b.orders?.[key], last: b.sent?.[key] };
+  });
+  // one that was edited or sent stays in view after its last vehicle goes, so the driver can still be told
+  const shown = both.filter((m) => m.generated !== W[lang].none || m.edit || m.last);
+  return shown.length ? shown : both.slice(0, 1);
+}
+
+/** Where an edited or sent message is kept: "date|lang|driver", with "|light" after it for the taxis and Tucsons. Null when it is not a valid order. */
+export function orderKey(o: { date?: unknown; lang?: unknown; only?: unknown }) {
+  const only = typeof o.only === 'string' ? o.only : '', driver = only.replace(/\|light$/, '');
+  const ok = /^\d{4}-\d\d-\d\d$/.test(String(o.date)) && ['en', 'ar'].includes(String(o.lang)) && (!driver || DRIVERS.some((d) => d.id === driver));
+  return ok ? `${o.date}|${o.lang}|${only}` : null;
 }

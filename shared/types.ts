@@ -168,7 +168,7 @@ export interface OrderSent { text: string; at: number }
 
 export interface BoardState {
   sent?: Record<string, OrderSent>; // same keys as orders; absent while an older Worker answers
-  orders: Record<string, OrderEdit>; // "date|lang|driver" → the edited message
+  orders: Record<string, OrderEdit>; // "date|lang|driver", plus "|light" for taxis and Tucsons → the edited message
   now: number;
   today: string;
   from: string;

@@ -8,7 +8,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { assignLoads, dailyJobs, canJoin, followDeparture, grounded, movementTime, type DailyFields } from '../shared/daily.ts';
 import { returnQuantities } from '../shared/airport.ts';
 import { validFaiz } from '../shared/faiz.ts';
-import { accountRows } from '../shared/accounts.ts';
+import { accountRows, orderKey } from '../shared/accounts.ts';
 import { addDays, buildJobs, DEFAULT_SETTINGS, lineView, normFlight, type Lists } from '../shared/barnamaj.ts';
 import { driver, DRIVERS, PROGRAMS, vehicle, VEHICLES } from '../shared/catalog.ts';
 import type { Allocation, BoardState, DeskFlight, Job, KrbDay, OrderEdit, OrderSent, Settings, SyncEvent, SyncStatus, TourSplit } from '../shared/types.ts';
@@ -560,19 +560,18 @@ export class Transport extends DurableObject<Env> {
     }
     if (path === 'order' && req.method === 'POST') {
       // The WhatsApp order as the desk edited it, kept per day, language and driver. No text = back to the generated one.
-      const only = typeof body.only === 'string' ? body.only : '';
-      if (!isDate(body.date) || !['en','ar'].includes(body.lang) || (only && !DRIVERS.some(d => d.id === only))) return json({ error: 'Invalid order' }, 400);
+      const key = orderKey(body);
+      if (!key) return json({ error: 'Invalid order' }, 400);
       const orders = { ...this.get<Record<string, OrderEdit>>('orders', {}) };
-      const key = `${body.date}|${body.lang}|${only}`;
       if (typeof body.text === 'string' && body.text.trim()) orders[key] = { text: body.text.slice(0, 8000), base: String(body.base ?? '').slice(0, 8000), at: Date.now() };
       else delete orders[key];
       this.put('orders', orders);
       return reply();
     }
     if (path === 'order/sent' && req.method === 'POST') {
-      const only = typeof body.only === 'string' ? body.only : '';
-      if (!isDate(body.date) || !['en','ar'].includes(body.lang) || (only && !DRIVERS.some(d => d.id === only)) || typeof body.text !== 'string') return json({ error: 'Invalid order' }, 400);
-      this.put('sent', { ...this.get<Record<string, OrderSent>>('sent', {}), [`${body.date}|${body.lang}|${only}`]: { text: body.text.slice(0, 8000), at: Date.now() } });
+      const key = orderKey(body);
+      if (!key || typeof body.text !== 'string') return json({ error: 'Invalid order' }, 400);
+      this.put('sent', { ...this.get<Record<string, OrderSent>>('sent', {}), [key]: { text: body.text.slice(0, 8000), at: Date.now() } });
       return reply();
     }
     if (path === 'settings' && req.method === 'POST') {

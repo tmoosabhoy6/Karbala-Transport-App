@@ -1,6 +1,6 @@
 import { motion, useDragControls } from 'motion/react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { AMIR_AR, orderChanges, whatsapp } from '../shared/accounts.ts';
+import { AMIR_AR, orderChanges, orderMessages } from '../shared/accounts.ts';
 import { AMMAR_PRICES, DRIVERS, PROGRAMS, VEHICLES, type VehicleId } from '../shared/catalog.ts';
 import type { BoardState, OrderEdit, OrderSent, SyncEvent } from '../shared/types.ts';
 import { dayJobs, isOpen } from './Board.tsx';
@@ -74,7 +74,7 @@ export function WhatsAppPanel({ board, date, onClose, flash, save, sent }: { boa
   const [msgLang, setMsgLang] = useState<Lang>(lang);
   const [only, setOnly] = useState<string | undefined>(undefined);
   const drivers = useMemo(() => DRIVERS.filter((d) => board.allocations.some((a) => a.date === date && !a.job.startsWith('faiz|') && a.driver === d.id)), [board, date]);
-  const generated = useMemo(() => whatsapp(date, board.jobs, board.allocations, board.settings, msgLang, only), [board, date, msgLang, only]);
+  const messages = useMemo(() => orderMessages(board, date, msgLang, only), [board, date, msgLang, only]);
   const open = dayJobs(board, date).filter((j) => isOpen(j, board) && !board.allocations.some((a) => a.job === j.key)).length;
   return (
     <Sheet title={`${t.whatsapp} · ${weekday(date, lang)} ${dayMonth(date, lang)}`} onClose={onClose}>
@@ -97,16 +97,16 @@ export function WhatsAppPanel({ board, date, onClose, flash, save, sent }: { boa
           </div>
         </div>
       </div>
-      <OrderText key={`${date}|${msgLang}|${only ?? ''}`} generated={generated} edit={board.orders?.[`${date}|${msgLang}|${only ?? ''}`]}
-        last={board.sent?.[`${date}|${msgLang}|${only ?? ''}`]} sent={(text) => sent({ date, lang: msgLang, only, text })}
-        rtl={msgLang === 'ar'} flash={flash} save={(text) => save({ date, lang: msgLang, only, text, base: generated })} />
+      {messages.map(({ to, light, generated, edit, last }) => <OrderText key={`${date}|${msgLang}|${to}`} title={light ? t.orderLight : undefined}
+        generated={generated} edit={edit} last={last} sent={(text) => sent({ date, lang: msgLang, only: to, text })}
+        rtl={msgLang === 'ar'} flash={flash} save={(text) => save({ date, lang: msgLang, only: to, text, base: generated })} />)}
     </Sheet>
   );
 }
 
 /** The message, editable. What the desk types is saved for that day, language and driver until it is rebuilt from the bookings. */
-function OrderText({ generated, edit, last, rtl, flash, save, sent }: {
-  generated: string; edit?: OrderEdit; last?: OrderSent; rtl: boolean; flash: (s: string, bad?: boolean) => void; sent: (text: string) => void; save: (text: string | null) => Promise<boolean>;
+function OrderText({ title, generated, edit, last, rtl, flash, save, sent }: {
+  title?: string; generated: string; edit?: OrderEdit; last?: OrderSent; rtl: boolean; flash: (s: string, bad?: boolean) => void; sent: (text: string) => void; save: (text: string | null) => Promise<boolean>;
 }) {
   const { t } = useT();
   const source = edit?.text ?? generated;
@@ -130,14 +130,15 @@ function OrderText({ generated, edit, last, rtl, flash, save, sent }: {
   const edited = dirty ? text !== generated : !!edit;
   const since = last && orderChanges(last.text, text), changed = !!since && since.added.length + since.removed.length > 0;
   return (
-    <>
+    <section className="wa-msg">
+      {title && <h3>{title}</h3>}
       {last && <div className={cx('sent', changed && 'changed')} role="status">
         <p><Icon name={changed ? 'alert' : 'check'} size={16} /> {changed ? <b>{t.orderChanged}</b> : t.orderSentAt(new Date(last.at + 3 * 3600_000).toISOString().slice(11, 16))}</p>
         {changed && ([['added', t.orderAdded], ['removed', t.orderGone]] as const).map(([k, title]) => since[k].length > 0 && <div key={k} className={k}>
           <small>{title}</small><ul>{since[k].map((line, i) => <li key={i} dir={rtl ? 'rtl' : 'ltr'}>{line}</li>)}</ul></div>)}
       </div>}
       <div className="wa-bubble" dir={rtl ? 'rtl' : 'ltr'}>
-        <textarea className="wa-text" aria-label={t.whatsapp} value={text} rows={Math.min(28, text.split('\n').length + 1)}
+        <textarea className="wa-text" aria-label={title ?? t.whatsapp} value={text} rows={Math.min(28, text.split('\n').length + 1)}
           onChange={(e) => { setText(e.target.value); setDirty(true); }} onBlur={keep} />
       </div>
       {edited ? (
@@ -152,7 +153,7 @@ function OrderText({ generated, edit, last, rtl, flash, save, sent }: {
           <Icon name="whatsapp" size={18} /> {t.openWhatsApp}
         </a>
       </div>
-    </>
+    </section>
   );
 }
 

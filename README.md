@@ -84,9 +84,10 @@ KRB - 25 keeps explicit totals, including zero. The desk flags differences from 
   left the day before, the arrival's line also says which one it is, so it is not read as another hire.
   Calculated times round down to the half hour except paired dispatches. Typed pickups stay exact.
   The layout follows the order the desk sent for 19/12/2026: a blank line between every vehicle, and the
-  supplier's name only when the message covers more than one supplier.
+  supplier's name only when the day's order covers more than one supplier.
+  Taxis and Tucsons go in a second message with its own text, Copy and Open WhatsApp; everything else stays in the first.
   The message can be edited on the WhatsApp order screen before it is copied or sent. The edited wording is
-  saved per day, language and driver, and stays until Rebuild from bookings is pressed; a note appears when
+  saved per message, day, language and driver, and stays until Rebuild from bookings is pressed; a note appears when
   the bookings have changed since the edit.
 - **Departure images** draws the day's booked airport departures as pictures to send to the groups: flight, groups and
   pax, the time it leaves Faiz or Al Emarah, vehicle and flight time, at the times on the WhatsApp order, six departures

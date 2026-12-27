@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { accountRows, whatsapp } from './accounts.ts';
+import { accountRows, orderKey, orderMessages, whatsapp } from './accounts.ts';
 import { ampm, buildJobs, DEFAULT_SETTINGS, groupName, lineView, parseClock, shift } from './barnamaj.ts';
 import { listPrice } from './catalog.ts';
-import type { Allocation, TourRow } from './types.ts';
+import type { Allocation, BoardState, TourRow } from './types.ts';
 
 test('group names follow the Barnamaj rules', () => {
   assert.equal(groupName('Faiz-e-Husaini Karachi'), 'FH KARACHI');
@@ -213,13 +213,9 @@ test('the order for 19/12/2026 comes out exactly as the desk sent it', () => {
 
 *المغادرة*    19/12/2026
 
-تاكسي مغادرة الى مطار بغداد الساعة 4:30 صباحا
-
 باص مغادرة الى مطار بغداد الساعة 6:30 صباحا
 
 2 باص مغادرة الى مطار النجف الساعة 8:30 صباحا · مع زيارة الامير
-
-توكسن مغادرة الى مطار بغداد الساعة 9:30 صباحا
 
 2 باص مغادرة الى مطار النجف الساعة 1:30 ظهرا · مع زيارة الامير
 
@@ -228,6 +224,18 @@ test('the order for 19/12/2026 comes out exactly as the desk sent it', () => {
 استاركس مغادرة الى مطار بغداد الساعة 8:30 ليلا`;
   assert.equal(whatsapp(day, jobs, lines, DEFAULT_SETTINGS, 'ar'), sent);
   assert.equal(whatsapp(day, jobs, lines, DEFAULT_SETTINGS, 'ar', 'ammar'), sent);
+  // since 27/12/2026 taxis and Tucsons are a message of their own
+  const light = '*المغادرة*    19/12/2026\n\nتاكسي مغادرة الى مطار بغداد الساعة 4:30 صباحا\n\nتوكسن مغادرة الى مطار بغداد الساعة 9:30 صباحا';
+  assert.equal(whatsapp(day, jobs, lines, DEFAULT_SETTINGS, 'ar', 'ammar', true), light);
+  const board = { jobs, allocations: lines, settings: DEFAULT_SETTINGS, orders: {}, sent: {} } as unknown as BoardState;
+  assert.deepEqual(orderMessages(board, day, 'ar', 'ammar').map((m) => [m.to, m.generated]), [['ammar', sent], ['ammar|light', light]]);
+  const buses = lines.filter((l) => !['taxi', 'tucson'].includes(l.vehicle));
+  assert.equal(orderMessages({ ...board, allocations: buses }, day, 'ar').length, 1, 'no second message without them');
+  assert.equal(orderMessages({ ...board, allocations: buses, sent: { [`${day}|ar||light`]: { text: light, at: 1 } } }, day, 'ar').length, 2, 'one already sent stays in view');
+  assert.deepEqual(orderMessages({ ...board, allocations: [] }, day, 'ar').map((m) => m.to), ['']);
+  assert.equal(orderKey({ date: day, lang: 'ar', only: 'ammar|light' }), `${day}|ar|ammar|light`);
+  assert.equal(orderKey({ date: day, lang: 'ar' }), `${day}|ar|`);
+  assert.equal(orderKey({ date: day, lang: 'ar', only: 'nobody|light' }), null);
   // the same wording when the switch is used instead of a typed note
   const switched = lines.map((l) => (l.note ? { ...l, note: '', amir: true } : l));
   assert.equal(whatsapp(day, jobs, switched, DEFAULT_SETTINGS, 'ar'), sent);

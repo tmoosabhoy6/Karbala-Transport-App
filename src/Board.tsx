@@ -2,7 +2,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { byTime as inOrder, dispatchPax, jobTime, remainingSeats } from '../shared/daily.ts';
 import { faizTotal } from '../shared/faiz.ts';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { whatsapp } from '../shared/accounts.ts';
+import { orderMessages } from '../shared/accounts.ts';
 import { ampm, lineView } from '../shared/barnamaj.ts';
 import { DRIVERS } from '../shared/catalog.ts';
 import type { BoardState, Job, NkerpDay } from '../shared/types.ts';
@@ -193,7 +193,7 @@ function DaySummary({ b, date, onSelect, actions, flash }: { b: BoardState; date
   const [msgLang, setMsgLang] = useState<Lang>(lang);
   useEffect(() => setMsgLang(lang), [lang]);
   // the order as the desk edited it on the WhatsApp screen, else the one built from the bookings
-  const text = useMemo(() => b.orders?.[`${date}|${msgLang}|`]?.text ?? whatsapp(date, b.jobs, b.allocations, b.settings, msgLang), [b, date, msgLang]);
+  const messages = useMemo(() => orderMessages(b, date, msgLang).map((m) => ({ ...m, text: m.edit?.text ?? m.generated })), [b, date, msgLang]);
 
   return (
     <div className="summary">
@@ -243,11 +243,14 @@ function DaySummary({ b, date, onSelect, actions, flash }: { b: BoardState; date
             <button type="button" className={cx(msgLang === 'en' && 'on')} onClick={() => setMsgLang('en')}>EN</button>
           </span>
         </h3>
-        <pre className="wa-preview" dir={msgLang === 'ar' ? 'rtl' : 'ltr'}>{text}</pre>
-        <div className="wa-act">
-          <CopyButton text={text} flash={flash} onDone={() => actions.sent({ date, lang: msgLang, text })} />
-          <a className="btn btn-wa" onClick={() => actions.sent({ date, lang: msgLang, text })} href={`https://wa.me/?text=${encodeURIComponent(text)}`} target="_blank" rel="noreferrer"><Icon name="whatsapp" size={16} /> {t.openWhatsApp}</a>
-        </div>
+        {messages.map(({ to, light, text }) => <div className="wa-msg" key={to}>
+          {light && <h4>{t.orderLight}</h4>}
+          <pre className="wa-preview" dir={msgLang === 'ar' ? 'rtl' : 'ltr'}>{text}</pre>
+          <div className="wa-act">
+            <CopyButton text={text} flash={flash} onDone={() => actions.sent({ date, lang: msgLang, only: to, text })} />
+            <a className="btn btn-wa" onClick={() => actions.sent({ date, lang: msgLang, only: to, text })} href={`https://wa.me/?text=${encodeURIComponent(text)}`} target="_blank" rel="noreferrer"><Icon name="whatsapp" size={16} /> {t.openWhatsApp}</a>
+          </div>
+        </div>)}
       </div>
     </div>
   );
