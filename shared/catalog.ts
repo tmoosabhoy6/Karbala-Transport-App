@@ -3,7 +3,7 @@
  * Prices are per vehicle in thousands of IQD, exactly as printed on the list. Every other driver is priced by hand.
  */
 
-export type VehicleId = 'bus' | 'coaster28' | 'coaster' | 'hiace' | 'staria' | 'carnival' | 'tucson' | 'taxi';
+export type VehicleId = 'bus' | 'coaster28' | 'coaster' | 'hiace' | 'staria' | 'tahoe' | 'carnival' | 'tucson' | 'taxi';
 export type DriverId = 'faiz' | 'ammar' | 'abuali' | 'ayad' | 'safa' | 'sayyidmuhammad' | 'abuhassan' | 'abuibrahim';
 export type ProgramId =
   | 'atraf' | 'musayyab' | 'najafDrop' | 'najafReturn' | 'ziyaratNajafAirport' | 'najafKufa'
@@ -20,6 +20,7 @@ export const VEHICLES: Vehicle[] = [
   { id: 'coaster', en: 'Coaster', ar: 'كوستر', seats: 21, sheet: 'COASTER' },
   { id: 'hiace', en: 'HiAce', ar: 'هايس', seats: 14, sheet: 'HIACE' },
   { id: 'staria', en: 'Staria', ar: 'استاركس', seats: 10, sheet: 'STARIA' },
+  { id: 'tahoe', en: 'Tahoe', ar: 'تاهو', seats: 7, sheet: 'TAHOE' },
   { id: 'carnival', en: 'Carnival', ar: 'كرنفال', seats: 6, sheet: 'CARNIVAL' },
   { id: 'tucson', en: 'Tucson', ar: 'توكسن', seats: 4, sheet: 'TUCSON' },
   { id: 'taxi', en: 'Taxi', ar: 'تاكسي', seats: 3, sheet: 'TAXI' },
@@ -27,7 +28,7 @@ export const VEHICLES: Vehicle[] = [
 
 // Full luggage on airport runs.
 export const LUGGAGE: Record<VehicleId, number> = {
-  bus: 50, coaster28: 18, coaster: 9, hiace: 7, staria: 5, carnival: 4, tucson: 3, taxi: 3,
+  bus: 50, coaster28: 18, coaster: 9, hiace: 7, staria: 5, tahoe: 4, carnival: 4, tucson: 3, taxi: 3,
 };
 
 export function airportVehicle(pax: number): VehicleId {

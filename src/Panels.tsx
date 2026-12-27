@@ -174,7 +174,7 @@ export function LogPanel({ log, onClose }: { log: SyncEvent[]; onClose: () => vo
 
 /* ---------------- Haji Ammar's prices ---------------- */
 
-const PRICED: VehicleId[] = ['bus', 'coaster28', 'coaster', 'hiace', 'staria', 'carnival', 'tucson', 'taxi'];
+const PRICED: VehicleId[] = ['bus', 'coaster28', 'coaster', 'hiace', 'staria', 'tahoe', 'carnival', 'tucson', 'taxi'];
 
 export function PricesPanel({ board, onClose: close, save }: { board: BoardState; onClose: () => void; save: (s: Record<string, unknown>) => Promise<boolean> }) {
   const { t, lang } = useT();

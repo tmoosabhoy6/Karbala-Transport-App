@@ -38,7 +38,7 @@ test('unresolved times and unknown airports do not produce joins or returns',()=
 
 test('luggage is limited to arrivals and departures and fleet covers each threshold',()=>{
   const raw = jobs([row('X','10:00')],[row('Y','10:00')]);
-  for (const j of raw) assert.deepEqual(VEHICLES.map(v=>seats(j,v.id)),[50,18,9,7,5,4,3,3]);
+  for (const j of raw) assert.deepEqual(VEHICLES.map(v=>seats(j,v.id)),[50,18,9,7,5,4,4,3,3]);
   assert.deepEqual(VEHICLES.map(v=>seats({...raw[0],type:'atrafK'},v.id)),VEHICLES.map(v=>v.seats));
   assert.deepEqual([3,4,5,7,9,18,19,50].map(n=>fleet(n)[0].vehicle),
     ['tucson','carnival','staria','hiace','coaster','coaster28','bus','bus']);

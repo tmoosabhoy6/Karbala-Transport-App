@@ -535,7 +535,7 @@ export class Transport extends DurableObject<Env> {
       const count = (n: unknown) => Number.isSafeInteger(n) && (n as number) > 0;
       const text = (s: unknown, max: number) => typeof s === 'string' && s.trim().length > 0 && s.length <= max;
       const flight = typeof body.flight === 'string' ? normFlight(body.flight) : '';
-      if (!undo && (!['arrival', 'departure'].includes(type) || !isDate(date) || !/^[A-Z0-9]{2} ?\d[A-Z0-9 ]{0,12}$/.test(flight)
+      if (!undo && (!['arrival', 'departure'].includes(type) || !isDate(date) || !/^(NA|[A-Z0-9]{2} ?\d[A-Z0-9 ]{0,12})$/.test(flight)
         || typeof time !== 'string' || !CLOCK.test(time) || !['BA', 'NA'].includes(port) || !Array.isArray(tours) || !tours.length || tours.length > 30
         || !tours.every(x => x && text(x.code, 20) && count(x.pax) && (x.was ? isDate(x.was.date) && text(x.was.flight, 40) && count(x.was.pax) : text(x.group, 60))))) {
         return json({ error: 'Check the flight, time and tours' }, 400);

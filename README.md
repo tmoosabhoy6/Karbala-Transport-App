@@ -28,7 +28,7 @@ passenger movements across jobs, so a person taking two trips counts twice.
 - Safwan passengers count in NKERP arrivals and departures. Their transport is external.
 - Departures use the flight date for NKERP and the date vehicles leave Karbala for dispatch.
 - **Add arrival flight / Add departure flight** (Day plan and Arrivals & departures) puts tour IDs on a flight NKERP does not show yet.
-  Type the flight, its own date and the tour IDs. A tour already on another flight is moved from it, all its pax or part of them; one
+  Type the flight (NA when there is no flight number yet), its own date and the tour IDs. A tour already on another flight is moved from it, all its pax or part of them; one
   NKERP does not have is added with a typed group and pax. Totals then count the new flights. A move applies only while NKERP still
   shows the old row, and an added tour until NKERP has it, so a correction in NKERP takes over by itself. **Undo** is under the
   flight's tours. A flight with vehicles cannot lose its last tour until they are cancelled.
@@ -60,7 +60,7 @@ KRB - 25 keeps explicit totals, including zero. The desk flags differences from 
   in its panel, and arrivals and departures also have one on the Daily sheet. A typed pickup replaces the
   worked-out time on the board, in the accounts and on the WhatsApp order, where it is written exactly as typed.
 - Airport passenger limits with full luggage are Bus 50, Coaster 28 18, Coaster 21 9, HiAce 7,
-  Staria 5, Carnival 4, Tucson 3 and Taxi 3. The desk usually orders a taxi for one or two
+  Staria 5, Tahoe 4, Carnival 4, Tucson 3 and Taxi 3. The desk usually orders a taxi for one or two
   passengers (enter its fare by hand) and a Tucson for three. After each full bus, ten or more
   remaining passengers get another bus. Suggestions follow the selected tours or typed passenger
   count until the vehicle lines are edited. Smaller historical choices are flagged with their luggage limits.

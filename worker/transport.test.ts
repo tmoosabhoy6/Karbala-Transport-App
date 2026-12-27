@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { buildJobs, type Lists } from '../shared/barnamaj.ts';
+import { addDays, buildJobs, DEFAULT_SETTINGS, type Lists } from '../shared/barnamaj.ts';
+import { whatsapp } from '../shared/accounts.ts';
 import { dailyJobs, grounded } from '../shared/daily.ts';
 import type { Allocation } from '../shared/types.ts';
 import { rowsFromList } from './nkerp.ts';
@@ -145,4 +146,14 @@ test('confirm a drop, retain the prior list on disagreement and accept a confirm
   }
   const empty = await readList({ list: async () => [] }, 'arrival', date, old);
   assert.deepEqual(empty.rows.arrival, []);
+});
+
+test('a departure added without a flight number travels alone and orders its Tahoe', () => {
+  const { cache } = plan({ arrival: [], transfer: [], departure: [{ ...rowsFromList('arrival', date, [raw]).arrival![0], port: 'BA', flight: 'FZ 212', time: '13:55' }] });
+  const added = addFlight(cache, [], { type: 'departure', date, time: '14:00', port: 'BA', flight: 'NA', tours: [{ code: '4501', pax: 4, was: null, group: 'Bahadur' }] });
+  const jobs = buildJobs({ arrival: [], departure: splitTours(cache, added)[date + '/departure'].rows.departure!, transfer: [] }, {}, {}, [], addDays(date, -1), date);
+  const job = jobs.find(j => j.codes === '4501')!;
+  assert.deepEqual([job.type, job.pax, jobs.length], ['departure', 4, 2]);
+  const line = { id: 'a', job: job.key, date: job.date, vehicle: 'tahoe', qty: 1, driver: 'ammar', program: job.program, price: null, nida: false, createdAt: 1, updatedAt: 1 } as const;
+  assert.match(whatsapp(job.date, jobs, [line], DEFAULT_SETTINGS, 'ar'), /\n\nتاهو مغادرة الى مطار بغداد الساعة 7:00 صباحا$/);
 });
