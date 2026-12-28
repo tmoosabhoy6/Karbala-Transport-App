@@ -16,6 +16,8 @@ export function Accounts({ board, flash, voucherFrom, voucherTo }: {
   board: BoardState; flash: (s: string, bad?: boolean) => void; voucherFrom?: string; voucherTo?: string;
 }) {
   const { t, lang } = useT();
+  const submissionDate = new Date(board.today).toLocaleDateString(lang === 'ar' ? 'ar-IQ-u-nu-latn' : 'en-GB',
+    { dateStyle: 'long', timeZone: 'UTC' });
   const [from, setFrom] = useState(() => voucherFrom ?? addDays(board.today, -6));
   const [to, setTo] = useState(voucherTo ?? voucherFrom ?? board.today);
   const [data, setData] = useState<RangeData | null>(null);
@@ -105,6 +107,10 @@ export function Accounts({ board, flash, voucherFrom, voucherTo }: {
           {err && <div className="notice bad no-print"><Icon name="alert" /> {err}</div>}
           {missing > 0 && <div className="notice warn no-print"><Icon name="alert" /> {t.missingPrices(missing)}</div>}
           <div className="print-area">
+            <style media="print">{`@page { @top-right {
+              content: "${lang === 'ar' ? 'تاريخ التقديم' : 'Date of submission'} · ${submissionDate}";
+              font: 600 11px var(--font); color: var(--maroon); padding-top: 3mm;
+            } }`}</style>
             <div className="print-head print-only">
               <img src={logo} alt="" />
               <div>
