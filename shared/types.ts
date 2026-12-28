@@ -115,10 +115,13 @@ export interface MovementTotal {
   noTransport?: number;
 }
 
+/** What the desk can move tours on: flights, and transfer = the Karbala → Najaf sub-venue run (flight NA, port OT). */
+export type MoveType = 'arrival' | 'departure' | 'transfer';
+
 /** A tour the desk put on other flights than NKERP shows, or added because NKERP does not have it (was: null). */
 export interface TourSplit {
   code: string;
-  type?: 'arrival' | 'departure'; // absent on older records = departure
+  type?: MoveType; // absent on older records = departure
   was: Pick<TourRow, 'date' | 'flight' | 'pax'> | null;
   group?: string; // only for a tour NKERP does not have
   legs: Pick<TourRow, 'date' | 'time' | 'flight' | 'pax' | 'port'>[];
@@ -126,7 +129,7 @@ export interface TourSplit {
 
 /** A flight typed by the desk, with the tours it takes from other flights or adds. */
 export interface DeskFlight extends Pick<TourRow, 'date' | 'time' | 'flight' | 'port'> {
-  type: 'arrival' | 'departure';
+  type: MoveType;
   tours: { code: string; pax: number; was: TourSplit['was']; group?: string }[];
 }
 

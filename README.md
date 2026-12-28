@@ -32,6 +32,8 @@ passenger movements across jobs, so a person taking two trips counts twice.
   NKERP does not have is added with a typed group and pax. Totals then count the new flights. A move applies only while NKERP still
   shows the old row, and an added tour until NKERP has it, so a correction in NKERP takes over by itself. **Undo** is under the
   flight's tours. A flight with vehicles cannot lose its last tour until they are cancelled.
+- Karbala → Najaf tours can change day the same way, with **Undo** under the run's tours. There is no form for it: post to `/api/flight`
+  with type `transfer`, flight `NA`, port `OT`, time `08:00` and each tour's `was`, as `/api/tours?codes=` shows it.
 - The Sub-venue tab shows the day's Najaf → Karbala pax, counting only Transport = Yes.
 - Sub-venue shows both directions in NKERP. Only Karbala → Najaf with Transport = Yes needs vehicles here.
 

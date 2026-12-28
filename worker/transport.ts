@@ -1,6 +1,6 @@
 import type { Lists } from '../shared/barnamaj.ts';
 import { dispatchPax, grounded } from '../shared/daily.ts';
-import type { DeskFlight, Job, NkerpDay, TourRow, TourSplit } from '../shared/types.ts';
+import type { DeskFlight, Job, MoveType, NkerpDay, TourRow, TourSplit } from '../shared/types.ts';
 import { LIST_NAMES, NkerpError, rowsFromList, type ListName, type Nkerp } from './nkerp.ts';
 
 export interface ListCache { rows: Partial<Lists>; at: number; error?: string }
@@ -23,25 +23,28 @@ export async function readList(client: Pick<Nkerp, 'list'>, list: ListName, date
 /**
  * Put tours on the flights they really take. A move applies only while NKERP still holds the exact row it replaced,
  * and an added tour only until NKERP has it, so a correction made in NKERP takes over without counting anyone twice.
- * Moves run in order: a later one can start from where an earlier one put the tour.
+ * Moves run in order: a later one can start from where an earlier one put the tour. A sub-venue run moved to another day needs vehicles there.
  */
 export function splitTours(lists: Record<string, ListCache>, splits: TourSplit[]) {
   const out = { ...lists };
   for (const { code, type = 'departure', was, group = '', legs } of splits) {
     const rows = (date: string) => out[`${date}/${type}`]?.rows[type];
     const set = (date: string, next: TourRow[]) => { out[`${date}/${type}`] = { ...out[`${date}/${type}`], rows: { [type]: next } }; };
-    const row = was ? rows(was.date)?.find(r => r.code === code && r.flight === was.flight && r.pax === was.pax)
+    const row = was ? rows(was.date)?.find(r => r.code === code && r.flight === was.flight && r.pax === was.pax && outbound(r))
       : inNkerp(lists, type, code) ? undefined
-      : { tourId: 0, code, ref: code, office: group, group, leader: '', transport: true };
+      : { tourId: 0, code, ref: code, office: group, group, leader: '', transport: true, ...(type === 'transfer' && { from: 'KARBALA', to: 'NAJAF' }) };
     if (!row || (was && pax(legs) !== was.pax) || legs.some(l => !rows(l.date))) continue;
     if (was) set(was.date, rows(was.date)!.filter(r => r !== row));
-    for (const leg of legs) set(leg.date, [...rows(leg.date)!, { ...row, ...leg, moved: was }]);
+    for (const leg of legs) set(leg.date, [...rows(leg.date)!, { ...row, ...leg, transport: row.transport || leg.date !== was?.date, moved: was }]);
   }
   return out;
 }
 
-const inNkerp = (lists: Record<string, ListCache>, type: 'arrival' | 'departure', code: string) =>
-  Object.values(lists).flatMap(l => l.rows[type] ?? []).find(r => r.code === code);
+/** The transfer list also holds the way back from Najaf, which is not part of this app. */
+const outbound = (r: TourRow) => !('from' in r) || r.from === 'KARBALA';
+
+const inNkerp = (lists: Record<string, ListCache>, type: MoveType, code: string) =>
+  Object.values(lists).flatMap((l): TourRow[] => l.rows[type] ?? []).find(r => r.code === code && outbound(r));
 
 const squash = (flight: string) => flight.replace(/\s/g, '');
 const sameMove = (a: TourSplit, b: Pick<TourSplit, 'code' | 'type' | 'was'>) => a.code === b.code
@@ -60,9 +63,9 @@ export function addFlight(lists: Record<string, ListCache>, splits: TourSplit[],
   for (const { code, pax: n, was, group } of tours) {
     const move: TourSplit = { code, type, was: null, group, legs: [{ date, time, flight, pax: n, port }] };
     if (was) {
-      const row = splitTours(lists, splits)[`${was.date}/${type}`]?.rows[type]?.find(r => r.code === code && r.flight === was.flight && r.pax === was.pax);
+      const row = splitTours(lists, splits)[`${was.date}/${type}`]?.rows[type]?.find(r => r.code === code && r.flight === was.flight && r.pax === was.pax && outbound(r));
       if (!row || n > row.pax) throw new Error(`Tour ${code} changed. Look it up again.`);
-      if (row.date === date && row.flight === flight && row.port === port) throw new Error(`Tour ${code} is already on ${flight}`);
+      if (row.date === date && row.flight === flight && row.port === port) throw new Error(`Tour ${code} is already on ${type === 'transfer' ? date : flight}`);
       move.was = { date: row.date, flight: row.flight, pax: row.pax };
       if (n < row.pax) move.legs.push({ date: row.date, time: row.time, flight: row.flight, pax: row.pax - n, port: row.port });
     } else {

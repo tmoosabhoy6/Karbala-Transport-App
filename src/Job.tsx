@@ -203,8 +203,8 @@ export function JobDetail({ jobs, job, allocs, settings, actions, onClose }: { j
           </div>
           {job.tours.filter((tr) => tr.moved !== undefined && !(tr.moved?.date === tr.date && tr.moved.flight === tr.flight)).map((tr, i) => (
             <p className="detail-note" key={i}>
-              <span><b>{tr.code}</b> · {tr.moved ? t.movedFrom(tr.moved.flight, dayMonth(tr.moved.date, lang)) : t.notInNkerp}</span>
-              <button type="button" className="btn btn-sm" onClick={() => actions.undoFlight({ code: tr.code, type: job.type as 'arrival', was: tr.moved! })}>{t.undo}</button>
+              <span><b>{tr.code}</b> · {tr.moved ? t.movedFrom(job.type === 'kn' ? t.section.subvenue : tr.moved.flight, dayMonth(tr.moved.date, lang)) : t.notInNkerp}</span>
+              <button type="button" className="btn btn-sm" onClick={() => actions.undoFlight({ code: tr.code, type: job.type === 'kn' ? 'transfer' : job.type as 'arrival', was: tr.moved! })}>{t.undo}</button>
             </p>
           ))}
         </div>

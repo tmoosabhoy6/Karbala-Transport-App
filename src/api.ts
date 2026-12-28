@@ -1,8 +1,8 @@
-import type { AccountRow, Allocation, BoardState, DeskFlight, Job, Settings, TourRow, TourSplit } from '../shared/types.ts';
+import type { AccountRow, Allocation, BoardState, DeskFlight, Job, MoveType, Settings, TourRow, TourSplit } from '../shared/types.ts';
 
 export interface RangeData { from: string; to: string; jobs: Job[]; allocations: Allocation[]; settings: Settings; rows: AccountRow[] }
 
-export type FoundTour = TourRow & { type: 'arrival' | 'departure' };
+export type FoundTour = TourRow & { type: MoveType };
 
 /** The page's own build, and what to do when the server starts serving another one. */
 const BUILD = document.querySelector<HTMLMetaElement>('meta[name="build"]')?.content;

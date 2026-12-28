@@ -11,7 +11,7 @@ import { validFaiz } from '../shared/faiz.ts';
 import { accountRows, isBooking, orderKey } from '../shared/accounts.ts';
 import { addDays, buildJobs, DEFAULT_SETTINGS, lineView, normFlight, type Lists } from '../shared/barnamaj.ts';
 import { driver, DRIVERS, PROGRAMS, vehicle, VEHICLES } from '../shared/catalog.ts';
-import type { Allocation, BoardState, DeskFlight, Job, KrbDay, OrderEdit, OrderSent, Settings, SyncEvent, SyncStatus, TourSplit } from '../shared/types.ts';
+import type { Allocation, BoardState, DeskFlight, Job, KrbDay, OrderEdit, OrderSent, Settings, SyncEvent, SyncStatus, TourRow, TourSplit } from '../shared/types.ts';
 import { Sheets } from './google.ts';
 import { headingRows, KRB_TAB, parseKrb } from './krb.ts';
 import { LIST_NAMES, Nkerp, type ListName } from './nkerp.ts';
@@ -549,20 +549,20 @@ export class Transport extends DurableObject<Env> {
       return reply();
     }
     if (path === 'tours' && req.method === 'GET') {
-      // Every flight these tours are on, including those the board leaves out (Safwan, grounded flights).
+      // Every flight and sub-venue run these tours are on, including those the board leaves out (Safwan, grounded flights, from Najaf).
       const codes = (url.searchParams.get('codes') ?? '').split(',');
       const lists = Object.values(this.flights());
-      return json({ rows: (['arrival', 'departure'] as const).flatMap(type =>
-        lists.flatMap(l => l.rows[type] ?? []).filter(r => codes.includes(r.code)).map(r => ({ ...r, type }))) });
+      return json({ rows: LIST_NAMES.flatMap(type =>
+        lists.flatMap((l): TourRow[] => l.rows[type] ?? []).filter(r => codes.includes(r.code)).map(r => ({ ...r, type }))) });
     }
     if (path === 'flight' && req.method === 'POST') {
-      // A flight typed by the desk with the tours on it, or `undo`: one tour back where it was.
+      // A flight typed by the desk with the tours on it, the same for a day's Karbala → Najaf run (type transfer), or `undo`: one tour back where it was.
       const { undo, type, date, time, port, tours } = body;
       const count = (n: unknown) => Number.isSafeInteger(n) && (n as number) > 0;
       const text = (s: unknown, max: number) => typeof s === 'string' && s.trim().length > 0 && s.length <= max;
       const flight = typeof body.flight === 'string' ? normFlight(body.flight) : '';
-      if (!undo && (!['arrival', 'departure'].includes(type) || !isDate(date) || !/^(NA|[A-Z0-9]{2} ?\d[A-Z0-9 ]{0,12})$/.test(flight)
-        || typeof time !== 'string' || !CLOCK.test(time) || !['BA', 'NA'].includes(port) || !Array.isArray(tours) || !tours.length || tours.length > 30
+      if (!undo && (!LIST_NAMES.includes(type) || !isDate(date) || !/^(NA|[A-Z0-9]{2} ?\d[A-Z0-9 ]{0,12})$/.test(flight)
+        || typeof time !== 'string' || !CLOCK.test(time) || (type === 'transfer' ? port !== 'OT' || flight !== 'NA' : !['BA', 'NA'].includes(port)) || !Array.isArray(tours) || !tours.length || tours.length > 30
         || !tours.every(x => x && text(x.code, 20) && count(x.pax) && (x.was ? isDate(x.was.date) && text(x.was.flight, 40) && count(x.was.pax) : text(x.group, 60))))) {
         return json({ error: 'Check the flight, time and tours' }, 400);
       }
@@ -573,13 +573,14 @@ export class Transport extends DurableObject<Env> {
       catch (e) { return json({ error: (e as Error).message }, 409); }
       // A flight left without passengers goes off the board, and its vehicles would stay booked unseen.
       const from = addDays(today(), -PAST_DAYS), to = addDays(today(), this.settings().daysAhead + 1);
-      const flights = (s: TourSplit[]) => new Set(this.schedule(from, to, splitTours(lists, s)).filter(j => j.section === 'airport').map(j => j.key));
+      const flights = (s: TourSplit[]) => new Set(this.schedule(from, to, splitTours(lists, s)).filter(j => j.source === 'NKERP').map(j => j.key));
       const was = flights(splits), now = flights(next);
       const stranded = this.allocs().find(a => was.has(a.job) && !now.has(a.job));
-      if (stranded) return json({ error: `Cancel the vehicles on ${stranded.job.split('|')[3]} first` }, 409);
+      if (stranded) return json({ error: `Cancel the vehicles on ${stranded.job.split('|')[3] ?? `the sub-venue of ${stranded.date}`} first` }, 409);
       this.put('splits', next);
-      this.log('info', undo ? `${undo.code} ${undo.was ? `put back on ${undo.was.flight} ${undo.was.date}` : 'removed, it was added by the desk'}`
-        : `${flight} on ${date}: ${(tours as DeskFlight['tours']).map(x => `${x.code} ${x.pax} pax${x.was ? ` from ${x.was.flight} ${x.was.date}` : ''}`).join(', ')}`);
+      const name = (f: string) => (undo ?? body).type === 'transfer' ? 'Sub-venue' : f;
+      this.log('info', undo ? `${undo.code} ${undo.was ? `put back on ${name(undo.was.flight)} ${undo.was.date}` : 'removed, it was added by the desk'}`
+        : `${name(flight)} on ${date}: ${(tours as DeskFlight['tours']).map(x => `${x.code} ${x.pax} pax${x.was ? ` from ${name(x.was.flight)} ${x.was.date}` : ''}`).join(', ')}`);
       this.snapshot();
       after();
       return reply();

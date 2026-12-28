@@ -157,3 +157,21 @@ test('a departure added without a flight number travels alone and orders its Tah
   const line = { id: 'a', job: job.key, date: job.date, vehicle: 'tahoe', qty: 1, driver: 'ammar', program: job.program, price: null, nida: false, createdAt: 1, updatedAt: 1 } as const;
   assert.match(whatsapp(job.date, jobs, [line], DEFAULT_SETTINGS, 'ar'), /\n\nتاهو مغادرة الى مطار بغداد الساعة 7:00 صباحا$/);
 });
+
+test('sub-venue tours move to another day, need vehicles there, and the way back from Najaf stays put', () => {
+  const r = { ...rowsFromList('arrival', date, [raw]).arrival![0], flight: 'NA', port: 'OT' as const, time: '08:00', from: 'KARBALA', to: 'NAJAF' };
+  const { cache } = plan({ arrival: [], departure: [], transfer: [
+    { ...r, code: '1' }, { ...r, code: '9', date: next, from: 'NAJAF', to: 'KARBALA' }, { ...r, code: '9', date: next },
+    { ...r, code: '8', date: next, pax: 3, transport: false }, { ...r, code: '5', date: next, from: 'NAJAF', to: 'KARBALA' },
+  ] });
+  const to = { type: 'transfer' as const, date, time: '08:00', flight: 'NA', port: 'OT' as const };
+  const moved = addFlight(cache, [], { ...to, tours: [{ code: '9', pax: 4, was: { date: next, flight: 'NA', pax: 4 } },
+    { code: '8', pax: 3, was: { date: next, flight: 'NA', pax: 3 } }, { code: '5', pax: 2, was: null, group: 'New' }] });
+  const lists = splitTours(cache, moved);
+  const jobs = buildJobs({ arrival: [], departure: [], transfer: [date, next].flatMap(d => lists[d + '/transfer'].rows.transfer!) }, {}, {}, [], date, next);
+  assert.deepEqual(jobs.map(j => [j.key, j.pax, j.tours.map(t => t.code).sort()]), [[`kn|${date}`, 13, ['1', '5', '8', '9']]]);
+  const totals = reconcile([date, next], lists, jobs);
+  assert.deepEqual([totals[date].transfer!.dispatch, totals[next].transfer], [13, { pax: 8, dispatch: 0, inbound: 8, inboundTransport: 8, noTransport: 0 }]);
+  assert.throws(() => addFlight(cache, [], { ...to, tours: [{ code: '1', pax: 4, was: { date, flight: 'NA', pax: 4 } }] }), /already on 2026-12-23/);
+  assert.throws(() => addFlight(cache, [], { ...to, tours: [{ code: '8', pax: 3, was: null, group: 'x' }] }), /in NKERP/);
+});
