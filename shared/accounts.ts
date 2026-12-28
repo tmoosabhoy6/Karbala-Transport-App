@@ -12,8 +12,20 @@ export const iqd = (n: number) => n.toLocaleString('en-US');
 export const isBooking = (a: Allocation) => !a.job.startsWith('faiz|') && !a.job.startsWith('voucher|');
 
 /** Keep the paper order for checking each charge against the supplier's voucher. */
-export function voucheredHires(rows: AccountRow[]) {
-  return rows.filter(r => !r.faiz && r.voucher.trim()).sort((a, b) =>
+export function voucheredHires(rows: AccountRow[], allocations: Allocation[], jobs: Job[]) {
+  const hires = new Map(rows.filter(r => !r.nida).map(r => [r.alloc, r]));
+  const programmes = new Map(jobs.filter(j => j.type === 'atrafK' || j.type === 'atrafB').map(j => [j.key, j.codes]));
+  // A vehicle assigned specific tours must never inherit the entire programme.
+  const whole = new Map(allocations.filter(a => !a.tours?.length).map(a =>
+    [a.id, a.job.startsWith('musayyab|') ? a.tourText : programmes.get(a.job)]));
+  return rows.filter(r => !r.faiz && r.voucher.trim()).map(r => {
+    const hire = hires.get(r.alloc);
+    if (!hire) return r;
+    const tourIds = hire.tourIds || whole.get(r.alloc) || '';
+    if (!r.nida) return { ...r, tourIds };
+    return { ...r, tourIds, route: hire.route, group: hire.group === '-' ? r.group : r.group + ' · ' + hire.group,
+      price: (r.usd ?? r.iqd) / r.qty };
+  }).sort((a, b) =>
     a.date.localeCompare(b.date) || a.voucher.localeCompare(b.voucher, 'en', { numeric: true })
     || (a.voucherLine ?? Number.MAX_SAFE_INTEGER) - (b.voucherLine ?? Number.MAX_SAFE_INTEGER));
 }

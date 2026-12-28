@@ -131,9 +131,10 @@ No historical workbook import is required. Daily, Faiz and Accounts print with t
 
 ## Printing supplier vouchers
 
-In Accounts, select **Vouchered hires**, set both dates and choose **Print PDF**. Each charge shows its voucher
-number and the paper line when recorded. Several bookings can share a paper line. Multiple vouchers get a
-first page with totals by date and voucher. A direct link can use `#/accounts/YYYY-MM-DD/voucher` for one
+In Accounts, select **Vouchered hires**, set both dates and choose **Print PDF**. The ledger starts on page one.
+Each charge shows its group, linked tour IDs, route, vehicle, quantity, price, total, voucher number and paper
+line when recorded. Several bookings can share a paper line. Nida uses the linked booking's route and tour IDs
+and shows its own unit rate. A direct link can use `#/accounts/YYYY-MM-DD/voucher` for one
 day or `#/accounts/YYYY-MM-DD/voucher-YYYY-MM-DD` for a range.
 
 The booking stores the supplier's unit price, line and optional billing date in `bill`. This keeps dispatch

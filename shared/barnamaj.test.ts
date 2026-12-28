@@ -145,7 +145,7 @@ test('the voucher printout follows paper lines and does not turn a fee into a tr
   const fee: Allocation = { ...hire, id: 'B', job: 'voucher|B', group: 'Cancellation', price: 15000, nida: false, amir: false, bill: { line: 1, price: 15000 } };
   const other = { ...hire, id: 'C', voucher: ' ', bill: undefined };
   const rows = accountRows([hire, fee, other, { ...other, id: 'D', driver: 'faiz', voucher: '105' }], [], DEFAULT_SETTINGS, date, date);
-  const print = voucheredHires(rows);
+  const print = voucheredHires(rows, [hire, fee, other], []);
   assert.deepEqual(print.map(r => [r.id, r.iqd]), [['B', 15000], ['A', 100000]]);
   assert.equal(print[0].group, 'Voucher only · Cancellation');
   assert.equal(print[0].tourIds, '');
@@ -158,6 +158,28 @@ test('the voucher printout follows paper lines and does not turn a fee into a tr
   assert.deepEqual(accountRows(overnight, [], DEFAULT_SETTINGS, next, next).map(r => [r.voucher, r.voucherLine, r.iqd]),
     [['102', 3, 400000], ['102', 4, 200000]]);
   assert.equal(whatsapp(date, [], [hire, fee], DEFAULT_SETTINGS, 'en'), whatsapp(date, [], [hire], DEFAULT_SETTINGS, 'en'));
+});
+
+test('voucher details retain assigned tours, programme IDs and separate add-on prices without changing the workbook', () => {
+  const date = '2026-12-01';
+  const bus: Allocation = { id: 'A', job: 'atrafB|' + date, date, vehicle: 'bus', qty: 2, driver: 'ammar', program: 'baghdadProgram',
+    price: null, nida: true, createdAt: 1, updatedAt: 1, voucher: '104', bill: { line: 1, price: 300000, route: 'K-B-K', nidaLine: 2 } };
+  const lines = [bus, { ...bus, id: 'B', tours: ['11'], nida: false, bill: { line: 3, price: 300000 } },
+    { ...bus, id: 'C', job: 'musayyab|' + date, tourText: '21/22', nida: false, bill: { line: 4, price: 150000 } }];
+  const jobs = buildJobs({ arrival: [], departure: [], transfer: [] }, {
+    [date]: { date, atraf: 0, atrafTours: [], baghdad: 14, baghdadTours: [row({code: '10', pax: 6}), row({code: '11', pax: 8})] },
+  }, {}, lines, date, date);
+  const rows = accountRows(lines, jobs, DEFAULT_SETTINGS, date, date);
+  const print = voucheredHires(rows, lines, jobs);
+  assert.deepEqual(print.map(r => r.tourIds), ['10/11', '10/11', '11', '21/22']);
+  assert.equal(print[1].group, 'NIDA · BAGHDAD ATRAF');
+  assert.equal(print[1].route, 'K-B-K');
+  assert.deepEqual([print[1].price, print[1].iqd, print[1].amount, print[1].pax], [200000, 400000, 0, null]);
+  assert.equal(rows.find(r => r.nida)?.price, null);
+  assert.equal(rows.find(r => r.id === 'A')?.tourIds, '');
+  const addOn = { ...bus, voucher: '', bill: undefined, nida: false, amir: true, amirVoucher: '105', amirRate: 15 };
+  const [usd] = voucheredHires(accountRows([addOn], jobs, DEFAULT_SETTINGS, date, date), [addOn], jobs);
+  assert.deepEqual([usd.tourIds, usd.price, usd.usd, usd.iqd], ['10/11', 15, 30, 0]);
 });
 
 test('the order is written as the desk writes it by hand', () => {

@@ -48,7 +48,7 @@ export function Accounts({ board, flash, voucherFrom, voucherTo }: {
   const [scope,setScope] = useState(voucherFrom ? 'voucher' : 'all');
   const rows = useMemo(() => {
     if (!data || data.from !== from || data.to !== to || err) return [];
-    if (scope === 'voucher') return voucheredHires(data.rows);
+    if (scope === 'voucher') return voucheredHires(data.rows, data.allocations, data.jobs);
     return data.rows.filter(r => scope === 'all' || Boolean(r.faiz) === (scope === 'faiz'));
   }, [data,from,to,err,scope]);
   const labels = {all:t.accountsTitle,faiz:t.tabs.faiz,hire:lang==='ar'?'السيارات المؤجرة':'Hired vehicles',
@@ -74,15 +74,6 @@ export function Accounts({ board, flash, voucherFrom, voucherTo }: {
   }, [rows]);
   const nida = rows.filter((r) => r.nida).reduce((s, r) => s + r.iqd, 0);
   const usd = rows.reduce((s, r) => s + (r.usd ?? 0), 0);
-  const vouchers = new Map<string, {date: string; voucher: string; hire: number; nida: number; usd: number}>();
-  if (voucherView) for (const r of rows) {
-    const key = r.date + '|' + r.voucher;
-    const item = vouchers.get(key) ?? { date: r.date, voucher: r.voucher, hire: 0, nida: 0, usd: 0 };
-    item[r.nida ? 'nida' : 'hire'] += r.iqd;
-    item.usd += r.usd ?? 0;
-    vouchers.set(key, item);
-  }
-  const cover = vouchers.size > 1;
 
   return (
     <div className="accounts">
@@ -123,21 +114,6 @@ export function Accounts({ board, flash, voucherFrom, voucherTo }: {
             </div>
             <Band className="band-thin print-only" height={14} />
 
-            {cover && <section className="print-only voucher-summary" dir="ltr">
-              <table className="ledger">
-                <thead><tr><th>DATE</th><th>VOUCHER NO.</th><th>HIRE &amp; FEES</th><th>NIDA</th><th>TOTAL IQD</th>{usd > 0 && <th>USD</th>}</tr></thead>
-                <tbody>{[...vouchers].map(([key, v]) => <tr key={key}>
-                  <td className="c">{sheetDate(v.date)}</td><td className="c strong">{v.voucher}</td>
-                  <td className="num">{fmt(v.hire)}</td><td className="num">{fmt(v.nida)}</td>
-                  <td className="num strong">{fmt(v.hire + v.nida)}</td>{usd > 0 && <td className="num">{fmt(v.usd)}</td>}
-                </tr>)}</tbody>
-                <tfoot><tr><td colSpan={2} className="r">{t.grandTotal}</td><td className="num">{fmt(total-nida)}</td>
-                  <td className="num">{fmt(nida)}</td><td className="num total">{fmt(total)}</td>{usd > 0 && <td className="num">{fmt(usd)}</td>}</tr></tfoot>
-              </table>
-              {rows.filter(r => r.review).map(r => <p key={r.id}><b>Voucher {r.voucher} · Line {r.voucherLine} · {fmt(r.iqd)} IQD</b> · {r.review}</p>)}
-              <Signatures/>
-            </section>}
-
             {loading && !rows.length ? <div className="skeleton"><div className="sk sk-row" /><div className="sk sk-row" /><div className="sk sk-row" /></div> : !rows.length ? (
               <div className="acc-empty">
                 <img src={logo} alt="" />
@@ -145,7 +121,7 @@ export function Accounts({ board, flash, voucherFrom, voucherTo }: {
               </div>
             ) : (
               <div className="table-scroll">
-                <table className="ledger" dir="ltr">
+                <table className={cx('ledger', voucherView && 'vouchered')} dir="ltr">
                   <thead>
                     <tr>
                       <th className="print-only">DATE</th><th>GROUP</th><th>TOUR ID</th><th>ROUTE</th><th>VEHICLE</th><th>PAX</th><th>QTY</th>
@@ -153,21 +129,25 @@ export function Accounts({ board, flash, voucherFrom, voucherTo }: {
                       {voucherView && <th className="print-only">LINE</th>}<th>IQD</th><th>USD</th>
                     </tr>
                   </thead>
-                  <tbody>
-                    {[...byDay].map(([d, list]) => (
-                      <DayRows key={d} date={d} rows={list} showLines={voucherView} onVoucher={setVoucher} dayLabel={`${weekday(d, lang, 'long')} ${dayMonth(d, lang, 'long')}`} />
-                    ))}
-                  </tbody>
+                  {[...byDay].map(([d, list]) => (
+                    <DayRows key={d} date={d} rows={list} showLines={voucherView} onVoucher={setVoucher} dayLabel={`${weekday(d, lang, 'long')} ${dayMonth(d, lang, 'long')}`} />
+                  ))}
                   <tfoot>
                     <tr>
-                      <td colSpan={voucherView ? 12 : 11} className="r print-only">{t.grandTotal} · {rows.length} {t.rows}</td><td colSpan={8} className="r no-print">{t.grandTotal} · {rows.length} {t.rows}</td>
+                      <td colSpan={voucherView ? 8 : 11} className="r print-only">{t.grandTotal} · {rows.length} {t.rows}</td><td colSpan={8} className="r no-print">{t.grandTotal} · {rows.length} {t.rows}</td>
+                      {voucherView && <>
+                        <td className="num strong print-only">{fmt(total - nida)}</td>
+                        <td className="num strong print-only">{fmt(nida)}</td>
+                        <td colSpan={2} className="print-only" />
+                      </>}
                       <td className="num total">{fmt(total)}</td><td className="num total">{usd ? fmt(usd) : ''}</td>
                     </tr>
                   </tfoot>
                 </table>
               </div>
             )}
-            {voucherView && !cover && rows.filter(r => r.review).map(r => <p key={r.id} className="print-only" dir="ltr"><b>Line {r.voucherLine} · {fmt(r.iqd)} IQD</b> · {r.review}</p>)}
+            {voucherView && rows.length > 0 && <p className="print-only" dir="ltr">Tour IDs refer to the booking or shared programme. A dash means no tour ID is linked to the charge.</p>}
+            {voucherView && rows.filter(r => r.review).map(r => <p key={r.id} className="print-only" dir="ltr"><b>Voucher {r.voucher} · Line {r.voucherLine} · {fmt(r.iqd)} IQD</b> · {r.review}</p>)}
             <Signatures/>
           </div>
         </div>
@@ -209,7 +189,7 @@ function DayRows({ date, rows, showLines, onVoucher, dayLabel }: { date: string;
   const blank = rows.filter((r) => !r.voucher).map((r) => r.id);
   const sub = rows.reduce((s, r) => s + r.iqd, 0);
   return (
-    <>
+    <tbody>
       <tr className="day-row no-print">
         <td colSpan={10}>
           <span className="day-label">{dayLabel}</span>
@@ -223,14 +203,14 @@ function DayRows({ date, rows, showLines, onVoucher, dayLabel }: { date: string;
       {rows.map((r) => (
         <tr key={r.id} className={cx(r.nida && 'nida-row', r.missingPrice && 'missing')}>
           <td className="nowrap print-only">{sheetDate(date)}</td>
-          <td className="grp">{r.group}</td>
-          <td className="ids">{r.tourIds.split('/').join('/\u200b')}</td>
-          <td className="c">{r.route}</td>
-          <td className="c">{r.vehicle}</td>
+          <td className="grp">{r.group.split('/').join('/\u200b')}</td>
+          <td className="ids">{r.tourIds.split('/').join('/\u200b') || (showLines && '—')}</td>
+          <td className="c route">{r.route}</td>
+          <td className={cx('c', showLines && 'nowrap')}>{r.vehicle}</td>
           <td className="num">{r.pax ?? ''}</td>
           <td className="num">{r.qty}</td>
-          <td className="num">{r.price != null ? fmt(r.price) : r.nida ? '' : <em className="warn">{t.priceMissing}</em>}</td>
-          <td className="num print-only">{fmt(r.amount)}</td>
+          <td className="num">{r.price != null ? (r.usd ? '$' : '') + fmt(r.price) : r.nida ? '' : <em className="warn">{t.priceMissing}</em>}</td>
+          <td className="num print-only">{showLines && r.nida ? '' : fmt(r.amount)}</td>
           <td className="c print-only">{r.nidaText}</td>
           <td className="c voucher"><InlineField className="no-print" value={r.voucher} placeholder={t.voucherPh} aria-label={t.voucherPh}
             maxLength={40} save={v => onVoucher([r.id], v)} /><span className="print-only">{r.voucher}</span></td>
@@ -239,6 +219,6 @@ function DayRows({ date, rows, showLines, onVoucher, dayLabel }: { date: string;
           <td className="num strong">{r.usd ? fmt(r.usd) : ''}</td>
         </tr>
       ))}
-    </>
+    </tbody>
   );
 }
