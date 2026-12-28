@@ -136,8 +136,11 @@ test('last night\'s booked bus is offered to the 3 AM landing, and tonight\'s on
     assert.equal(airportPlan(raw,lines,false).pairs.length,0);
     const landing = {...book(raw.find(j=>j.type==='arrival' && j.date==='2026-12-26')!),vehicle:'bus' as const,driver};
     const order = (out:Allocation) => whatsapp('2026-12-26',raw,[out,landing],DEFAULT_SETTINGS,'ar',driver);
-    assert.match(order({...lines[0],noReturn:false}),/باص استلام من مطار بغداد الساعة 3:00 صباحا · مرجع السيارة المغادرة 25\/12 الساعة 10:30 ليلا$/);
-    assert.doesNotMatch(order(lines[0]),/مرجع/);
+    // the return is on the 25th's order only, with what the landing's own line would have said; the 26th has nothing left to send
+    const out = {...lines[0],noReturn:false};
+    assert.equal(order(out),'لا يوجد حجز لهذا اليوم بعد.');
+    assert.match(whatsapp('2026-12-25',raw,[out,{...landing,note:'VIP'}],DEFAULT_SETTINGS,'ar',driver),/ومرجع الساعة 3:00 صباحا 26\/12 \(VIP\)$/);
+    assert.match(order(lines[0]),/باص استلام من مطار بغداد الساعة 3:00 صباحا$/);
     assert.deepEqual(airportPlan(raw,[lines[1]]).pairs.filter(p=>p.out.booking).map(p=>p.back.job.date),['2026-12-27']);
   }
 });

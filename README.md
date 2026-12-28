@@ -85,7 +85,7 @@ KRB - 25 keeps explicit totals, including zero. The desk flags differences from 
   Manual prices and older bookings do not opt into automatic return pricing.
 - WhatsApp orders write a confirmed return once, on the departure line (ومرجع الساعة ...). Its arrival is not listed under
   الاستلام, which holds only the vehicles still to send; a note or Ziyarat al-Amir on that arrival goes in brackets after the
-  return time. When the vehicle left the day before, the arrival stays on its own day's order and says which one it is.
+  return time. An overnight return is on the order of the day the vehicle leaves, with its date, and not on the next day's.
   Calculated times round down to the half hour except paired dispatches. Typed pickups stay exact.
   The layout follows the order the desk sent for 19/12/2026: a blank line between every vehicle, and the
   supplier's name only when the day's order covers more than one supplier.

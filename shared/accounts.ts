@@ -95,14 +95,14 @@ const W = {
   en: {
     arrival: 'Arrivals', departure: 'Departures', kn: 'Karbala → Najaf',
     atrafK: 'Atraf Karbala', atrafB: 'Atraf Baghdad', musayyab: 'Musayyab', private: 'Private',
-    pickup: 'pickup from', drop: 'departure to', knRun: 'Karbala to Najaf', at: 'at', back: ', return at', overnight: 'return of the vehicle that left',
+    pickup: 'pickup from', drop: 'departure to', knRun: 'Karbala to Najaf', at: 'at', back: ', return at',
     BA: 'Baghdad airport', NA: 'Najaf airport', SF: 'Safwan', OT: '', none: 'Nothing booked for this day yet.',
     amir: 'with Ziyarat al-Amir',
   },
   ar: {
     arrival: 'الاستلام', departure: 'المغادرة', kn: 'كربلاء ← النجف',
     atrafK: 'اطراف كربلاء', atrafB: 'برنامج بغداد', musayyab: 'أولاد مسلم', private: 'حجز خاص',
-    pickup: 'استلام من', drop: 'مغادرة الى', knRun: 'من كربلاء الى النجف', at: 'الساعة', back: ' ومرجع الساعة', overnight: 'مرجع السيارة المغادرة',
+    pickup: 'استلام من', drop: 'مغادرة الى', knRun: 'من كربلاء الى النجف', at: 'الساعة', back: ' ومرجع الساعة',
     BA: 'مطار بغداد', NA: 'مطار النجف', SF: 'سفوان', OT: '', none: 'لا يوجد حجز لهذا اليوم بعد.',
     amir: AMIR_AR,
   },
@@ -149,7 +149,8 @@ export function orderChanges(sent: string, now: string) {
  * Laid out as the order sent for 19/12/2026 (pinned in the tests): a blank line between every vehicle, and the
  * supplier's name only when the day's order covers more than one supplier. Taxis and Tucsons go in a message of
  * their own (`light`), and are never on the main one. A return is written once, on its departure: on 28/12/2026 it was
- * also listed under the arrivals, and the supplier sent a second driver for it.
+ * also listed under the arrivals, and the supplier sent a second driver for it. That holds overnight too: the return is
+ * on the order of the day the vehicle leaves, dated, and not on the next day's.
  */
 export function whatsapp(date: string, jobs: Job[], allocs: Allocation[], s: Settings, lang: Lang, only?: string, light = false): string {
   const w = W[lang];
@@ -162,7 +163,6 @@ export function whatsapp(date: string, jobs: Job[], allocs: Allocation[], s: Set
   const booked = hired.filter((a) => a.date === date && (!only || a.driver === only));
   const lines = booked.filter((a) => ['taxi', 'tucson'].includes(a.vehicle) === light).map(view)
     .sort((x, y) => (ORDER[x.type] ?? 9) - (ORDER[y.type] ?? 9) || (x.time ?? '99').localeCompare(y.time ?? '99'));
-  if (!lines.length) return w.none;
   const several = new Set(booked.map((a) => a.driver)).size > 1;
   const {pairs} = airportPlan(jobs,hired,false);
   const name = (id: string, list: { id: string; en: string; ar: string }[]) => list.find((x) => x.id === id)?.[lang] ?? id;
@@ -171,8 +171,7 @@ export function whatsapp(date: string, jobs: Job[], allocs: Allocation[], s: Set
   const sections = new Map<string, string[]>();
   for (const l of lines) {
     const { a, type, port } = l;
-    const collects = pairs.filter(p => p.back.booking?.id === a.id);
-    const send = a.qty - collects.filter(p => p.out.booking!.date === date).reduce((n, p) => n + p.qty, 0);
+    const send = a.qty - pairs.filter(p => p.back.booking?.id === a.id).reduce((n, p) => n + p.qty, 0);
     if (!send) continue;
     const head = w[type as 'arrival'] ?? type;
     const returns = pairs.filter(p => p.out.booking?.id === a.id);
@@ -180,18 +179,14 @@ export function whatsapp(date: string, jobs: Job[], allocs: Allocation[], s: Set
     const clock = l.time ? ` ${w.at} ${orderClock(l.time, lang, l.typed || returns.length > 0)}` : '';
     const where = w[port as 'BA'] ?? '';
     let text = `${send > 1 ? `${send} ` : ''}${lang === 'ar' ? vehicle(a.vehicle).ar : vehicle(a.vehicle).en} `;
-    if (type === 'arrival') {
-      text += `${where ? `${w.pickup} ${where}` : head}${clock}`;
-      // Its departure is on the day before's order, so without this the line reads as another hire.
-      for (const { out, qty } of collects.filter(p => p.out.booking!.date !== date))
-        text += ` · ${w.overnight} ${dayMonth(out.booking!.date)} ${w.at} ${orderClock(out.time, lang, true)}${qty === send ? '' : ` (${qty}/${send})`}`;
-    } else if (type === 'departure') {
+    if (type === 'arrival') text += `${where ? `${w.pickup} ${where}` : head}${clock}`;
+    else if (type === 'departure') {
       text += `${where ? `${w.drop} ${where}` : head}${clock}`;
       for (const pair of returns) {
         const back = view(pair.back.booking!);
         const next = back.a.date === date ? '' : ' ' + dayMonth(back.a.date);
-        // on the same day the arrival has no line of its own to say these on
-        const more = [pair.qty !== a.qty && `${pair.qty}/${a.qty}`, ...next ? [] : [amir(back.a), back.a.note]].filter(Boolean).join(' · ');
+        // the arrival has no line of its own to say these on
+        const more = [pair.qty !== a.qty && `${pair.qty}/${a.qty}`, amir(back.a), back.a.note].filter(Boolean).join(' · ');
         text += `${w.back} ${orderClock(back.time!, lang, back.typed)}${next}${more && ` (${more})`}`;
       }
     } else if (type === 'kn') text += `${w.knRun}${clock}`;
@@ -202,6 +197,7 @@ export function whatsapp(date: string, jobs: Job[], allocs: Allocation[], s: Set
     if (!only && several) text += ` — ${name(a.driver, DRIVERS)}`;
     (sections.get(head) ?? sections.set(head, []).get(head)!).push(text);
   }
+  if (!sections.size) return w.none;
   const day = `${dayMonth(date)}/${date.slice(0, 4)}`;
   return [...sections].flatMap(([head, items]) => [`*${head}*    ${day}`, ...items]).join('\n\n');
 }
