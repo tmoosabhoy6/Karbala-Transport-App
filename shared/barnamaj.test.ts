@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { accountRows, orderKey, orderMessages, whatsapp } from './accounts.ts';
+import { accountRows, orderKey, orderMessages, voucheredHires, whatsapp } from './accounts.ts';
 import { ampm, buildJobs, DEFAULT_SETTINGS, groupName, lineView, parseClock, shift } from './barnamaj.ts';
 import { listPrice } from './catalog.ts';
 import type { Allocation, BoardState, TourRow } from './types.ts';
@@ -136,6 +136,28 @@ test('lines price from Haji Ammar, add nida rows, and build the order', () => {
   // suppliers are named only when the message covers more than one of them
   assert.equal(whatsapp('2026-11-30', jobs, [a, { ...other, qty: 1 }], DEFAULT_SETTINGS, 'en'),
     '*Departures*    30/11/2026\n\n2 Bus departure to Baghdad airport at 9:00 PM — Haji Ammar\n\nBus departure to Baghdad airport at 9:00 PM — Safa');
+});
+
+test('the voucher printout follows paper lines and does not turn a fee into a trip', () => {
+  const date = '2026-11-30';
+  const hire: Allocation = { id: 'A', job: 'private|A', date, vehicle: 'bus', qty: 1, driver: 'ammar', program: 'internal',
+    price: 85000, nida: true, amir: true, createdAt: 1, updatedAt: 1, voucher: '102', bill: { line: 2, price: 100000 } };
+  const fee: Allocation = { ...hire, id: 'B', job: 'voucher|B', group: 'Cancellation', price: 15000, nida: false, amir: false, bill: { line: 1, price: 15000 } };
+  const other = { ...hire, id: 'C', voucher: ' ', bill: undefined };
+  const rows = accountRows([hire, fee, other, { ...other, id: 'D', driver: 'faiz', voucher: '105' }], [], DEFAULT_SETTINGS, date, date);
+  const print = voucheredHires(rows);
+  assert.deepEqual(print.map(r => [r.id, r.iqd]), [['B', 15000], ['A', 100000]]);
+  assert.equal(print[0].group, 'Voucher only · Cancellation');
+  assert.equal(print[0].tourIds, '');
+  assert.equal(print[0].pax, null);
+  assert.equal(lineView(hire, undefined, DEFAULT_SETTINGS).amount, 85000);
+  assert.equal(accountRows([{ ...other, accountExclusion: 'No matching bill' }], [], DEFAULT_SETTINGS, date, date).length, 0);
+  const next = '2026-12-01';
+  const overnight = [{ ...hire, bill: { line: 3, price: 400000, date: next, nidaLine: 4 } }];
+  assert.equal(accountRows(overnight, [], DEFAULT_SETTINGS, date, date).length, 0);
+  assert.deepEqual(accountRows(overnight, [], DEFAULT_SETTINGS, next, next).map(r => [r.voucher, r.voucherLine, r.iqd]),
+    [['102', 3, 400000], ['102', 4, 200000]]);
+  assert.equal(whatsapp(date, [], [hire, fee], DEFAULT_SETTINGS, 'en'), whatsapp(date, [], [hire], DEFAULT_SETTINGS, 'en'));
 });
 
 test('the order is written as the desk writes it by hand', () => {

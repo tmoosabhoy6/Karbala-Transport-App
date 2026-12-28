@@ -761,6 +761,14 @@ body { background: var(--ground); }
   .ledger tr.nida-row td, .ledger tr.missing td { background: #fff; }
   .ledger tr { break-inside: avoid; }
   .ledger thead { display: table-header-group; }
+  .ledger tfoot { display: table-row-group; break-inside: avoid; }
+  .ledger td.grp { overflow-wrap: anywhere; }
+  .ledger td.ids { font-size: inherit; }
+  .ledger th { font-size: 9.5px; }
+  .voucher-summary { break-after: page; font-size: 12px; }
+  .voucher-summary .ledger, .voucher-summary th { font-size: 12px; }
+  .voucher-summary td, .voucher-summary th { padding: 6px; }
+  .voucher-summary p { margin-top: 12px; }
 }
 
 /* narrow lanes: tighter cards */

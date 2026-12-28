@@ -263,6 +263,7 @@ function LineSummary({ a, job, settings, onEdit }: { a: Allocation; job: Job; se
         {v.amirAmount > 0 && <small> + <span lang="ar">{AMIR_AR}</span> ${fmt(v.amirAmount)}</small>}
       </span>
       {a.note && <span className="line-note">{a.note}</span>}
+      {a.accountExclusion && <span className="line-note">{lang === 'ar' ? 'خارج الحسابات' : 'Excluded from Accounts'} · {a.accountExclusion}</span>}
       <button type="button" className="btn btn-ghost btn-sm" onClick={onEdit}>{t.edit}</button>
     </div>
   );

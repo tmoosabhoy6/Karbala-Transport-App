@@ -77,6 +77,9 @@ export interface Allocation {
   route?: string;        // typed route (private)
   time?: string;         // private: pickup time
   voucher?: string;
+  // Supplier charges can differ from dispatch tariffs, dates and automatic return pairing.
+  bill?: { line: number; price: number; date?: string; route?: string; nidaLine?: number; review?: string };
+  accountExclusion?: string;
   nidaVoucher?: string;
   amirVoucher?: string;
   note?: string;
@@ -155,6 +158,8 @@ export interface AccountRow {
   amount: number;
   nidaText: string;
   voucher: string;
+  voucherLine?: number;
+  review?: string;
   iqd: number;
   usd?: number;          // مع زيارة الامير is charged in USD
   missingPrice: boolean;

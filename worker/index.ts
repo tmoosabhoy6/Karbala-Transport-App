@@ -8,7 +8,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { assignLoads, dailyJobs, canJoin, followDeparture, grounded, movementTime, type DailyFields } from '../shared/daily.ts';
 import { returnQuantities } from '../shared/airport.ts';
 import { validFaiz } from '../shared/faiz.ts';
-import { accountRows, orderKey } from '../shared/accounts.ts';
+import { accountRows, isBooking, orderKey } from '../shared/accounts.ts';
 import { addDays, buildJobs, DEFAULT_SETTINGS, lineView, normFlight, type Lists } from '../shared/barnamaj.ts';
 import { driver, DRIVERS, PROGRAMS, vehicle, VEHICLES } from '../shared/catalog.ts';
 import type { Allocation, BoardState, DeskFlight, Job, KrbDay, OrderEdit, OrderSent, Settings, SyncEvent, SyncStatus, TourSplit } from '../shared/types.ts';
@@ -189,7 +189,7 @@ export class Transport extends DurableObject<Env> {
       nkerp,
       orders: Object.fromEntries(Object.entries(this.get<Record<string, OrderEdit>>('orders', {})).filter(([k]) => k.slice(0, 10) >= f && k.slice(0, 10) <= e)),
       sent: Object.fromEntries(Object.entries(this.get<Record<string, OrderSent>>('sent', {})).filter(([k]) => k.slice(0, 10) >= f && k.slice(0, 10) <= e)),
-      allocations: this.allocs().filter((a) => a.date >= f && a.date <= e),
+      allocations: this.allocs().filter((a) => a.date >= f && a.date <= e && !a.job.startsWith('voucher|')),
       times: this.get('times', {}), krb, settings: s,
       sync: { ...sync, running: Boolean(this.running), sheetUrl: this.env.SHEET_ID ? `https://docs.google.com/spreadsheets/d/${this.env.SHEET_ID}/edit` : undefined },
       log: this.get<SyncEvent[]>('log', []).slice(0, 60),
@@ -372,7 +372,7 @@ export class Transport extends DurableObject<Env> {
       const s = this.settings();
       const jobs = this.jobs(from, to);
       const allocations = this.allocs().filter((a) => a.date >= from && a.date <= to);
-      return json({ from, to, jobs, allocations, settings: s, rows: accountRows(allocations, jobs, s, from, to) });
+      return json({ from, to, jobs, allocations, settings: s, rows: accountRows(this.allocs(), jobs, s, from, to) });
     }
     if (path === 'sync' && req.method === 'POST') { await this.tick(true); return reply(); }
 
@@ -445,7 +445,8 @@ export class Transport extends DurableObject<Env> {
         const id = prev?.id ?? crypto.randomUUID();
         const line: Allocation = {
           vehicle: 'coaster', qty: 1, driver: 'ammar', program: 'internal', price: null, nida: false,
-          ...prev, ...a, date: a.date, job: a.job === 'private|new' ? 'private|' + newJob : a.job === 'faiz|new' ? 'faiz|' + id : a.job,
+          ...prev, ...a, date: a.date, job: a.job === 'private|new' ? 'private|' + newJob : a.job === 'faiz|new' ? 'faiz|' + id :
+            a.job === 'voucher|new' ? 'voucher|' + id : a.job,
           id, returnQty: prev?.returnQty, createdAt: prev?.createdAt ?? now, updatedAt: now,
         };
         if (!VEHICLES.some(v => v.id === line.vehicle) || !DRIVERS.some(d => d.id === line.driver)
@@ -453,6 +454,23 @@ export class Transport extends DurableObject<Env> {
           || ![line.price,line.pax,line.nidaRate,line.amirRate].every(x => x == null || (Number.isSafeInteger(x) && x >= 0))
           || (line.split != null && (typeof line.split !== 'object' || !Object.values(line.split).every(x => Number.isSafeInteger(x) && x > 0)))
           || (line.faiz != null && !validFaiz(line.faiz))) return json({ error: 'Invalid booking' }, 400);
+        if (line.voucher != null && (typeof line.voucher !== 'string' || line.voucher.length > 40))
+          return json({ error: 'Invalid voucher number' }, 400);
+        const bill = line.bill;
+        if (bill != null && (!line.voucher?.trim() || line.driver === 'faiz' || !Number.isSafeInteger(bill.line) || bill.line < 1
+          || !Number.isSafeInteger(bill.price) || bill.price < 0 || !Number.isSafeInteger(bill.price * line.qty)
+          || (bill.date != null && !isDate(bill.date)) || (bill.route != null && (typeof bill.route !== 'string' || bill.route.length > 120))
+          || (bill.review != null && (typeof bill.review !== 'string' || bill.review.length > 250))
+          || (bill.nidaLine != null && (!line.nida || !Number.isSafeInteger(bill.nidaLine) || bill.nidaLine < 1))))
+          return json({ error: 'Invalid voucher charge' }, 400);
+        if (line.accountExclusion != null && (typeof line.accountExclusion !== 'string' || line.accountExclusion.length > 250
+          || (line.accountExclusion && (line.voucher || line.driver === 'faiz' || !isBooking(line)))))
+          return json({ error: 'Only unvouchered hires can be excluded from Accounts' }, 400);
+        const voucherOnly = line.job.startsWith('voucher|');
+        if (prev && prev.job.startsWith('voucher|') !== voucherOnly) return json({ error: 'Cannot convert a booking to or from a voucher charge' }, 409);
+        if (voucherOnly && (line.job !== 'voucher|' + id || !line.voucher?.trim() || typeof line.group !== 'string' || !line.group.trim()
+          || !line.price || line.driver === 'faiz' || line.nida || line.amir || line.pax || line.tourText || line.tours?.length || line.snap))
+          return json({ error: 'A voucher charge needs a description and a price without trip details' }, 400);
         if (line.driver !== 'faiz' && a.faiz) return json({ error: 'Faiz expenses require a Faiz vehicle' }, 400);
         if (line.driver === 'faiz') {
           line.price = 0;
@@ -480,14 +498,17 @@ export class Transport extends DurableObject<Env> {
       }
       this.put('allocs', allocs);
       this.snapshot();
-      for (const a of this.allocs()) if (a.updatedAt === now && !a.job.startsWith('faiz|')) this.log('info', `${a.createdAt === now ? 'Booked' : 'Changed'}: ${booking(a)}`);
+      for (const a of this.allocs()) if (a.updatedAt === now) {
+        if (isBooking(a)) this.log('info', `${a.createdAt === now ? 'Booked' : 'Changed'}: ${booking(a)}`);
+        else if (a.job.startsWith('voucher|')) this.log('info', `Voucher ${a.voucher} · ${a.group} · ${a.price! * a.qty} IQD`);
+      }
       after();
       return reply();
     }
     if (path === 'alloc/delete' && req.method === 'POST') {
       const gone = this.allocs().find((a) => a.id === body.id);
       this.put('allocs', this.allocs().filter((a) => a.id !== body.id));
-      if (gone) this.log('info', `Cancelled: ${booking(gone)}`);
+      if (gone) this.log('info', gone.job.startsWith('voucher|') ? `Removed voucher charge · ${gone.voucher} · ${gone.group}` : `Cancelled: ${booking(gone)}`);
       this.snapshot();
       after();
       return json({ ...this.board(), removed: gone }); // for Undo: the line as it was saved, not as a page last saw it
@@ -496,11 +517,16 @@ export class Transport extends DurableObject<Env> {
       const ids: string[] = Array.isArray(body.ids) ? body.ids : [];
       const voucher = String(body.voucher ?? '').trim().slice(0, 40);
       const allocs = this.allocs();
+      if (!ids.every(id => typeof id === 'string')) return json({ error: 'Invalid selection' }, 400);
+      if (allocs.some(a => ids.includes(a.id) && (a.accountExclusion || (!voucher && a.job.startsWith('voucher|')))))
+        return json({ error: 'Check the excluded booking or voucher-only charge' }, 400);
       for (const id of ids) {
         const [aid, extra] = id.split('#');
         const a = allocs.find((x) => x.id === aid);
         if (!a) continue;
-        if (extra === 'amir') a.amirVoucher = voucher; else if (extra) a.nidaVoucher = voucher; else a.voucher = voucher;
+        if (extra === 'amir') a.amirVoucher = voucher;
+        else if (extra) a.nidaVoucher = voucher;
+        else { a.voucher = voucher; if (!voucher) delete a.bill; }
         a.updatedAt = Date.now();
       }
       this.put('allocs', allocs);
@@ -509,7 +535,7 @@ export class Transport extends DurableObject<Env> {
       if (from && to) {
         const s = this.settings(); const jobs = this.jobs(from, to);
         const allocations = allocs.filter((a) => a.date >= from && a.date <= to);
-        return json({ from, to, jobs, allocations, settings: s, rows: accountRows(allocations, jobs, s, from, to) });
+        return json({ from, to, jobs, allocations, settings: s, rows: accountRows(allocs, jobs, s, from, to) });
       }
       return reply();
     }

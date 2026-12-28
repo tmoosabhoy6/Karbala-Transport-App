@@ -5,7 +5,7 @@ import { faizCells, faizHeaders } from '../shared/faiz.ts';
  *  - "Bookings": one row per booked line with driver, program and the worked-out amounts.
  * Each tab is rewritten only when its content changed.
  */
-import { accountRows, sheetDate } from '../shared/accounts.ts';
+import { accountRows, isBooking, sheetDate } from '../shared/accounts.ts';
 import { lineView } from '../shared/barnamaj.ts';
 import { driver, program, vehicle } from '../shared/catalog.ts';
 import type { Allocation, Job, Settings } from '../shared/types.ts';
@@ -79,12 +79,13 @@ export async function writeAll(sheets: Sheets, mem: SheetMemory, allocs: Allocat
     sheetDate(r.date), r.group, r.tourIds, r.route, r.vehicle, r.pax ?? '', r.qty, r.price ?? '', r.amount, r.nidaText, r.voucher, r.iqd, r.usd ?? '', r.id,
   ])];
   const sorted = [...allocs].sort((x, y) => x.date.localeCompare(y.date) || x.createdAt - y.createdAt);
-  const book: unknown[][] = [BOOK_HEAD, ...sorted.filter(a => !a.job.startsWith('faiz|')).map((a) => {
+  const book: unknown[][] = [BOOK_HEAD, ...sorted.filter(isBooking).map((a) => {
     const job = byKey.get(a.job);
     const v = lineView(a, job, s);
     return [a.id, a.date, v.time ?? '', a.job.split('|')[0], v.groups, v.codes, v.pax || '', v.route, vehicle(a.vehicle).en, a.qty,
       driver(a.driver).en, program(a.program).en, v.price ?? '', v.listed ? 'yes' : '', v.amount, a.nida ? 'yes' : '', v.nidaAmount || '',
-      a.voucher ?? '', a.note ?? '', new Date(a.updatedAt + 3 * 3600_000).toISOString().slice(0, 16).replace('T', ' '), v.amirAmount || ''];
+      a.voucher ?? '', [a.note, a.accountExclusion && 'Excluded from Accounts · ' + a.accountExclusion].filter(Boolean).join(' · '),
+      new Date(a.updatedAt + 3 * 3600_000).toISOString().slice(0, 16).replace('T', ' '), v.amirAmount || ''];
   })];
   const faiz = [faizHeaders, ...sorted.filter(a => a.driver === 'faiz').map(a =>
     faizCells(a, lineView(a, byKey.get(a.job), s), vehicle(a.vehicle).sheet))];

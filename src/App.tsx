@@ -169,6 +169,7 @@ export default function App() {
     finally { setSyncing(false); }
   };
   const isAcc = tab === 'accounts';
+  const voucherRange = sel?.match(/^voucher(?:-(\d{4}-\d\d-\d\d))?$/);
   // one failed read in a minute is retried by itself: only trouble that lasts is worth a banner
   const old = (at?: number) => !!board && board.now - (at ?? 0) > 3 * 60_000;
   const lasting = old(board?.sync.nkerpOk) || (!!board?.sync.error && (old(board.sync.krbOk) || old(board.sync.sheetOk)));
@@ -207,7 +208,8 @@ export default function App() {
             </>
           )}
           {board && tab === 'faiz' && <FaizLedger board={board} actions={actions}/>}
-          {board && isAcc && <Accounts board={board} flash={flash} />}
+          {board && isAcc && <Accounts key={`${date}/${sel}`} board={board} flash={flash}
+            voucherFrom={voucherRange ? date : undefined} voucherTo={voucherRange?.[1]} />}
         </div>
 
         <AnimatePresence>

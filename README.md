@@ -129,6 +129,19 @@ Nida, misc and taxi. Credit and balance are reference values. Accounts can show 
 The Worker exports the breakdown to a new FAIZ VEHICLES tab in the app's accounts workbook.
 No historical workbook import is required. Daily, Faiz and Accounts print with three signature spaces.
 
+## Printing supplier vouchers
+
+In Accounts, select **Vouchered hires**, set both dates and choose **Print PDF**. Each charge shows its voucher
+number and the paper line when recorded. Several bookings can share a paper line. Multiple vouchers get a
+first page with totals by date and voucher. A direct link can use `#/accounts/YYYY-MM-DD/voucher` for one
+day or `#/accounts/YYYY-MM-DD/voucher-YYYY-MM-DD` for a range.
+
+The booking stores the supplier's unit price, line and optional billing date in `bill`. This keeps dispatch
+tariffs and overnight pairing intact. For these bills only a listed Nida line or separately vouchered USD
+charge counts. Clearing the voucher restores the ordinary booking calculation. An `accountExclusion` records
+why a booking stays in the day plan and Bookings sheet but is omitted from Accounts. A `voucher|new` charge
+belongs to Accounts alone, with no passenger, tour or WhatsApp order.
+
 ## Working faster
 
 - **Search** (`/` or Ctrl+K) finds a tour ID, flight, group, leader or day anywhere on the board and opens it.

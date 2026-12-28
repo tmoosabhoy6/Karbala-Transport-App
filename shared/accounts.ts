@@ -9,17 +9,29 @@ const ORDER: Record<string, number> = { arrival: 0, departure: 1, kn: 2, atrafK:
 
 export const iqd = (n: number) => n.toLocaleString('en-US');
 
+export const isBooking = (a: Allocation) => !a.job.startsWith('faiz|') && !a.job.startsWith('voucher|');
+
+/** Keep the paper order for checking each charge against the supplier's voucher. */
+export function voucheredHires(rows: AccountRow[]) {
+  return rows.filter(r => !r.faiz && r.voucher.trim()).sort((a, b) =>
+    a.date.localeCompare(b.date) || a.voucher.localeCompare(b.voucher, 'en', { numeric: true })
+    || (a.voucherLine ?? Number.MAX_SAFE_INTEGER) - (b.voucherLine ?? Number.MAX_SAFE_INTEGER));
+}
+
 export function accountRows(allocs: Allocation[], jobs: Job[], s: Settings, from: string, to: string): AccountRow[] {
   const byKey = new Map(jobs.map((j) => [j.key, j]));
-  const lines = allocs.filter((a) => a.date >= from && a.date <= to).map((a) => {
+  const lines = allocs.filter((a) => {
+    const date = a.bill?.date ?? a.date;
+    return !a.accountExclusion && date >= from && date <= to;
+  }).map((a) => {
     const job = byKey.get(a.job);
     const v = lineView(a, job, s);
-    return { a, job, v, type: a.job.split('|')[0] };
+    return { a, v, date: a.bill?.date ?? a.date, type: a.job.split('|')[0] };
   });
-  lines.sort((x, y) => x.a.date.localeCompare(y.a.date) || (x.v.time ?? '99').localeCompare(y.v.time ?? '99')
+  lines.sort((x, y) => x.date.localeCompare(y.date) || (x.v.time ?? '99').localeCompare(y.v.time ?? '99')
     || (ORDER[x.type] ?? 9) - (ORDER[y.type] ?? 9) || x.a.createdAt - y.a.createdAt);
   const rows: AccountRow[] = [];
-  for (const { a, v } of lines) {
+  for (const { a, v, date } of lines) {
     const veh = vehicle(a.vehicle).sheet;
     if (a.driver === 'faiz') {
       const amount = faizTotal(a.faiz);
@@ -28,21 +40,24 @@ export function accountRows(allocs: Allocation[], jobs: Job[], s: Settings, from
         amount, nidaText: '', voucher: a.voucher ?? '', iqd: amount, missingPrice: false });
       continue;
     }
+    const price = a.bill?.price ?? v.price;
+    const amount = a.bill ? a.bill.price * a.qty : v.amount;
     rows.push({
-      id: a.id, alloc: a.id, nida: false, date: a.date, group: v.groups || '-', tourIds: v.codes, route: v.route, vehicle: veh,
-      pax: v.pax || null, qty: a.qty, price: v.price, amount: v.amount, nidaText: '', voucher: a.voucher ?? '', iqd: v.amount,
-      missingPrice: v.price == null,
+      id: a.id, alloc: a.id, nida: false, date, group: a.job.startsWith('voucher|') ? 'Voucher only · ' + v.groups : v.groups || '-',
+      tourIds: v.codes, route: a.bill?.route ?? v.route, vehicle: veh, voucherLine: a.bill?.line, review: a.bill?.review,
+      pax: v.pax || null, qty: a.qty, price, amount, nidaText: '', voucher: a.voucher ?? '', iqd: amount,
+      missingPrice: price == null,
     });
-    if (a.nida && v.nidaAmount > 0) {
+    if (a.nida && v.nidaAmount > 0 && (!a.bill || a.bill.nidaLine)) {
       rows.push({
-        id: `${a.id}#nida`, alloc: a.id, nida: true, date: a.date, group: 'NIDA', tourIds: '-', route: '', vehicle: veh, pax: null,
+        id: `${a.id}#nida`, alloc: a.id, nida: true, date, group: 'NIDA', tourIds: '-', route: '', vehicle: veh, pax: null,
         qty: a.qty, price: null, amount: 0, nidaText: `din${iqd(v.nidaAmount)}`, voucher: a.nidaVoucher ?? a.voucher ?? '',
-        iqd: v.nidaAmount, missingPrice: false,
+        iqd: v.nidaAmount, voucherLine: a.bill?.nidaLine, missingPrice: false,
       });
     }
-    if (v.amirAmount > 0) {
+    if (v.amirAmount > 0 && (!a.bill || a.amirVoucher)) {
       rows.push({
-        id: `${a.id}#amir`, alloc: a.id, nida: true, date: a.date, group: 'ZIYARAT AL-AMIR', tourIds: '-', route: '', vehicle: veh, pax: null,
+        id: `${a.id}#amir`, alloc: a.id, nida: true, date, group: 'ZIYARAT AL-AMIR', tourIds: '-', route: '', vehicle: veh, pax: null,
         qty: a.qty, price: null, amount: 0, nidaText: '', voucher: a.amirVoucher ?? a.voucher ?? '', iqd: 0, usd: v.amirAmount,
         missingPrice: false,
       });
@@ -131,7 +146,7 @@ export function whatsapp(date: string, jobs: Job[], allocs: Allocation[], s: Set
     const job = byKey.get(a.job), [type, , port] = a.job.split('|'), time = lineView(a, job, s).time;
     return { a, type, port, time, typed: Boolean(job?.daily?.pickup || a.time) };
   };
-  const hired = allocs.filter((a) => !a.job.startsWith('faiz|'));
+  const hired = allocs.filter(isBooking);
   const booked = hired.filter((a) => a.date === date && (!only || a.driver === only));
   const lines = booked.filter((a) => ['taxi', 'tucson'].includes(a.vehicle) === light).map(view)
     .sort((x, y) => (ORDER[x.type] ?? 9) - (ORDER[y.type] ?? 9) || (x.time ?? '99').localeCompare(y.time ?? '99'));

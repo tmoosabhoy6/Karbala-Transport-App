@@ -24,4 +24,10 @@ test('adds a dedicated Faiz tab and exports standalone expenses without creating
   values.clear();
   await writeAll(sheets,mem,[line],[],DEFAULT_SETTINGS,false);
   assert.equal(values.size,0);
+  const fee: Allocation = {id:'F',job:'voucher|F',date:line.date,driver:'ammar',price:15000,qty:1,vehicle:'bus',
+    voucher:'102',group:'Cancellation',nida:false,program:'internal',createdAt:2,updatedAt:2};
+  await writeAll(sheets,mem,[line,fee],[],DEFAULT_SETTINGS,false);
+  assert.deepEqual([...values.keys()],["'Accounts'!A1"]);
+  assert.equal(values.get("'Accounts'!A1")![2][1],'Voucher only · Cancellation');
+  assert.equal(values.get("'Accounts'!A1")![2][11],15000);
 });
