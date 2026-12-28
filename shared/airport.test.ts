@@ -47,13 +47,16 @@ test('luggage is limited to arrivals and departures and fleet covers each thresh
   assert.deepEqual(fleet(90),[{vehicle:'bus',qty:2}]);
 });
 
-test('a 55-seat bus takes 52, has no list price, and is never suggested',()=>{
+test('a 55-seat bus takes 52, is priced for Baghdad airport like Tahoe, and is never suggested',()=>{
   const [job] = jobs([],[row('G9 368','10:15',52,'BA')]);
   const line = {...book(job),vehicle:'bus55' as const};
   assert.equal(remainingSeats(job,[{...line,vehicle:'bus'}]),2);
   assert.equal(remainingSeats(job,[line]),0);
   const view = lineView(line,job,DEFAULT_SETTINGS);
-  assert.deepEqual([view.price,view.amount],[null,0]);
+  assert.deepEqual([view.price,view.amount],[280000,280000]);
+  assert.equal(lineView({...line,nida:true},job,DEFAULT_SETTINGS).nidaAmount,200000);
+  assert.equal(lineView({...line,vehicle:'tahoe'},job,DEFAULT_SETTINGS).price,155000);
+  assert.equal(lineView({...line,program:'najafDrop'},job,DEFAULT_SETTINGS).price,null,'other routes are still typed');
   assert.equal(job.vehicle,'bus');
   assert.equal(seatsOf('#BUS 55-1'),55);
   assert.equal(seatsOf('#BUS-1'),50);

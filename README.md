@@ -61,7 +61,7 @@ KRB - 25 keeps explicit totals, including zero. The desk flags differences from 
   worked-out time on the board, in the accounts and on the WhatsApp order, where it is written exactly as typed.
 - Airport passenger limits with full luggage are Bus 50, Coaster 28 18, Coaster 21 9, HiAce 7,
   Staria 5, Tahoe 4, Carnival 4, Tucson 3 and Taxi 3. The 55-seat bus takes 55; the desk chooses it, the app never
-  suggests it, and it has no price until one is typed. The desk usually orders a taxi for one or two
+  suggests it. The desk usually orders a taxi for one or two
   passengers (enter its fare by hand) and a Tucson for three. After each full bus, ten or more
   remaining passengers get another bus. Suggestions follow the selected tours or typed passenger
   count until the vehicle lines are edited. Smaller historical choices are flagged with their luggage limits.
@@ -159,7 +159,8 @@ so the accounts stay right. The accounts workbook is a second copy of every book
 
 Haji Ammar's list (thousands of IQD per vehicle) fills the price for him; every other driver is priced on the
 booking. Taxi and carnival follow his taxi list from trips on 24/12/2026; earlier trips keep the fares they
-were booked at. The list is editable in the app (sliders icon). Nida is 200,000 per bus and 180,000 per coaster, on by
+were booked at. The 55-seat bus (280,000) and Tahoe (155,000) are priced for Baghdad airport only; other routes
+are typed on the booking. The list is editable in the app (sliders icon). Nida is 200,000 per bus and 180,000 per coaster, on by
 default for buses and coasters on Baghdad airport trips and switchable on any line.
 
 ## Code

@@ -1,6 +1,7 @@
 /**
  * Vehicles, drivers, programs and Haji Ammar's price list (شركة الروضتين لنقل المسافرين, 2026).
- * Prices are per vehicle in thousands of IQD, exactly as printed on the list. The 55-seat bus is not on it. Every other driver is priced by hand.
+ * Prices are per vehicle in thousands of IQD, exactly as printed on the list. The 55-seat bus and Tahoe are not on it:
+ * the desk gave their Baghdad airport fares on 28/12/2026. Every other driver is priced by hand.
  */
 
 export type VehicleId = 'bus55' | 'bus' | 'coaster28' | 'coaster' | 'hiace' | 'staria' | 'tahoe' | 'carnival' | 'tucson' | 'taxi';
@@ -84,7 +85,7 @@ export const AMMAR_PRICES: Record<ProgramId, PriceRow> = {
   najafReturn: row(300, 155, 150, 130, 120, 75, 80, 65),
   ziyaratNajafAirport: row(250, 155, 150, 120, 115, 65, 75, 50),
   najafKufa: row(300, 150, 150, 130, 120, 75, 80, 65),
-  baghdadAirport: row(280, 160, 155, 130, 120, 70, 90, 65),
+  baghdadAirport: { ...row(280, 160, 155, 130, 120, 70, 90, 65), bus55: 280, tahoe: 155 },
   baghdadReturn: row(400, 200, 195, 180, 165, 135, 110),
   baghdadProgram: row(300, 160, 150, 135, 130, 110, 115, 100),
   safwan: row(560, 390, 380, 350, 320, 300, 250),
