@@ -765,12 +765,13 @@ body { background: var(--ground); }
   .ledger td.grp { overflow-wrap: anywhere; }
   .ledger td.ids { font-size: inherit; }
   .ledger th { font-size: 9.5px; }
-  .ledger.vouchered { font-size: 10px; line-height: 1.3; }
-  .vouchered tbody { break-inside: avoid; }
-  .vouchered th, .vouchered td { padding: 2px 3px; }
-  .vouchered td.ids { width: 20%; line-height: 1.25; }
+  .ledger.vouchered { font-size: 10px; line-height: 1.25; }
+  .vouchered th, .vouchered td { padding: 1px 3px; }
+  .vouchered td.ids { width: 22%; }
   .vouchered td.route { min-width: 84px; }
+  .vouchered tfoot td { padding-block: 3px; }
   .vouchered td.total { font-size: 13px; }
+  .accounts .print-area > p { margin-block: 4px; }
 }
 
 /* narrow lanes: tighter cards */
