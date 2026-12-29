@@ -161,12 +161,12 @@ function Planner({ tours, booked, job, b, actions, coasters, partly }: {
       <button type="button" className="btn btn-sm" onClick={() => add('bus')}><Icon name="plus" size={14} /> {say('Bus', 'باص')}</button>
     </div>
     {unavailable && <p className="notice warn" role="alert">{say(`Only ${coasters} Faiz coasters remain. Move the extra tours or suggest again.`, `بقي ${coasters} من كوسترات الفيض. انقل المجموعات الزائدة أو أعد الاقتراح.`)}</p>}
-    {!!mixed.length && <p className="notice warn" role="alert">{say('Move each group to one stop before booking', 'اجمع كل مجموعة في موقف واحد قبل الحجز')} · {mixed.join(', ')}</p>}
+    {!!mixed.length && <p className="notice warn" role="alert">{say('Groups at both stops', 'مجموعات في الموقفين')} · {mixed.join(', ')}</p>}
     <footer>
       <span className={cx(over && 'warn')}>{over
         ? say('A vehicle has more people than seats.', 'سيارة فيها ركاب أكثر من المقاعد.')
         : <><b>{people}</b> {t.pax} · {used.filter(v => v.faiz).length} {say('Faiz coasters', 'كوستر الفيض')} · {used.filter(v => !v.faiz).length} {say('hired', 'مستأجرة')}</>}</span>
-      <button type="button" className="btn btn-primary" disabled={busy || over || unavailable || !!picked || !!mixed.length} onClick={book}>
+      <button type="button" className="btn btn-primary" disabled={busy || !!picked} onClick={book}>
         <Icon name="check" size={16} /> {busy ? t.saving : say(`Book ${used.length} vehicle${used.length === 1 ? '' : 's'}`, `حجز ${used.length} سيارات`)}</button>
     </footer>
   </section>;
