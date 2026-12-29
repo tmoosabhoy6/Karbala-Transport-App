@@ -59,7 +59,7 @@ test('a 55-seat bus takes 52, is priced for Baghdad airport like Tahoe, and is n
   assert.equal(lineView({...line,program:'najafDrop'},job,DEFAULT_SETTINGS).price,null,'other routes are still typed');
   assert.equal(job.vehicle,'bus');
   assert.equal(seatsOf('#BUS 55-1'),55);
-  assert.equal(seatsOf('#BUS-1'),50);
+  assert.equal(seatsOf('#BUS-1'),45);
 });
 
 test('desk choices for small parties and mixed fleets still cover full luggage',()=>{

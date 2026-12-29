@@ -100,7 +100,7 @@ KRB - 25 keeps explicit totals, including zero. The desk flags differences from 
   left out. Buses leave from Al Emarah Hotel and other vehicles from Faiz, unless the desk picks the other one. TONIGHT is written from 18:00 on the day itself.
 - **Who rides where** (Sub-venue tab) assigns each group to one boarding stop, including any vehicles already booked.
   It prefers a single vehicle per group and keeps tour IDs together where possible. Faiz has four coasters (21 seats)
-  and buses have 50 seats. The desk allows up to 3 extra passengers per vehicle. Keeping a group at one stop can
+  and a sub-venue bus takes 45 (50 before 29/12/2026), with nobody over. Keeping a group at one stop can
   require a larger hire. A manual move between stops must be completed for the whole group before booking.
   Drafts stay on this browser by day. Refreshes keep vehicle and driver choices and adjust for changes to open tours.
   **Suggest again** discards the draft. Booking clears it after a successful save.

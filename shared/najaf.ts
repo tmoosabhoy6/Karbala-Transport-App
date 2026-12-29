@@ -4,10 +4,10 @@
  */
 import { carried } from './barnamaj.ts';
 import { vehicle, VEHICLES } from './catalog.ts';
-import { openTours } from './daily.ts';
+import { openTours, seats } from './daily.ts';
 import type { Allocation, Job } from './types.ts';
-import { COASTERS, OVER, planTransfer, sum, type Part } from './subvenue.ts';
-export { COASTERS, OVER } from './subvenue.ts';
+import { BUS, COASTERS, planTransfer, sum, type Part } from './subvenue.ts';
+export { COASTERS } from './subvenue.ts';
 
 /** Arabic spellings the desk may write for each Barnamaj group name. A name missing here is picked by hand once. */
 const ARABIC: Record<string, string> = {
@@ -75,7 +75,10 @@ export interface Page { title: string; lines: Line[]; label: string; driver: str
 
 export const isCoaster = (p: Page) => /COASTER|كوستر/i.test(p.label);
 export const isBus = (p: Page) => /BUS|باص/i.test(p.label);
-export const seatsOf = (label: string) => (VEHICLES.find(v => label.replace('باص', 'BUS').toUpperCase().includes(v.sheet)) ?? vehicle('coaster')).seats;
+export const seatsOf = (label: string) => {
+  const v = VEHICLES.find(v => label.replace('باص', 'BUS').toUpperCase().includes(v.sheet)) ?? vehicle('coaster');
+  return v.id === 'bus' ? BUS : v.seats;
+};
 export const paxOf = (p: Page) => p.lines.reduce((n, l) => n + (Number(l.pax) || 0), 0);
 
 /** The coasters' usual drivers, in the order on the desk's sheet. */
@@ -114,7 +117,7 @@ export function bookedPages(job: Job, allocations: Allocation[], drivers = DRIVE
   const cars = mine.flatMap(a => Array.from({ length: a.qty }, () => ({ a, tours: [] as Part[] })));
   /** A line of several vehicles, or without tour IDs, does not say who rides where: fill the emptiest vehicle first. */
   const seat = (parts: Part[], into: typeof cars) => {
-    const room = (c: typeof cars[number]) => vehicle(c.a.vehicle).seats + OVER - sum(c.tours);
+    const room = (c: typeof cars[number]) => seats(job, c.a.vehicle) - sum(c.tours);
     for (const p of parts) for (let left = p.pax; left > 0;) {
       const car = into.reduce((best, c) => room(c) > room(best) ? c : best);
       const pax = room(car) > 0 ? Math.min(left, room(car)) : left;

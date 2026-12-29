@@ -67,12 +67,18 @@ test('Najaf bookings that name their tours leave open only the people nobody car
   assert.equal(remainingSeats(job,both),0);
   assert.equal(lineView(both[1],job,DEFAULT_SETTINGS).pax,39);
   assert.deepEqual(openTours(job,both.slice(0,1))!.map(t=>[t.code,t.pax]),[['1',17],['2',22]]);
-  assert.equal(remainingSeats({...job,pax:63,tours:[job.tours[0],{...job.tours[1],pax:25}]},[line(['1','2'])]),10,'a bus never takes more than 53');
+  assert.equal(remainingSeats({...job,pax:63,tours:[job.tours[0],{...job.tours[1],pax:25}]},[line(['1','2'])]),13,'before 29/12/2026 a bus took 50');
+  assert.equal(remainingSeats({...job,date:'2026-12-29'},[line(['1','2'])]),15,'a sub-venue bus takes 45');
   assert.equal(openTours(job,[{...bus,job:job.key,tours:[]}]),undefined);
 });
 
 test('21 seats per Najaf coaster, partial loads and cancellations reopen a run',()=>{
   assert.equal(seats({...a,type:'kn'},'coaster'),21);
+  assert.deepEqual(['2026-12-28','2026-12-29'].map(date=>{
+    const saved = [{...bus,pax:50}];
+    assignLoads({...a,type:'kn',date,pax:50},saved);
+    return saved[0].pax;
+  }),[50,45],'a sync never rewrites the loads of earlier days');
   const job = {...a,pax:70};
   const lines = [{...bus},{...faiz}];
   assignLoads(job,lines);

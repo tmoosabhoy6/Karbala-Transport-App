@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { bookedPages, COASTERS, DRIVERS, isBus, isCoaster, loadVehicles, OVER, paxOf, pdfName, plain, readList, seatsOf, type Line, type Page } from '../shared/najaf.ts';
+import { bookedPages, COASTERS, DRIVERS, isBus, isCoaster, loadVehicles, paxOf, pdfName, plain, readList, seatsOf, type Line, type Page } from '../shared/najaf.ts';
 import { mixedStops } from '../shared/subvenue.ts';
 import type { BoardState } from '../shared/types.ts';
 import { useT } from './i18n.ts';
@@ -75,7 +75,7 @@ export function Najaf({ board, date, flash }: { board: BoardState; date: string;
   const onPages = pages.reduce((n, p) => n + paxOf(p), 0);
   const nCoasters = pages.filter(isCoaster).length, nBuses = pages.filter(isBus).length;
   const minimum = loadVehicles(list.groups).filter(p => !isCoaster(p)).length;
-  const maximum = Math.ceil(list.pax / (seatsOf('BUS') + OVER));
+  const maximum = Math.ceil(list.pax / seatsOf('BUS'));
   const mixed = mixedStops(pages.filter(p => isBus(p) || isCoaster(p)).map(p => ({
     vehicle: isCoaster(p) ? 'coaster' : 'bus', tours: p.lines.map(l => ({ group: l.name })),
   })));
@@ -148,7 +148,7 @@ export function Najaf({ board, date, flash }: { board: BoardState; date: string;
           const pax = paxOf(p), seats = seatsOf(p.label);
           return <section key={i}>
             <div className="njf-row">
-              <b className={cx(pax > seats + OVER && 'warn')}>{pax} / {seats} {t.pax}</b>
+              <b className={cx(pax > seats && 'warn')}>{pax} / {seats} {t.pax}</b>
               {held && <button className="btn btn-sm btn-primary" onClick={() => paste(i)}>{say('Paste here', 'الصق هنا')}</button>}
               <button className="btn btn-sm btn-ghost" onClick={() => copy(p)}><Icon name="copy" size={14} /> {say('Copy text', 'نسخ النص')}</button>
               {!p.lines.length && <button className="btn btn-sm btn-danger" onClick={() => setPages(pages.filter((_, k) => k !== i))}><Icon name="trash" size={14} /> {say('Delete page', 'حذف الصفحة')}</button>}

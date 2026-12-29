@@ -1,5 +1,5 @@
 import { addDays, carried, defaultVehicle } from './barnamaj.ts';
-import { OVER } from './subvenue.ts';
+import { BUS } from './subvenue.ts';
 import type { Allocation, Job, TourRow } from './types.ts';
 import type { VehicleId } from './catalog.ts';
 import { LUGGAGE, vehicle } from './catalog.ts';
@@ -99,7 +99,8 @@ export function dailyJobs(all: Job[], fields: Record<string, DailyFields>, lines
 
 export const seats = (job: Job, id: VehicleId) =>
   job.type === 'arrival' || job.type === 'departure' ? LUGGAGE[id] :
-  vehicle(id).seats;
+  // earlier days keep the 50 they were booked with, because assignLoads rewrites their saved pax
+  job.type === 'kn' && id === 'bus' && job.date >= '2026-12-29' ? BUS : vehicle(id).seats;
 
 /** The people of each Karbala → Najaf tour that no vehicle carries yet, or nothing when a booking does not name its tours. */
 export function openTours(job: Job, lines: Allocation[]): TourRow[] | undefined {
@@ -115,7 +116,7 @@ export function remainingSeats(job: Job, lines: Allocation[]) {
   if (job.cancelled) return 0;
   const open = job.type === 'kn' && openTours(job, lines);
   if (open) {
-    const most = lines.filter(l=>l.job===job.key).reduce((n,l)=>n+(seats(job,l.vehicle)+OVER)*l.qty,0);
+    const most = lines.filter(l=>l.job===job.key).reduce((n,l)=>n+seats(job,l.vehicle)*l.qty,0);
     return Math.max(open.reduce((n,t)=>n+t.pax,0), job.pax-most);
   }
   const booked = lines.filter(l=>l.job===job.key).reduce((n,l)=>n+seats(job,l.vehicle)*l.qty,0);

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { listPrice, type DriverId, DRIVERS } from '../shared/catalog.ts';
 import { carried } from '../shared/barnamaj.ts';
 import { openTours, seats } from '../shared/daily.ts';
-import { COASTERS, OVER, groupKey, mixedStops, refreshDraft, suggest, sum, type Load, type Part, type Ride } from '../shared/subvenue.ts';
+import { COASTERS, groupKey, mixedStops, refreshDraft, suggest, sum, type Load, type Part, type Ride } from '../shared/subvenue.ts';
 import type { Allocation, BoardState, Job } from '../shared/types.ts';
 import { useT, vName } from './i18n.ts';
 import { Icon } from './icons.tsx';
@@ -48,8 +48,8 @@ function Booked({ job, mine, onEdit }: { job: Job; mine: Allocation[]; onEdit: (
     <header><div><h3>{t.booked}</h3></div><button type="button" className="btn btn-sm" onClick={onEdit}>{t.edit}</button></header>
     <div className="plan-grid">{mine.map(a => {
       const tours = job.tours.filter(x => a.tours!.includes(x.code)), load = carried(a, tours), room = seats(job, a.vehicle) * a.qty;
-      return <article key={a.id} className={cx('ride', a.driver === 'faiz' && 'faiz', load > room + OVER * a.qty && 'over')}>
-        <div className="ride-head"><Icon name="check" size={16} /><b>{a.qty > 1 && `${a.qty} × `}{vName(a.vehicle, lang)}</b><span className={cx(load > room + OVER * a.qty && 'warn')}><strong>{load}</strong> / {room}</span></div>
+      return <article key={a.id} className={cx('ride', a.driver === 'faiz' && 'faiz', load > room && 'over')}>
+        <div className="ride-head"><Icon name="check" size={16} /><b>{a.qty > 1 && `${a.qty} × `}{vName(a.vehicle, lang)}</b><span className={cx(load > room && 'warn')}><strong>{load}</strong> / {room}</span></div>
         <small className="dim">{DRIVERS.find(d => d.id === a.driver)?.[lang]}</small>
         <ul>{tours.map(x => <li key={x.code}><span>{x.group}</span><small dir="ltr">{x.code}</small><b>{carried(a, [x])}{a.split?.[x.code] != null && <small> / {x.pax}</small>}</b></li>)}</ul>
       </article>;
@@ -74,8 +74,7 @@ function Planner({ tours, booked, job, b, actions, coasters, partly }: {
   };
   const used = plan.filter(v => v.tours.length);
   const people = sum(tours);
-  const most = (v: Ride) => seats(job, v.vehicle) + OVER;
-  const over = used.some(v => sum(v.tours) > most(v));
+  const over = used.some(v => sum(v.tours) > seats(job, v.vehicle));
   const unavailable = used.filter(v => v.faiz).length > coasters;
   const nFaiz = plan.filter(v => v.faiz).length;
 
@@ -127,7 +126,7 @@ function Planner({ tours, booked, job, b, actions, coasters, partly }: {
     </header>
     <div className="plan-grid">
       {plan.map((v, i) => {
-        const load = sum(v.tours), room = seats(job, v.vehicle), full = load > most(v);
+        const load = sum(v.tours), room = seats(job, v.vehicle), full = load > room;
         const name = v.faiz ? `${say('Faiz coaster', 'كوستر الفيض')} ${++faizNo}` : `${vName(v.vehicle, lang)} ${++count[v.vehicle]}`;
         const fare = v.faiz ? null : listPrice(b.settings.prices, v.driver, job.program, v.vehicle, job.date);
         const target = picked && picked.from !== i;
@@ -165,7 +164,7 @@ function Planner({ tours, booked, job, b, actions, coasters, partly }: {
     {!!mixed.length && <p className="notice warn" role="alert">{say('Move each group to one stop before booking', 'اجمع كل مجموعة في موقف واحد قبل الحجز')} · {mixed.join(', ')}</p>}
     <footer>
       <span className={cx(over && 'warn')}>{over
-        ? say(`A vehicle is more than ${OVER} over its seats.`, `سيارة تجاوزت المقاعد بأكثر من ${OVER}.`)
+        ? say('A vehicle has more people than seats.', 'سيارة فيها ركاب أكثر من المقاعد.')
         : <><b>{people}</b> {t.pax} · {used.filter(v => v.faiz).length} {say('Faiz coasters', 'كوستر الفيض')} · {used.filter(v => !v.faiz).length} {say('hired', 'مستأجرة')}</>}</span>
       <button type="button" className="btn btn-primary" disabled={busy || over || unavailable || !!picked || !!mixed.length} onClick={book}>
         <Icon name="check" size={16} /> {busy ? t.saving : say(`Book ${used.length} vehicle${used.length === 1 ? '' : 's'}`, `حجز ${used.length} سيارات`)}</button>

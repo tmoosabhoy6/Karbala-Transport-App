@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { COASTERS, OVER } from './najaf.ts';
-import { mixedStops, planTransfer, refreshDraft, sum, type Ride, type Part } from './subvenue.ts';
+import { BUS, COASTERS, mixedStops, planTransfer, refreshDraft, sum, type Ride, type Part } from './subvenue.ts';
 
 const list = (...tours: [group: string, ...pax: number[]][]): Part[] => tours.flatMap(([group, ...pax]) => pax.map((n, i) => ({ code: group + i, group, pax: n })));
 const loads = (tours: Part[], coasters = COASTERS) => planTransfer(tours, coasters).map(l => `${l.faiz ? 'faiz' : l.vehicle} ${sum(l.tours)}`);
@@ -16,14 +15,14 @@ test('25/12: all 61 Mumbai passengers board at one stop, France rides together',
 });
 
 test('coasters first, then only what is needed', () => {
-  assert.deepEqual(loads(list(['A', 10, 11, 3])), ['faiz 24'], 'a small day uses few coasters');
-  assert.deepEqual(loads(list(['A', 20, 20, 20, 20], ['B', 2, 2, 2, 2])), ['faiz 24', 'faiz 24', 'faiz 20', 'faiz 20'], 'up to 3 over before hiring');
+  assert.deepEqual(loads(list(['A', 10, 11, 3])), ['faiz 21', 'faiz 3'], 'nobody rides over the 21 seats');
+  assert.deepEqual(loads(list(['A', 20, 20, 20, 20], ['B', 2, 2, 2, 2])), ['faiz 20', 'faiz 20', 'faiz 20', 'faiz 20', 'coaster 8'], 'a coaster is hired before one is overfilled');
   assert.deepEqual(loads(list(['A', 21, 21, 21, 21], ['B', 15])), ['faiz 21', 'faiz 21', 'faiz 21', 'faiz 21', 'coaster 15'], 'sometimes one coaster is enough');
-  assert.deepEqual(loads(list(['A', 38], ['B', 14, 13, 12], ['C', 14])), ['faiz 23', 'faiz 23', 'faiz 23', 'faiz 22'], 'a tour is divided when that saves a hire');
-  assert.deepEqual(loads(list(['A', 48], ['B', 28], ['C', 14, 6], ['D', 5])), ['faiz 24', 'faiz 24', 'faiz 24', 'faiz 20', 'coaster 9'], 'nobody is split off to fill one seat');
+  assert.deepEqual(loads(list(['A', 38], ['B', 14, 13, 12], ['C', 7])), ['faiz 21', 'faiz 21', 'faiz 21', 'faiz 21'], 'a tour is divided when that saves a hire');
+  assert.deepEqual(loads(list(['A', 48], ['B', 28], ['C', 14, 6], ['D', 5])), ['faiz 21', 'faiz 21', 'faiz 21', 'faiz 20', 'coaster 18']);
   assert.deepEqual(loads(list(['A', 30, 30]), 0), ['bus 30', 'bus 30']);
-  assert.deepEqual([24, 25, 53, 54, 77, 78, 106].map(n => planTransfer(list(['A', n]), 0).map(l => l.vehicle).join('+')),
-    ['coaster', 'bus', 'bus', 'bus+bus', 'bus+bus', 'bus+bus', 'bus+bus']);
+  assert.deepEqual([21, 22, 45, 46, 90, 91].map(n => planTransfer(list(['A', n]), 0).map(l => l.vehicle).join('+')),
+    ['coaster', 'bus', 'bus', 'bus+bus', 'bus+bus', 'bus+bus+bus']);
   assert.deepEqual(planTransfer([], 4), []);
 });
 
@@ -37,12 +36,12 @@ test('every plan carries everyone, inside the limits, with the coasters as full 
     const carried = new Map<string, number>();
     for (const l of plan) {
       assert.ok(l.tours.length && l.tours.every(t => t.pax > 0) && new Set(l.tours.map(t => t.code)).size === l.tours.length);
-      assert.ok(sum(l.tours) <= (l.vehicle === 'bus' ? 50 : 21) + OVER);
+      assert.ok(sum(l.tours) <= (l.vehicle === 'bus' ? BUS : 21));
       for (const t of l.tours) carried.set(t.code, (carried.get(t.code) ?? 0) + t.pax);
     }
     assert.deepEqual(day.map(t => carried.get(t.code)), day.map(t => t.pax));
     assert.ok(plan.filter(l => l.faiz).length <= coasters);
-    if (people <= coasters * (21 + OVER)) assert.ok(plan.every(l => l.faiz), 'nothing is hired while Faiz can carry everyone');
+    if (people <= coasters * 21) assert.ok(plan.every(l => l.faiz), 'nothing is hired while Faiz can carry everyone');
   }
 });
 

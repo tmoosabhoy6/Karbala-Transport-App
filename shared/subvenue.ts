@@ -1,16 +1,17 @@
 import { vehicle, type DriverId } from './catalog.ts';
 import type { TourRow } from './types.ts';
 
-export const COASTERS = 4, OVER = 3;
+/** Most people the desk puts in a sub-venue bus. Nobody rides over the seats, in a bus or a coaster. */
+export const COASTERS = 4, BUS = 45;
 export type Part = Pick<TourRow, 'code' | 'group' | 'pax'>;
 export interface Load { vehicle: 'bus' | 'coaster'; faiz: boolean; tours: Part[] }
 export type Ride = Load & { driver: DriverId };
 export const sum = (parts: { pax: number }[]) => parts.reduce((n, p) => n + p.pax, 0);
-const BUS = vehicle('bus').seats, COASTER = vehicle('coaster').seats;
-const busMax = BUS + OVER, coasterMax = COASTER + OVER;
+const COASTER = vehicle('coaster').seats;
 
 export const groupKey = (group: string) => group.trim().toUpperCase();
 type Stop = Load['vehicle'];
+const room = (stop: Stop) => stop === 'bus' ? BUS : COASTER;
 
 /** A group can use several vehicles, but everybody must board at the same stop.
  * For each possible coaster total keep the combination needing the fewest group divisions. */
@@ -18,7 +19,7 @@ function stops(groups: Part[][], free: number, booked: Map<string, Stop>, pdfBus
   let choices = new Map([[0, { divisions: 0, on: new Set<Part[]>() }]]);
   const people = sum(groups.flat());
   const reserved = sum(groups.filter(g => booked.get(groupKey(g[0].group)) === 'coaster').flat());
-  const limit = pdfBuses == null ? Math.max(reserved, (free + 1) * coasterMax) : free * coasterMax;
+  const limit = pdfBuses == null ? Math.max(reserved, (free + 1) * COASTER) : free * COASTER;
   for (const group of groups) {
     const pax = sum(group), fixed = booked.get(groupKey(group[0].group));
     const next = new Map<number, { divisions: number; on: Set<Part[]> }>();
@@ -26,7 +27,7 @@ function stops(groups: Part[][], free: number, booked: Map<string, Stop>, pdfBus
       if (fixed && fixed !== stop) continue;
       const coaster = stop === 'coaster', count = total + (coaster ? pax : 0);
       if (count > limit) continue;
-      const divisions = choice.divisions + Math.ceil(pax / (coaster ? coasterMax : busMax)) - 1;
+      const divisions = choice.divisions + Math.ceil(pax / room(stop)) - 1;
       if (divisions >= (next.get(count)?.divisions ?? Infinity)) continue;
       next.set(count, { divisions, on: coaster ? new Set([...choice.on, group]) : choice.on });
     }
@@ -34,14 +35,13 @@ function stops(groups: Part[][], free: number, booked: Map<string, Stop>, pdfBus
   }
 
   return [...choices].map(([pax, { divisions, on }]) => {
-    const buses = Math.ceil((people - pax) / busMax), coasters = Math.ceil(pax / coasterMax);
+    const buses = Math.ceil((people - pax) / BUS), coasters = Math.ceil(pax / COASTER);
     const hired = Math.max(0, coasters - free);
-    const over = Math.max(0, people - pax - buses * BUS) + Math.max(0, pax - Math.max(free, coasters) * COASTER);
-    // A bus costs about two coasters. Prefer it to overfilling several coasters for a smaller hire.
-    const cost = pdfBuses == null ? 2 * buses + hired + Number(hired > 0 && over > OVER) : Math.max(buses, pdfBuses);
-    return { on, buses, coasters, cost, hires: buses + hired, divisions, over, pax };
+    // A bus costs about two coasters.
+    const cost = pdfBuses == null ? 2 * buses + hired : Math.max(buses, pdfBuses);
+    return { on, buses, coasters, cost, hires: buses + hired, divisions, pax };
   }).sort((a, b) => a.cost - b.cost || (pdfBuses != null ? b.buses - a.buses : a.hires - b.hires)
-    || a.divisions - b.divisions || a.over - b.over || b.pax - a.pax)[0];
+    || a.divisions - b.divisions || b.pax - a.pax)[0];
 }
 
 /** Choose whole tour IDs in the space available, splitting one only if the remaining vehicles require it. */
@@ -61,40 +61,30 @@ function take(parts: Part[], min: number, max: number): [Part[], Part[]] {
 }
 
 function fill(groups: Part[][], vehicle: Stop, count: number, free: number): Load[] {
-  const seats = vehicle === 'bus' ? BUS : COASTER;
-  if (!count) return [];
-  const pack = (cap: number) => {
-    const slots = Array.from({ length: count }, (): Part[] => []);
-    const room = (slot: Part[]) => cap - sum(slot);
-    for (let parts of groups) {
-      while (parts.length) {
-        const pax = sum(parts);
-        const byRoom = [...slots].sort((a, b) => room(b) - room(a));
-        const fits = byRoom.filter(s => room(s) >= pax);
-        if (fits.length) {
-          const slot = fits.filter(s => sum(s) + pax <= seats).at(-1) ?? fits.at(-1)!;
-          slot.push(...parts);
-          break;
-        }
-        // Use the fewest vehicles that can take this group, leaving enough room for its last part.
-        const [first, ...others] = byRoom;
-        let min = pax;
-        for (const slot of others) {
-          if (min <= room(first)) break;
-          min -= room(slot);
-        }
-        const [picked, rest] = take(parts, min, room(first));
-        first.push(...picked);
-        parts = rest;
+  const slots = Array.from({ length: count }, (): Part[] => []);
+  const left = (slot: Part[]) => room(vehicle) - sum(slot);
+  for (let parts of groups) {
+    while (parts.length) {
+      const pax = sum(parts);
+      const byRoom = [...slots].sort((a, b) => left(b) - left(a));
+      const slot = byRoom.findLast(s => left(s) >= pax);
+      if (slot) {
+        slot.push(...parts);
+        break;
       }
+      // Use the fewest vehicles that can take this group, leaving enough room for its last part.
+      const [first, ...others] = byRoom;
+      let min = pax;
+      for (const slot of others) {
+        if (min <= left(first)) break;
+        min -= left(slot);
+      }
+      const [picked, rest] = take(parts, min, left(first));
+      first.push(...picked);
+      parts = rest;
     }
-    return slots.filter(s => s.length);
-  };
-  const min = Math.max(seats, Math.ceil(sum(groups.flat()) / count));
-  const options = Array.from({ length: seats + OVER - min + 1 }, (_, i) => pack(min + i));
-  const divisions = (slots: Part[][]) => slots.reduce((n, slot) => n + new Set(slot.map(p => groupKey(p.group))).size, 0);
-  const [slots] = options.sort((a, b) => divisions(a) - divisions(b) || a.flat().length - b.flat().length);
-  return slots.sort((a, b) => sum(b) - sum(a))
+  }
+  return slots.filter(s => s.length).sort((a, b) => sum(b) - sum(a))
     .map((tours, i) => ({ vehicle, faiz: vehicle === 'coaster' && i < free, tours }));
 }
 
@@ -105,10 +95,8 @@ export function planTransfer(tours: Part[], free: number, booked = new Map<strin
     grouped.set(key, [...grouped.get(key) ?? [], p]);
   }
   const groups = [...grouped.values()].sort((a, b) => sum(b) - sum(a));
-  const { on, buses, coasters, pax } = stops(groups, free, booked, pdfBuses);
-  const usual = Math.min(free, Math.ceil(pax / COASTER));
-  const small = fill([...on], 'coaster', Math.max(coasters, usual), free);
-  return [...small, ...fill(groups.filter(g => !on.has(g)), 'bus', buses, 0)];
+  const { on, buses, coasters } = stops(groups, free, booked, pdfBuses);
+  return [...fill([...on], 'coaster', coasters, free), ...fill(groups.filter(g => !on.has(g)), 'bus', buses, 0)];
 }
 
 export function suggest(tours: Part[], free: number, booked: Map<string, Stop>): Ride[] {
@@ -139,7 +127,7 @@ export function refreshDraft(draft: Ride[], tours: Part[], free: number, booked:
     if (!part.pax) continue;
     const group = groupKey(part.group);
     const fits = plan.filter(r => (!stops.has(group) || r.vehicle === stops.get(group))
-      && sum(r.tours) + part.pax <= vehicle(r.vehicle).seats + OVER);
+      && sum(r.tours) + part.pax <= room(r.vehicle));
     const ride = fits.find(r => r.tours.some(t => t.code === part.code))
       ?? fits.find(r => r.tours.some(t => groupKey(t.group) === group)) ?? fits[0];
     if (!ride) { extra.push(part); continue; }

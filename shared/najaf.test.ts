@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { bookedPages, COASTERS, isCoaster, loadVehicles, OVER, paxOf, pdfName, readList, seatsOf, type Found } from './najaf.ts';
+import { bookedPages, COASTERS, isCoaster, loadVehicles, paxOf, pdfName, readList, seatsOf, type Found } from './najaf.ts';
 import { pdfOf } from './pdf.ts';
 import type { Allocation, Job } from './types.ts';
 
@@ -72,13 +72,13 @@ test('the PDF keeps the whole group at one stop and preserves tour IDs and drive
 
 test('extra buses and the four-coaster limit respect the two stops', () => {
   assert.deepEqual(sheet([group('A', 26)]), ['#COASTER-1 A 21', '#COASTER-2 A 5']);
-  assert.deepEqual(sheet([group('A', 24)]), ['#COASTER-1 A 24']);
-  assert.deepEqual(sheet([group('A', 96)]).length, 4);
-  assert.deepEqual(sheet([group('A', 97)]), ['#BUS-1 A 50', '#BUS-2 A 47']);
+  assert.deepEqual(sheet([group('A', 21)]), ['#COASTER-1 A 21']);
+  assert.deepEqual(sheet([group('A', 84)]).length, 4);
+  assert.deepEqual(sheet([group('A', 85)]), ['#BUS-1 A 45', '#BUS-2 A 40']);
   const groups = [group('VANA', 54), group('CHAIRMAN', 8), group('UAE', 40), group('ZIYARAT', 41), group('EZZI', 20), group('ALMAS', 12),
     group('KUWAIT', 4), group('KERAI', 4)];
-  assert.equal(loadVehicles(groups).filter(p => !isCoaster(p)).length, 2);
-  assert.equal(loadVehicles(groups, 3).filter(p => !isCoaster(p)).length, 3);
+  assert.equal(loadVehicles(groups).filter(p => !isCoaster(p)).length, 3);
+  assert.equal(loadVehicles(groups, 4).filter(p => !isCoaster(p)).length, 4);
   assert.ok(sheet(groups).join().includes('ZIYARAT SHOHADA'));
   assert.ok(sheet(groups).join().includes('EZZI TOURS'));
 });
@@ -96,7 +96,7 @@ test('every split keeps all pax and never goes past the limit', () => {
       const rides = pages.filter(p => p.lines.some(l => l.name === g.name));
       assert.equal(new Set(rides.map(isCoaster)).size, 1);
     }
-    assert.ok(pages.every(p => paxOf(p) <= seatsOf(p.label) + OVER && p.lines.every(l => Number(l.pax) > 0)));
+    assert.ok(pages.every(p => paxOf(p) <= seatsOf(p.label) && p.lines.every(l => Number(l.pax) > 0)));
   }
 });
 
@@ -112,7 +112,7 @@ test('the PDF of the bookings has a page per booked vehicle and leaves out peopl
   assert.deepEqual(show([line('coaster', 'ammar', ['3', '4']), line('bus', 'ammar', [], { qty: 2 })]),
     ['#BUS-1 SHAHI 50 (1)', '#BUS-2 SHAHI 30 (2)', '#COASTER-1 EZZI TOURS 9 (3), KERAI 4 (4)']);
   assert.deepEqual(show([line('taxi', 'ammar', [])]), ['#TAXI-1 SHAHI 80 (1/2), EZZI TOURS 9 (3), KERAI 4 (4)']);
-  assert.deepEqual(['#HIACE-1', '#COASTER 28-1', '#COASTER-1', 'باص', '#7'].map(seatsOf), [14, 28, 21, 50, 21]);
+  assert.deepEqual(['#HIACE-1', '#COASTER 28-1', '#COASTER-1', 'باص', '#7'].map(seatsOf), [14, 28, 21, 45, 21]);
 });
 
 test('the PDF points at each of its objects', () => {
