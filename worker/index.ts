@@ -8,6 +8,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { assignLoads, dailyJobs, canJoin, followDeparture, grounded, movementTime, type DailyFields } from '../shared/daily.ts';
 import { returnQuantities } from '../shared/airport.ts';
 import { validFaiz } from '../shared/faiz.ts';
+import { ziyarats } from '../shared/program.ts';
 import { accountRows, isBooking, orderKey } from '../shared/accounts.ts';
 import { addDays, buildJobs, DEFAULT_SETTINGS, lineView, normFlight, type Lists } from '../shared/barnamaj.ts';
 import { driver, DRIVERS, PROGRAMS, vehicle, VEHICLES } from '../shared/catalog.ts';
@@ -183,7 +184,7 @@ export class Transport extends DurableObject<Env> {
     }
     const krbAll = this.get<Record<string, KrbDay>>('krb', {});
     const krb: Record<string, KrbDay> = {};
-    for (const [d, v] of Object.entries(krbAll)) if (d >= f && d <= e) krb[d] = v;
+    for (const [d, { pehliTours, wadaTours, ...v }] of Object.entries(krbAll)) if (d >= f && d <= e) krb[d] = v; // the board has no use for those two
     return {
       now: Date.now(), today: t, from: f, to: e, jobs: this.shown(schedule, f, e),
       nkerp,
@@ -549,10 +550,10 @@ export class Transport extends DurableObject<Env> {
       return reply();
     }
     if (path === 'tours' && req.method === 'GET') {
-      // Every flight and sub-venue run these tours are on, including those the board leaves out (Safwan, grounded flights, from Najaf).
+      // Every flight and sub-venue run these tours are on, including those the board leaves out (Safwan, grounded flights, from Najaf), and their ziyarats.
       const codes = (url.searchParams.get('codes') ?? '').split(',');
       const lists = Object.values(this.flights());
-      return json({ rows: LIST_NAMES.flatMap(type =>
+      return json({ ziyarat: ziyarats(this.get('krb', {}), codes), rows: LIST_NAMES.flatMap(type =>
         lists.flatMap((l): TourRow[] => l.rows[type] ?? []).filter(r => codes.includes(r.code)).map(r => ({ ...r, type }))) });
     }
     if (path === 'flight' && req.method === 'POST') {

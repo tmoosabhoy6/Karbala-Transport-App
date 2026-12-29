@@ -29,6 +29,14 @@ test('KRB keeps an older declared total even when some tour details are gone', (
   assert.deepEqual([past.baghdad, past.baghdadTours.map(t => t.pax)], [9, [7]]);
 });
 
+test('KRB lists Pehli and Wadaa tours, and a bad pax there does not stop the day', () => {
+  const { pehliTours, wadaTours, atraf } = day(Object.assign(['', '26/2224', 'FH America', 'Fizzah', '#REF!'], { 16: '26/2163', 17: 'Haashemi', 18: 'Taher', 19: '4' }),
+    ['', '', 'LATE'], total(5, 7), ['', '26/9', 'After the total', '', 3]);
+  assert.deepEqual(pehliTours, [{ code: '2224', group: 'FH America', leader: 'Fizzah', pax: 0 }]);
+  assert.deepEqual(wadaTours, [{ code: '2163', group: 'Haashemi', leader: 'Taher', pax: 4 }]);
+  assert.equal(atraf, 5);
+});
+
 test('KRB rejects spreadsheet errors and invalid passenger totals', () => {
   assert.throws(() => day(['', '', '', '', '', '', '26/13', 'Group C', '', '#REF!']), /J45/);
   for (const value of ['#REF!', '#N/A', '1,2', 'pending', -1, 1.5, Infinity, Number.MAX_SAFE_INTEGER + 1]) {

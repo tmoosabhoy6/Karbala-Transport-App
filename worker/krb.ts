@@ -1,7 +1,7 @@
 /**
  * NEW Karbala Ziyarat Sheet, tab "KRB - 25" (read only). Each day is a block: the date heading in column A,
  * the program rows, a "Tour ID" header, the entries, then a row with "Total" in B and the SUMs in E, J, O, T.
- * Atraf is G:J (total in J), Baghdad is L:O (total in O).
+ * Atraf is G:J (total in J), Baghdad is L:O (total in O). Pehli (B:E) and Wadaa (Q:T) need no vehicles.
  */
 import type { KrbDay } from '../shared/types.ts';
 
@@ -45,7 +45,7 @@ export function parseKrb(grid: unknown[][], first: number, heads: { row: number;
   heads.forEach((h, n) => {
     if (out[h.date]) throw new Error(`duplicate date heading for ${h.date}`);
     const start = h.row - first, end = (heads[n + 1]?.row ?? first + grid.length) - first;
-    const day: KrbDay = { date: h.date, atraf: 0, baghdad: 0, atrafTours: [], baghdadTours: [] };
+    const day: KrbDay = { date: h.date, atraf: 0, baghdad: 0, atrafTours: [], baghdadTours: [], pehliTours: [], wadaTours: [] };
     let inEntries = false;
     let atraf, baghdad;
     for (let i = start + 1; i < end; i++) {
@@ -63,6 +63,11 @@ export function parseKrb(grid: unknown[][], first: number, heads: { row: number;
         if (!group && !/\d/.test(code) && !/^[\d#-]/.test(value)) continue;
         const pax = total(value, `${at === 6 ? 'J' : 'O'}${first + i}`);
         if (pax && (code || group)) list.push({ code: code.replace(/^\d{2}\//, ''), group: group || leader, leader, pax });
+      }
+      for (const [at, list] of [[1, day.pehliTours!], [16, day.wadaTours!]] as const) {
+        const code = cell(r, at);
+        // looked up by tour ID only, so a typing slip in the pax must not stop the transport totals
+        if (code) list.push({ code: code.replace(/^\d{2}\//, ''), group: cell(r, at + 1), leader: cell(r, at + 2), pax: Number(cell(r, at + 3)) || 0 });
       }
     }
     if (!inEntries && (atraf == null || baghdad == null)) throw new Error(`missing tour list for ${h.date}`);

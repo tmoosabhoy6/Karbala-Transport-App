@@ -13,7 +13,7 @@ BARNAMAJ sheet for this work.
 1. **NKERP** (read only): Transport → Arrivals, Departures and Sub-venue transfers for the Karbala sub-venue.
    Today to two days ahead every minute, the rest of the next 10 days every 4–15 minutes, the past week every 6 hours.
 2. **KRB - 25** (NEW Karbala Ziyarat Sheet, read only): each day's Atraf (column J Total) and Baghdad
-   (column O Total) pax, with the tours listed under them.
+   (column O Total) pax, with the tours listed under them. Pehli and Wadaa tours are read for the Tour program page only.
 3. **Accounts sheet**: the `Accounts` tab (DATE, GROUP, TOUR ID, ROUTE, VEHICLE, PAX, QTY, PRICE, AMOUNT, NIDA,
    VOUCHER NO., IQD, USD) and the `Bookings` tab are rewritten whenever a booking changes.
 
@@ -151,6 +151,10 @@ belongs to Accounts alone, with no passenger, tour or WhatsApp order.
 - **Search** (`/` or Ctrl+K) finds a tour ID, flight, group, leader or day anywhere on the board and opens it.
   ← and → change the day, `T` returns to today, Escape closes a job. The browser's Back button closes a job, then goes
   back a day or a section, and the address of an open job can be shared.
+- **Tour program** takes a tour ID and lists that tour's whole stay in Karbala by date: arrival, Pehli, Atraf, Baghdad, Wadaa, the
+  runs from and to Najaf, and departure, each with its time and the vehicles booked for it. A step that is on the board opens there.
+  It reads as far ahead as the board (10 days) and shows Karbala movements only, so a flight home from Najaf is not on it. The
+  address of a program (`#/program//3879`) can be shared.
 - **Next to book** under an open job moves to the day's next trip without vehicles.
 - **Cancel vehicle** has no question first. **Undo** puts the booking back, voucher included.
 - The **WhatsApp order** button turns white when the order changed after it was last copied or opened, for today and later

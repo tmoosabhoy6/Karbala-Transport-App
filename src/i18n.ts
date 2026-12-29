@@ -5,8 +5,8 @@ export type Lang = 'en' | 'ar';
 
 const en = {
   app: 'Karbala Transport',
-  tabs: { today: 'Day plan', followup: 'Follow-up', airport: 'Arrivals & departures', departures: 'Departure images', atraf: 'Atraf', subvenue: 'Sub-venue', private: 'Private', faiz: 'Faiz vehicles', accounts: 'Accounts' },
-  short: { today: 'Day', followup: 'Track', airport: 'Airport', departures: 'Images', atraf: 'Atraf', subvenue: 'Najaf', private: 'Private', faiz: 'Faiz', accounts: 'Accounts' },
+  tabs: { today: 'Day plan', followup: 'Follow-up', program: 'Tour program', airport: 'Arrivals & departures', departures: 'Departure images', atraf: 'Atraf', subvenue: 'Sub-venue', private: 'Private', faiz: 'Faiz vehicles', accounts: 'Accounts' },
+  short: { today: 'Day', followup: 'Track', program: 'Tour', airport: 'Airport', departures: 'Images', atraf: 'Atraf', subvenue: 'Najaf', private: 'Private', faiz: 'Faiz', accounts: 'Accounts' },
   arrivals: 'Arrivals', departures: 'Departures', arrival: 'Arrival', departure: 'Departure',
   atrafK: 'Karbala Atraf', atrafB: 'Baghdad Atraf', musayyab: 'Musayyab', kn: 'Karbala → Najaf', nk: 'Najaf → Karbala', withTransport: 'pax with transport',
   planHint: 'The Sub-venue tab plans which tour rides in which vehicle.',
@@ -45,6 +45,9 @@ const en = {
   errorSave: 'Could not save: ', offline: 'Cannot reach the server. Changes are not saved until it answers.',
   log: 'Activity', logEmpty: 'Nothing yet.', undo: 'Undo', removed: 'Vehicle cancelled', refresh: 'Refresh', newBuild: 'A newer version of the app is ready.',
   search: 'Search', searchPh: 'Tour ID, flight, group or leader', searchHelp: 'Try 4200, MS 628, Hakimi, or Hakimi tomorrow. Arrow keys and Enter open a result.', searchNone: 'Nothing on the board matches. It holds the past 7 days and the next 10.',
+  pehli: 'Pehli Ziyarat', wada: 'Wadaa Ziyarat', tourId: 'Tour ID', show: 'Show program', noTransport: 'Without transport',
+  programHelp: 'Type a tour ID to see its whole stay in Karbala: arrival, Pehli, Atraf, Baghdad, Wadaa, Najaf and departure, with the vehicles booked.',
+  programTo: (d: string) => `Karbala only, from NKERP and KRB - 25 up to ${d}. Later days are not here yet.`, programNone: (c: string) => `No program found for tour ${c}.`,
   prevDay: 'Previous day (←)', nextDay: 'Next day (→)', goToday: 'Go to today (T)', nextOpen: 'Next to book', more: 'More options', seatsShort: (n: number) => `${n} more needed`, seatsOk: 'Enough seats',
   orderSentAt: (s: string) => `You copied or opened this order at ${s}.`, orderChanged: 'The order changed after you sent it', orderAdded: 'New on the order', orderGone: 'No longer on it', orderOpen: (n: number) => `${n} trip${n === 1 ? ' is' : 's are'} not on the order: no vehicles yet.`,
   airportAt: 'at the airport', beforeFlight: (s: string) => `${s} before the flight`, tooLate: 'Late for check-in. Look at the pickup time.', about: 'about', karbala: 'Karbala', sheet: 'Accounts sheet', dayView: 'Open day plan',
@@ -67,8 +70,8 @@ type Strings = typeof en;
 
 const ar: Strings = {
   app: 'نقل كربلاء',
-  tabs: { today: 'برنامج اليوم', followup: 'المتابعة', airport: 'الاستلام والمغادرة', departures: 'صور المغادرة', atraf: 'اطراف', subvenue: 'كربلاء ← النجف', private: 'حجز خاص', faiz: 'سيارات الفيض', accounts: 'الحسابات' },
-  short: { today: 'اليوم', followup: 'متابعة', airport: 'المطار', departures: 'صور', atraf: 'اطراف', subvenue: 'نجف', private: 'خاص', faiz: 'الفيض', accounts: 'الحسابات' },
+  tabs: { today: 'برنامج اليوم', followup: 'المتابعة', program: 'برنامج المجموعة', airport: 'الاستلام والمغادرة', departures: 'صور المغادرة', atraf: 'اطراف', subvenue: 'كربلاء ← النجف', private: 'حجز خاص', faiz: 'سيارات الفيض', accounts: 'الحسابات' },
+  short: { today: 'اليوم', followup: 'متابعة', program: 'مجموعة', airport: 'المطار', departures: 'صور', atraf: 'اطراف', subvenue: 'نجف', private: 'خاص', faiz: 'الفيض', accounts: 'الحسابات' },
   arrivals: 'الاستلام', departures: 'المغادرة', arrival: 'استلام', departure: 'مغادرة',
   atrafK: 'اطراف كربلاء', atrafB: 'برنامج بغداد', musayyab: 'أولاد مسلم', kn: 'كربلاء ← النجف', nk: 'النجف ← كربلاء', withTransport: 'زائر مع النقل',
   planHint: 'توزيع المجموعات على السيارات في قسم كربلاء ← النجف.',
@@ -107,6 +110,9 @@ const ar: Strings = {
   errorSave: 'تعذّر الحفظ: ', offline: 'لا يمكن الوصول إلى الخادم. لن تُحفظ التغييرات حتى يعود.',
   log: 'النشاط', logEmpty: 'لا يوجد شيء بعد.', undo: 'تراجع', removed: 'أُلغيت المركبة', refresh: 'تحديث', newBuild: 'توجد نسخة أحدث من التطبيق.',
   search: 'بحث', searchPh: 'رقم الجولة أو الرحلة أو المجموعة أو المسؤول', searchHelp: 'جرّب 4200 أو MS 628 أو Hakimi أو Hakimi غداً. الأسهم ثم Enter لفتح النتيجة.', searchNone: 'لا توجد نتيجة. يضم البرنامج آخر ٧ أيام والأيام العشرة القادمة.',
+  pehli: 'الزيارة الأولى', wada: 'زيارة الوداع', tourId: 'رقم الجولة', show: 'عرض البرنامج', noTransport: 'بدون نقل',
+  programHelp: 'اكتب رقم الجولة لعرض برنامجها كاملاً في كربلاء: الوصول والزيارة الأولى واطراف وبغداد والوداع والنجف والمغادرة، مع المركبات المحجوزة.',
+  programTo: (d) => `كربلاء فقط، من NKERP و KRB - 25 حتى ${d}. الأيام التالية ليست هنا بعد.`, programNone: (c) => `لا يوجد برنامج للجولة ${c}.`,
   prevDay: 'اليوم السابق', nextDay: 'اليوم التالي', goToday: 'الذهاب إلى اليوم (T)', nextOpen: 'التالي للحجز', more: 'خيارات أخرى', seatsShort: (n) => `ينقص ${n}`, seatsOk: 'المقاعد كافية',
   orderSentAt: (s) => `نسختَ هذا الطلب أو فتحته الساعة ${s}.`, orderChanged: 'تغيّر الطلب بعد إرساله', orderAdded: 'جديد في الطلب', orderGone: 'لم يعد في الطلب', orderOpen: (n) => `${n} من الرحلات ليست في الطلب: لا توجد مركبات بعد.`,
   airportAt: 'في المطار', beforeFlight: (s) => `قبل الرحلة بـ ${s}`, tooLate: 'متأخر عن وقت التسجيل. راجع وقت السيارة.', about: 'تقريباً', karbala: 'كربلاء', sheet: 'ورقة الحسابات', dayView: 'برنامج اليوم',

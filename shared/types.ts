@@ -142,6 +142,8 @@ export interface KrbDay {
   baghdad: number;
   atrafTours: { code: string; group: string; leader: string; pax: number }[];
   baghdadTours: { code: string; group: string; leader: string; pax: number }[];
+  pehliTours?: KrbDay['atrafTours']; // no vehicles: only for the Tour program page, absent on days read before it
+  wadaTours?: KrbDay['atrafTours'];
 }
 
 /** One line of the accounting sheet (same columns as the accounts workbook). */

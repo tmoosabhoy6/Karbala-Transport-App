@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { orderChanges, whatsapp } from '../shared/accounts.ts';
 import { addDays, ampm } from '../shared/barnamaj.ts';
 import { byTime, dispatchPax, jobTime, overnight } from '../shared/daily.ts';
-import type { Allocation, BoardState, SyncEvent } from '../shared/types.ts';
+import type { Allocation, BoardState, Job, SyncEvent } from '../shared/types.ts';
 import { Accounts } from './Accounts.tsx';
 import { api, onNewBuild } from './api.ts';
 import logoWhite from './assets/logo-white.png';
@@ -18,11 +18,12 @@ import { Icon, type IconName } from './icons.tsx';
 import { TONE, type Actions } from './Job.tsx';
 import { transition, useIndicator } from './motion.ts';
 import { Band, LogPanel, PricesPanel, WhatsAppPanel } from './Panels.tsx';
+import { Program } from './Program.tsx';
 import { Search } from './Search.tsx';
 import { cx, dayMonth, relDay, store, weekday } from './util.ts';
 
 const TABS: { id: Tab; icon: IconName }[] = [
-  { id: 'today', icon: 'day' }, { id: 'followup', icon: 'clock' }, { id: 'airport', icon: 'land' }, { id: 'departures', icon: 'image' }, { id: 'atraf', icon: 'dome' },
+  { id: 'today', icon: 'day' }, { id: 'followup', icon: 'clock' }, { id: 'program', icon: 'people' }, { id: 'airport', icon: 'land' }, { id: 'departures', icon: 'image' }, { id: 'atraf', icon: 'dome' },
   { id: 'subvenue', icon: 'swap' }, { id: 'private', icon: 'car' }, { id: 'faiz', icon: 'bus' }, { id: 'accounts', icon: 'receipt' },
 ];
 
@@ -60,6 +61,7 @@ export default function App() {
   latest.current = board;
   const [syncing, setSyncing] = useState(false);
   const day = date ?? board?.today;
+  const dayless = tab === 'accounts' || tab === 'faiz' || tab === 'program'; // pages with no day header
 
   const setSel = useCallback((sel: string | null) => setPlace(p => ({ ...p, sel })), []);
   const setTab = (tab: Tab) => transition(() => { setDir('none'); setPlace(p => ({ ...p, tab, sel: null })); });
@@ -67,6 +69,8 @@ export default function App() {
     if (d !== day) setDir(d > day! ? 'fwd' : 'back');
     setPlace(p => ({ ...p, date: d === board?.today ? undefined : d, sel }));
   };
+
+  const openJob = (j: Job) => { if (dayless || tab === 'private') setPlace(p => ({ ...p, tab: 'today' })); setDate(j.date, j.key); };
 
   useEffect(() => {
     document.documentElement.lang = lang;
@@ -109,7 +113,7 @@ export default function App() {
     if (el.closest('input:not([type=checkbox]):not([type=radio]), textarea, select')) { if (e.key === 'Escape') el.blur(); return; } // never lose a half-typed form to Escape
     if (e.key === 'Escape' && sel) setSel(null);
     else if (e.key === '/' && board) { e.preventDefault(); setPanel('search'); }
-    else if (board && day && tab !== 'accounts' && tab !== 'faiz') {
+    else if (board && day && !dayless) {
       const step = (e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0) * (lang === 'ar' ? -1 : 1);
       const next = e.key.toLowerCase() === 't' ? board.today : step ? addDays(day, step) : day;
       if (next !== day && next >= board.from && next <= board.to) setDate(next);
@@ -187,7 +191,7 @@ export default function App() {
           {error && !board && <div className="notice bad"><Icon name="alert" /> {t.offline} <small>{error}</small></div>}
           {board && problem && <div className="notice bad" role="alert"><Icon name="alert" /> {t.stale} <small>{problem}</small></div>}
 
-          {board && day && !isAcc && tab !== 'faiz' && (
+          {board && day && !dayless && (
             <>
               <Hero tracking={tab === 'followup'} board={board} date={day} dir={dir} onPick={setDate} onOrder={() => setPanel('wa')} sel={sel} onSelect={setSel} />
               {(tab === 'today' || tab === 'atraf') && <SheetCheck board={board} date={day} />}
@@ -207,6 +211,7 @@ export default function App() {
               </div>
             </>
           )}
+          {board && tab === 'program' && <Program key={sel} board={board} code={sel ?? ''} show={setSel} open={openJob} />}
           {board && tab === 'faiz' && <FaizLedger board={board} actions={actions}/>}
           {board && isAcc && <Accounts key={`${date}/${sel}`} board={board} flash={flash}
             voucherFrom={voucherRange ? date : undefined} voucherTo={voucherRange?.[1]} />}
@@ -219,7 +224,7 @@ export default function App() {
           {board && panel === 'log' && <LogPanel key="log" log={board.log} onClose={() => setPanel(null)} />}
         </AnimatePresence>
         {board && panel === 'search' && <Search board={board} onClose={() => setPanel(null)}
-          onPick={(j) => { setPanel(null); if (tab === 'accounts' || tab === 'faiz' || tab === 'private') setPlace(p => ({ ...p, tab: 'today' })); setDate(j.date, j.key); }} />}
+          onPick={(j) => { setPanel(null); openJob(j); }} />}
 
         <div className="toast-zone" aria-live="polite">
           <AnimatePresence mode="popLayout">

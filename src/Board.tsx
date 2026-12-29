@@ -15,7 +15,7 @@ import { JobCard, JobDetail, jobTitle, LineEditor, type Actions } from './Job.ts
 import { SubvenuePlan } from './Subvenue.tsx';
 import { cx, fmt } from './util.ts';
 
-export type Tab = 'today' | 'followup' | 'airport' | 'departures' | 'atraf' | 'subvenue' | 'private' | 'accounts' | 'faiz';
+export type Tab = 'today' | 'followup' | 'program' | 'airport' | 'departures' | 'atraf' | 'subvenue' | 'private' | 'accounts' | 'faiz';
 export const NEW_PRIVATE = 'new:private';
 export const NEW_MUSAYYAB = 'new:musayyab';
 export const NEW_FLIGHT = { arrival: 'new:arrival', departure: 'new:departure' };

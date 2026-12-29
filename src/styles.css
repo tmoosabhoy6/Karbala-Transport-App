@@ -681,7 +681,7 @@ body { background: var(--ground); }
 
 /* ---------- tablets and phones ---------- */
 @media (max-width: 1080px) {
-  .app { height: auto; min-height: 100vh; grid-template-columns: minmax(0, 1fr); overflow: visible; overflow-x: clip; }
+  .app { height: auto; min-height: 100vh; grid-template: auto 1fr / minmax(0, 1fr); overflow: visible; overflow-x: clip; }
   .rail-brand { min-width: 0; }
   .rail-brand span { min-width: 0; }
   .stage { height: auto; }
@@ -718,7 +718,7 @@ body { background: var(--ground); }
   .acc-main { overflow: visible; padding-bottom: 96px; }
 }
 @media (max-width: 640px) {
-  .hero-top { grid-template-columns: minmax(0, 1fr); }
+  .hero-top, .acc-hero .hero-top { grid-template-columns: minmax(0, 1fr); }
   .hero-wa { grid-column: auto; grid-row: auto; width: 100%; }
   .hero-date h1 { font-size: 27px; }
   .rail-brand b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 150px; }
@@ -940,6 +940,19 @@ body { background: var(--ground); }
   .follow-cars { grid-area: 1 / 2; }
   .follow-flight { grid-area: 2 / 2; font-size: 13px; }
   .follow-done { grid-area: 1 / 3 / 3; }
+}
+
+/* Tour program: the follow-up rows, by date */
+.program .follow-list h2 small { display: block; font-size: 13.5px; font-weight: 400; color: var(--ink-2); }
+.program .follow-row:not(:has(button)) { cursor: default; }
+.program .follow-row.cancelled :is(.follow-time, .follow-flight) { text-decoration: line-through; color: var(--ink-3); }
+.program-note { max-width: 1040px; margin: 14px auto 0; font-size: 13px; color: var(--ink-2); }
+@media (max-width: 700px) {
+  .program .acc-tools { flex-wrap: nowrap; }
+  .program .acc-tools .field { flex: 1; }
+  .program .follow-flight { grid-area: 1 / 2; }
+  .program .follow-cars { grid-area: 2 / 2; }
+  .program .follow-row .icon-btn { grid-area: 1 / 3 / 3; }
 }
 
 /* a flight added by the desk */
