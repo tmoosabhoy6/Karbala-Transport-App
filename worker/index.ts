@@ -181,18 +181,20 @@ export class Transport extends DurableObject<Env> {
     const f = from ?? addDays(t, -PAST_DAYS), e = to ?? addDays(t, s.daysAhead);
     const lists = this.flights();
     const schedule = this.schedule(f, e, lists);
-    const times = this.get<Record<string, string>>('times', {});
+    const times = { ...this.get<Record<string, string>>('times', {}) };
     const { checks, selected } = this.get<FlightCache>('flightWatch', { attempts: {}, checks: {} });
     const daily = this.get<Record<string, DailyFields>>('daily', {});
     for (const j of schedule) if (j.section === 'airport') {
       const keys = [j.key, ...j.daily?.joined ?? []];
       for (const k of keys) {
         const auto = selected?.[k] && !daily[k]?.fixedFlight;
-        if (times[k] && !auto) (j.typedLegs ??= []).push(k);
+        const typed = times[k];
+        if (auto) delete times[k];
+        else if (typed) (j.typedLegs ??= []).push(k);
         if (!checks[k]) continue;
         const [,day,,flight] = k.split('|');
         const planned = new Set(j.tours.filter(t=>t.date === day && normFlight(t.flight) === flight).map(t=>t.time));
-        const desk = times[k] || (planned.size === 1 ? [...planned][0] : '');
+        const desk = typed || (planned.size === 1 ? [...planned][0] : '');
         (j.checks ??= {})[k] = { ...checks[k], desk };
       }
     }
@@ -591,7 +593,8 @@ export class Transport extends DurableObject<Env> {
       else if (typeof body.time === 'string' && CLOCK.test(body.time)) times[body.key] = body.time;
       else return json({ error: 'Invalid flight time' }, 400);
       const daily = this.get<Record<string, DailyFields>>('daily', {});
-      const fixedFlight = !!body.time && !!this.get<FlightCache>('flightWatch', { attempts: {}, checks: {} }).checks[body.key];
+      const watch = this.get<FlightCache>('flightWatch', { attempts: {}, checks: {} });
+      const fixedFlight = !!body.time && !!(watch.checks[body.key] || watch.selected?.[body.key]);
       this.put('daily', { ...daily, [body.key]: { ...daily[body.key], fixedFlight } });
       this.put('times', times);
       this.snapshot();

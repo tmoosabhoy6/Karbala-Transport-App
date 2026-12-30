@@ -591,7 +591,7 @@ function FlightTime({ job, leg: l, actions }: { job: Job; leg: Leg; actions: Act
   }
   const lookup = googleFlightUrl(l.flight, l.date);
   return <div className={cx('timefix flight-check', !l.changed && !job.needsTime && 'compact')}>
-    <strong><bdi>{l.flight}</bdi> · {dayMonth(automatic && check.day || l.date,lang)} · {t.flightAt} {ampm(l.time) || '—'} {typed && '('+t.typedTime+')'} {automatic && (ar ? '· تلقائي' : '· Auto')}</strong>
+    <strong><bdi>{l.flight}</bdi> · {dayMonth(l.day,lang)} · {t.flightAt} {ampm(l.time) || '—'} {typed && '('+t.typedTime+')'} {automatic && (ar ? '· تلقائي' : '· Auto')}</strong>
     {job.needsTime && <span>{t.needsTimeHelp} {job.nkerpTimes?.map(ampm).join(' / ')}</span>}
     {check ? <>
       <b>{statusLabel(l,ar)}{(check.actual || check.estimate) && check.scheduled !== l.latest && ' · ' + (ar ? 'المجدول ' : 'Scheduled ') + ampm(check.scheduled)}</b>

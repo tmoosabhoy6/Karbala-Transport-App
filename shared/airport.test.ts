@@ -6,6 +6,7 @@ import { buildJobs, DEFAULT_SETTINGS, lineView } from './barnamaj.ts';
 import { LUGGAGE, VEHICLES } from './catalog.ts';
 import { dailyJobs, remainingSeats, seats } from './daily.ts';
 import { seatsOf } from './najaf.ts';
+import { flightList } from './flights.ts';
 import type { Allocation, Job, TourRow } from './types.ts';
 
 const day = '2026-12-17', next = '2026-12-18';
@@ -47,6 +48,13 @@ test('a live correction on a booked second flight leads the shared departure and
   assert.deepEqual([j.key,j.date,j.time,j.flightTimes,j.pax],[a,prev,'22:20',['06:10','04:20'],7]);
   assert.equal(lineView(line,j,DEFAULT_SETTINGS).time,'22:20');
   assert.equal(lineView({...line,time:'19:00'},j,DEFAULT_SETTINGS).time,'19:00');
+  const matched = {...j,checks:{[b]:{scheduled:'04:20',desk:'06:25',checked:1,source:'test'}}};
+  for (const date of [prev,d]) {
+    const {legs, alerts} = flightList([matched],date,date);
+    assert.deepEqual(legs.map(l=>l.key),[a,b]);
+    assert.deepEqual(alerts.map(l=>l.key),[b]);
+    assert.equal(alerts[0].review,true);
+  }
 });
 
 test('luggage is limited to arrivals and departures and fleet covers each threshold',()=>{

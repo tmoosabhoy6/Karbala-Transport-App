@@ -1,5 +1,6 @@
 import { addDays, normFlight } from './barnamaj.ts';
 import { grounded, jobTime, overnight } from './daily.ts';
+import { flightLegs } from './flights.ts';
 import type { Allocation, BoardState, Job, KrbDay, MoveType, Port, TourRow } from './types.ts';
 
 /** The steps of a tour's stay, in the order they happen when two fall on one day. */
@@ -42,14 +43,13 @@ export function tourProgram(code: string, tours: FoundTour[], ziyarat: ZiyaratRo
     const job = b.jobs.find(j => j.type === type && j.tours.some(x => x.code === code && x.date === date && x.flight === r.flight && x.time === r.time));
     const air = type === 'arrival' || type === 'departure';
     const key = `${type}|${date}|${port}|${normFlight(r.flight)}`;
-    const index = job && [job.key, ...job.daily?.joined ?? []].indexOf(key);
-    const live = job && index != null && index >= 0 && job.checks?.[key];
+    const leg = air && job ? flightLegs(job).find(l=>l.key === key) : undefined;
     const lines = job ? b.allocations.filter(a => a.job === job.key && (!a.tours?.length || a.tours.includes(code))) : [];
     const out = type === 'departure' && job && (lines.find(a => a.time)?.time || jobTime(job));
     return {
-      type, date: live ? job.flightDays?.[index] ?? job.flightDate ?? date : date, pax, group, leader, transport, job,
+      type, date: leg?.day ?? date, pax, group, leader, transport, job,
       ...(air && { flight: r.flight, port }),
-      time: (live ? job.flightTimes?.[index] ?? job.flightTime : air ? b.times[key] : job?.daily?.pickup) || r.time,
+      time: (air ? b.times[key] || leg?.time : job?.daily?.pickup) || r.time,
       cancelled: job ? Boolean(job.cancelled) : type === 'arrival' && grounded({ type, date, port, flight: r.flight }),
       lines,
       ...(out && { leaves: { date: overnight(job, out) ? addDays(job.date, 1) : job.date, time: out } }),

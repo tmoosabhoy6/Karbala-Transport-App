@@ -38,6 +38,14 @@ test('a tour program shows the typed flight time and only the vehicles that carr
   assert.deepEqual(last.lines, [allocations[1], allocations[2]]);
 });
 
+test('the tour keeps the selected time after its live report leaves the checking window',()=>{
+  const departure = jobs.find(j=>j.type==='departure')!;
+  const confirmed = {...departure,flightTime:'03:20',time:'21:20'};
+  const last = tourProgram('3879',rows,[],{jobs:[confirmed],allocations:[],times:{}}).at(-1)!;
+  assert.equal(last.time,'03:20');
+  assert.equal(last.leaves?.time,'21:20');
+});
+
 test('a grounded Iraqi Airways arrival is not shown as coming, and a days-old cache without Pehli still answers', () => {
   const ia = row('arrival', '2026-12-28', '09:00', 'IA 416', { port: 'NA' });
   assert.equal(tourProgram('3879', [ia], [], { jobs: [], allocations: [], times: {} })[0].cancelled, true);
