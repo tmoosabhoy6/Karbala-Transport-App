@@ -49,8 +49,8 @@ KRB - 25 keeps explicit totals, including zero. The desk flags differences from 
 - Arrivals and departures are consolidated per flight (and airport): groups and tour IDs joined with `/`, pax summed.
 - Tours on one flight with different NKERP times → **needs a flight time**: the row offers a Google search for that
   flight and date, and the time typed in is used from then on.
-- Departures leave Karbala **6 hours** before a Baghdad flight and **4.5 hours** before a Najaf flight (7 and 5 for
-  flights before 28/12/2026, so past days stay as they were worked), and sit on the
+- Departures leave Karbala **6 hours** before a Baghdad flight and **4 hours** before a Najaf flight (7 and 5 for
+  flights before 28/12/2026, and 4.5 for Najaf until 30/12/2026, so past days stay as they were worked), and sit on the
   day they leave Karbala (a 04:20 flight on the 2nd is a 22:20 departure on the 1st). A flight that still needs its
   time sits on the first day it could still leave. Booked vehicles move with their departure when its day changes.
 - Sub-venue: Karbala → Najaf pax only (Transport = Yes). Najaf → Karbala is not part of this app.

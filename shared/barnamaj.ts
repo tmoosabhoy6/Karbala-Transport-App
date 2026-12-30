@@ -83,11 +83,11 @@ export function parseClock(input: string): string | null {
   return null;
 }
 
-/** Hours before the flight that a departure leaves Karbala: Baghdad 6, Najaf 4.5. Flights before 28/12/2026 keep the 7 and 5 they were worked with. */
-export const leadHours = (port: Port, flightDate: string) => {
-  const now = flightDate >= '2026-12-28';
-  return port === 'BA' ? (now ? 6 : 7) : port === 'NA' ? (now ? 4.5 : 5) : 0;
-};
+/** Hours before the flight that a departure leaves Karbala: Baghdad 6, Najaf 4. Earlier flights keep the hours they were
+ *  worked with: 7 and 5 before 28/12/2026, then 4.5 for Najaf until 30/12/2026. */
+export const leadHours = (port: Port, flightDate: string) =>
+  port === 'BA' ? (flightDate >= '2026-12-28' ? 6 : 7)
+    : port === 'NA' ? (flightDate >= '2026-12-31' ? 4 : flightDate >= '2026-12-28' ? 4.5 : 5) : 0;
 
 /* ---------------- routes and defaults ---------------- */
 
