@@ -97,9 +97,10 @@ export function dailyJobs(all: Job[], fields: Record<string, DailyFields>, lines
   }).map(j => eveningBefore(j) ? { ...j, date: addDays(j.date, -1) } : j);
 }
 
+// Earlier days keep the limits they were booked with, because assignLoads rewrites their saved pax.
+const OLD_LUGGAGE: Partial<Record<VehicleId, number>> = { bus55: 55, bus: 50 };
 export const seats = (job: Job, id: VehicleId) =>
-  job.type === 'arrival' || job.type === 'departure' ? LUGGAGE[id] :
-  // earlier days keep the 50 they were booked with, because assignLoads rewrites their saved pax
+  job.type === 'arrival' || job.type === 'departure' ? (job.date < '2026-12-31' && OLD_LUGGAGE[id]) || LUGGAGE[id] :
   job.type === 'kn' && id === 'bus' && job.date >= '2026-12-29' ? BUS : vehicle(id).seats;
 
 /** The people of each Karbala → Najaf tour that no vehicle carries yet, or nothing when a booking does not name its tours. */

@@ -25,7 +25,7 @@ export function fleet(pax: number): VehicleCount[] {
   const buses = Math.floor(pax / LUGGAGE.bus);
   if (buses) lines.push({vehicle:'bus', qty:buses});
   const rest = pax % LUGGAGE.bus;
-  // For 60–68 passengers the desk often orders two buses instead of a bus and a Coaster 28.
+  // For 55–63 passengers the desk often orders two buses instead of a bus and a Coaster 28.
   if (buses && rest >= 10) lines[0].qty++;
   else if (rest) lines.push({vehicle:airportVehicle(rest),qty:1});
   return lines;

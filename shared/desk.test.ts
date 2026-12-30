@@ -74,11 +74,11 @@ test('Najaf bookings that name their tours leave open only the people nobody car
 
 test('21 seats per Najaf coaster, partial loads and cancellations reopen a run',()=>{
   assert.equal(seats({...a,type:'kn'},'coaster'),21);
-  assert.deepEqual(['2026-12-28','2026-12-29'].map(date=>{
+  assert.deepEqual(([['kn','2026-12-28'],['kn','2026-12-29'],['arrival','2026-12-30'],['arrival','2026-12-31']] as const).map(([type,date])=>{
     const saved = [{...bus,pax:50}];
-    assignLoads({...a,type:'kn',date,pax:50},saved);
+    assignLoads({...a,type,date,pax:50},saved);
     return saved[0].pax;
-  }),[50,45],'a sync never rewrites the loads of earlier days');
+  }),[50,45,50,45],'a sync never rewrites the loads of earlier days');
   const job = {...a,pax:70};
   const lines = [{...bus},{...faiz}];
   assignLoads(job,lines);

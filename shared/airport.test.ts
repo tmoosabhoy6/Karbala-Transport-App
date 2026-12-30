@@ -39,19 +39,23 @@ test('unresolved times and unknown airports do not produce joins or returns',()=
 
 test('luggage is limited to arrivals and departures and fleet covers each threshold',()=>{
   const raw = jobs([row('X','10:00')],[row('Y','10:00')]);
-  for (const j of raw) assert.deepEqual(VEHICLES.map(v=>seats(j,v.id)),[55,50,18,9,7,5,4,4,3,3]);
+  for (const j of raw) {
+    assert.deepEqual(VEHICLES.map(v=>seats({...j,date:'2026-12-31'},v.id)),[50,45,18,9,7,5,4,4,3,3]);
+    assert.deepEqual(VEHICLES.map(v=>seats({...j,date:'2026-12-30'},v.id)),[55,50,18,9,7,5,4,4,3,3],'worked days keep their loads');
+  }
   assert.deepEqual(VEHICLES.map(v=>seats({...raw[0],type:'atrafK'},v.id)),VEHICLES.map(v=>v.seats));
-  assert.deepEqual([3,4,5,7,9,18,19,50].map(n=>fleet(n)[0].vehicle),
+  assert.deepEqual([3,4,5,7,9,18,19,45].map(n=>fleet(n)[0].vehicle),
     ['tucson','carnival','staria','hiace','coaster','coaster28','bus','bus']);
-  assert.deepEqual(fleet(107),[{vehicle:'bus',qty:2},{vehicle:'hiace',qty:1}]);
+  assert.deepEqual(fleet(97),[{vehicle:'bus',qty:2},{vehicle:'hiace',qty:1}]);
   assert.deepEqual(fleet(90),[{vehicle:'bus',qty:2}]);
 });
 
-test('a 55-seat bus takes 52, is priced for Baghdad airport like Tahoe, and is never suggested',()=>{
+test('a 55-seat bus takes 50, is priced for Baghdad airport like Tahoe, and is never suggested',()=>{
   const [job] = jobs([],[row('G9 368','10:15',52,'BA')]);
   const line = {...book(job),vehicle:'bus55' as const};
-  assert.equal(remainingSeats(job,[{...line,vehicle:'bus'}]),2);
-  assert.equal(remainingSeats(job,[line]),0);
+  const open = (date: string) => (['bus','bus55'] as const).map(vehicle=>remainingSeats({...job,date},[{...line,vehicle}]));
+  assert.deepEqual([open('2026-12-31'),open('2026-12-30')],[[7,2],[2,0]]);
+  assert.match(whatsapp(day,[job],[line],DEFAULT_SETTINGS,'ar'),/^راكب ٥٥ استلام من مطار بغداد الساعة 10:00 صباحا$/m);
   const view = lineView(line,job,DEFAULT_SETTINGS);
   assert.deepEqual([view.price,view.amount],[280000,280000]);
   assert.equal(lineView({...line,nida:true},job,DEFAULT_SETTINGS).nidaAmount,200000);
@@ -65,8 +69,8 @@ test('a 55-seat bus takes 52, is priced for Baghdad airport like Tahoe, and is n
 test('desk choices for small parties and mixed fleets still cover full luggage',()=>{
   assert.deepEqual([1,2,3,4,5,6,7].map(n=>fleet(n)[0].vehicle),
     ['taxi','taxi','tucson','carnival','staria','hiace','hiace']);
-  assert.deepEqual(fleet(58),[{vehicle:'bus',qty:1},{vehicle:'coaster',qty:1}]);
-  for (const n of [60,63,66]) assert.deepEqual(fleet(n),[{vehicle:'bus',qty:2}]);
+  assert.deepEqual(fleet(53),[{vehicle:'bus',qty:1},{vehicle:'coaster',qty:1}]);
+  for (const n of [55,58,63]) assert.deepEqual(fleet(n),[{vehicle:'bus',qty:2}]);
   for (let n=0;n<=250;n++) {
     assert.ok(fleet(n).reduce((sum,l)=>sum+l.qty*LUGGAGE[l.vehicle],0)>=n);
   }
@@ -84,13 +88,13 @@ test('a possible return never changes either fleet, even with one leg booked',()
 });
 
 test('only the bus returns overnight, leaving the extra coaster and separate car independent',()=>{
-  const raw = jobs([row('D','04:20',58,'BA',next)],
-    [row('A','03:05',3,'BA',next),row('B','03:20',51,'BA',next)]);
+  const raw = jobs([row('D','04:20',54,'BA',next)],
+    [row('A','03:05',3,'BA',next),row('B','03:20',46,'BA',next)]);
   raw[0].daily = {pickup:'22:00'};
   const plan = airportPlan(raw,[]);
   assert.deepEqual(plan.pairs.map(p=>[p.back.job.flight,p.vehicle,p.qty,p.wait]),[['B','bus',1,170]]);
-  assert.deepEqual(plan.defaults.get(raw[0].key),fleet(58));
-  assert.deepEqual(plan.defaults.get(raw[2].key),fleet(51));
+  assert.deepEqual(plan.defaults.get(raw[0].key),fleet(54));
+  assert.deepEqual(plan.defaults.get(raw[2].key),fleet(46));
   const out = {...book(raw[0]),noReturn:true};
   assert.deepEqual(airportPlan(raw,[out]).pairs.map(p=>Boolean(p.back.booking)),[false]);
   assert.equal(airportPlan(raw,[out,book(raw[2])]).pairs.length,0);

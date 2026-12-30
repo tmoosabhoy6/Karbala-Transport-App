@@ -16,7 +16,7 @@ export interface Driver { id: DriverId; en: string; ar: string; defaultPrices: b
 export interface Program { id: ProgramId; en: string; ar: string }
 
 export const VEHICLES: Vehicle[] = [
-  { id: 'bus55', en: 'Bus 55', ar: 'باص ٥٥', seats: 55, sheet: 'BUS 55' }, // before Bus: seatsOf takes the first name that fits
+  { id: 'bus55', en: 'Bus 55', ar: 'راكب ٥٥', seats: 55, sheet: 'BUS 55' }, // before Bus: seatsOf takes the first name that fits
   { id: 'bus', en: 'Bus', ar: 'باص', seats: 50, sheet: 'BUS' },
   { id: 'coaster28', en: 'Coaster 28', ar: 'كوستر ٢٨', seats: 28, sheet: 'COASTER 28' },
   { id: 'coaster', en: 'Coaster', ar: 'كوستر', seats: 21, sheet: 'COASTER' },
@@ -30,7 +30,7 @@ export const VEHICLES: Vehicle[] = [
 
 // Full luggage on airport runs.
 export const LUGGAGE: Record<VehicleId, number> = {
-  bus55: 55, bus: 50, coaster28: 18, coaster: 9, hiace: 7, staria: 5, tahoe: 4, carnival: 4, tucson: 3, taxi: 3,
+  bus55: 50, bus: 45, coaster28: 18, coaster: 9, hiace: 7, staria: 5, tahoe: 4, carnival: 4, tucson: 3, taxi: 3,
 };
 
 export function airportVehicle(pax: number): VehicleId {
