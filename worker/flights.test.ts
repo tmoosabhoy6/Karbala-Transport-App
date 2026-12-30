@@ -40,7 +40,8 @@ test('estimated and actual times stay tied to the dated local airport event',()=
 
 test('joined leg matched independently, duplicate requests coalesced and failure never advances last match',async()=>{
   const calls: string[] = [], now = Date.parse(today);
-  const get = async (url: RequestInfo | URL) => {
+  const get = async (url: RequestInfo | URL, init?: RequestInit) => {
+    if (init?.redirect !== 'manual') throw new Error('Worker needs manual redirect handling');
     calls.push(String(url));
     return new Response(schedule,{headers:{'Content-Type':'text/html'}});
   };

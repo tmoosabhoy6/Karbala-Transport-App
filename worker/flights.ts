@@ -65,13 +65,14 @@ export async function refreshFlights(jobs: Job[], today: string, now: number, ol
   const due = new Map<string, { legs: Leg[]; last: number; live: boolean }>();
   for (const job of jobs) for (const l of flightLegs(job)) {
     const num = flightNo(l);
-    if (!num || !airport(l) || l.date < today || job.daily?.completedOn === job.date) continue;
+    if (!num || !airport(l) || l.date < today) continue;
     const prev = old.checks[l.key];
     if (prev) cache.checks[l.key] = prev;
     const carrier = carriers[num.slice(0,2)], live = l.date === today && !!carrier;
     const url = live ? 'https://flight-status.com/' + carrier + '/' + num.slice(0,2).toLowerCase() + '-' + num.slice(2) + '/'
       : 'https://www.planemapper.com/flights/' + num;
-    const last = cache.attempts[url] = old.attempts[url] ?? 0;
+    const path = new URL(url).pathname;
+    const last = cache.attempts[path] = old.attempts[path] ?? 0;
     if (prev?.actual || now - last < (live ? 8 : 30) * 60000) continue;
     const task = due.get(url) ?? { legs: [], last, live };
     task.legs.push(l);
@@ -79,16 +80,16 @@ export async function refreshFlights(jobs: Job[], today: string, now: number, ol
   }
   const tasks = [...due].sort((a,b) => a[1].last - b[1].last).slice(0,4);
   await Promise.all(tasks.map(async ([source, {legs, live}]) => {
-    cache.attempts[source] = now;
+    cache.attempts[new URL(source).pathname] = now;
     try {
-      const res = await get(source, { signal: AbortSignal.timeout(6500), redirect: 'error' });
+      const res = await get(source, { signal: AbortSignal.timeout(6500), redirect: 'manual' });
       if (!res.ok || !res.headers.get('content-type')?.includes('text/html')) return;
       const html = await res.text();
       for (const l of legs) {
         const match = live ? statusTimes(html,l) : timetable(html,l);
         if (match) cache.checks[l.key] = { ...match, source, checked: now };
       }
-    } catch { /* Keep the timestamp of the last verified match until the next attempt. */ }
+    } catch (e) { console.warn('Flight lookup unavailable', new URL(source).hostname, (e as Error).name); }
   }));
   return cache;
 }
