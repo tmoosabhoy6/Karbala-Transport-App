@@ -95,7 +95,8 @@ KRB - 25 keeps explicit totals, including zero. The desk flags differences from 
   the bookings have changed since the edit.
 - **Departure images** draws the day's booked airport departures as pictures to send to the groups: flight, groups and
   pax, the time it leaves Faiz or Al Emarah, vehicle and flight time, at the times on the WhatsApp order, six departures
-  per picture at most. A flight on the next day has its date beside it; one without a settled time has no flight row. Arrivals,
+  per picture at most. A picture is never taller than 5:4, with the cards in two columns when needed, so a WhatsApp chat shows all of it
+  without cutting the top and bottom. A flight on the next day has its date beside it; one without a settled time has no flight row. Arrivals,
   Atraf, sub-venue and private bookings are never on it. Departures without a vehicle are listed above the picture and
   left out. Buses leave from Al Emarah Hotel and other vehicles from Faiz, unless the desk picks the other one. TONIGHT is written from 18:00 on the day itself.
 - **Who rides where** (Sub-venue tab) assigns each group to one boarding stop, including any vehicles already booked.

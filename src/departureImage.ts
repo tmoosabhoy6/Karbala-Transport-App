@@ -1,13 +1,14 @@
-/** Draws the "Transport Barnamaj" departure image. Every measure is on a 704-wide page, drawn at double size. */
+/** Draws the "Transport Barnamaj" departure image, drawn at double size. The page widens, and takes two columns,
+ *  until it is no taller than TALL: a WhatsApp chat cuts the top and bottom off a taller picture. */
 import { dayLabel, type DepartureCard } from '../shared/departures.ts';
 import bold from './assets/dejavu-Bold.woff2';
 import regular from './assets/dejavu.woff2';
 import art from './assets/karbala-moalla.png';
 
-const W = 704, L = 28, R = 676, X0 = L + 20, X1 = R - 20, V = X0 + 242, SCALE = 2;
-const HEAD = 198, GAP = 16, ROW = 47;
+const TALL = 1.25, WIDTHS = [704, 880]; // the narrowest page for one and for two columns
+const L = 28, PAD = 20, SCALE = 2, HEAD = 198, GAP = 16, ROW = 47, UNDER = 36;
 const MAROON = '#5a080e', CREAM = '#ffe096', GOLD = '#d4a646';
-const PORT: Record<string, [string, string]> = { NA: ['NAJAF AIRPORT', 'NJF AIRPORT'], BA: ['BAGHDAD AIRPORT', 'BGW AIRPORT'] };
+const PORT: Record<string, string> = { NA: 'NAJAF AIRPORT', BA: 'BAGHDAD AIRPORT' };
 
 let assets: Promise<HTMLImageElement> | undefined;
 const load = () => assets ??= (async () => {
@@ -18,18 +19,47 @@ const load = () => assets ??= (async () => {
   return img;
 })().catch(e => { assets = undefined; throw e; });
 
-const bandHeight = (c: DepartureCard) => 68 + 12 + 50 * c.groups.length;
-const bodyHeight = (c: DepartureCard) => 17 + ROW * (c.flies ? 3 : 2);
-
 export async function drawDepartures(date: string, cards: DepartureCard[]): Promise<Blob> {
   const calligraphy = await load();
-  const H = HEAD + GAP + cards.reduce((h, c) => h + bandHeight(c) + bodyHeight(c) + GAP, 0) + 12;
   const canvas = document.createElement('canvas');
-  canvas.width = W * SCALE; canvas.height = H * SCALE;
   const g = canvas.getContext('2d')!;
+  const measure = (s: string, size: number, weight = 700) => { g.font = `${weight} ${size}px Barnamaj`; return g.measureText(s).width; };
+
+  // what does not fit beside its neighbour goes on a line of its own, at full size
+  const plan = (c: DepartureCard, w: number) => {
+    const inner = w - 2 * PAD, port = PORT[c.port] ?? '';
+    const portUnder = Boolean(c.flight) && measure(c.flight, 40) + 20 + measure(port, 27) > inner;
+    const rows = [
+      { label: 'Leaves ', from: c.location.replace(/ Hotel$/i, ''), value: c.time, pill: '' },
+      { label: 'Vehicle', from: '', value: c.vehicle, pill: '' },
+      ...c.flies ? [{ label: 'Flight', from: '', value: c.flies, pill: c.fliesOn }] : [], // the other day stands out in its own pill
+    ].map(r => {
+      const width = measure(r.value, 32), room = r.pill ? 172 : 0;
+      return { ...r, width, room, under: measure(r.label, 25, 400) + measure(r.from, 25) + 12 + width + room > inner };
+    });
+    const band = 80 + 50 * c.groups.length + (portUnder ? UNDER : 0);
+    return { c, port, portUnder, rows, band, height: band + 17 + rows.reduce((h, r) => h + ROW + (r.under ? UNDER : 0), 0) };
+  };
+  const layout = (columns: number) => {
+    for (let W = WIDTHS[columns - 1]; ; W += 8) {
+      const lines = [];
+      for (let i = 0; i < cards.length; i += columns) {
+        const some = cards.slice(i, i + columns), w = (W - 2 * L - GAP * (some.length - 1)) / some.length;
+        const plans = some.map(c => plan(c, w));
+        lines.push({ w, plans, height: Math.max(...plans.map(p => p.height)) });
+      }
+      const H = HEAD + GAP + lines.reduce((h, l) => h + l.height + GAP, 0) + 12;
+      if (H <= W * TALL) return { W, H, lines };
+    }
+  };
+  const [one, two] = [layout(1), layout(2)];
+  const { W, H, lines } = one.W <= two.W ? one : two; // the narrower page has the larger text
+  const R = W - L;
+
+  canvas.width = W * SCALE; canvas.height = H * SCALE;
   g.scale(SCALE, SCALE);
   g.direction = 'ltr'; // the image stays in English when the app is in Arabic
-  parchment(g, H);
+  parchment(g, W, H);
 
   const text = (x: number, y: number, s: string, size: number, color: string, o: { weight?: number; right?: boolean; width?: number } = {}) => {
     const font = (n: number) => { g.font = `${o.weight ?? 700} ${n}px Barnamaj, Tahoma, sans-serif`; };
@@ -54,64 +84,50 @@ export async function drawDepartures(date: string, cards: DepartureCard[]): Prom
   text(L, 50, 'Transport Barnamaj', 41, CREAM);
   text(L, 94, 'Karbala Moalla', 28, CREAM, { weight: 400 });
   const pill = `Departure ${dayLabel(date)}`;
-  g.font = '700 38px Barnamaj';
-  const pillWidth = g.measureText(pill).width + 36;
+  const pillWidth = measure(pill, 38) + 36;
   round(L, 122, pillWidth, 58, 29); g.fillStyle = CREAM; g.fill();
   text(L + 18, 151, pill, 38, MAROON);
   g.drawImage(calligraphy, R - 156, 40, 160, 160 * calligraphy.height / calligraphy.width);
 
   let y = HEAD + GAP;
-  for (const c of cards) {
-    const band = bandHeight(c), height = band + bodyHeight(c);
-    round(L, y, R - L, band, [20, 20, 0, 0]); g.fillStyle = MAROON; g.fill();
-    round(L + 1.5, y + 1.5, R - L - 3, height - 3, 18.5); g.strokeStyle = MAROON; g.lineWidth = 3; g.stroke();
-    const [full, code] = PORT[c.port] ?? ['', ''];
-    if (c.flight) {
-      g.font = '700 40px Barnamaj';
-      const long = g.measureText(c.flight).width > 330; // several flights together: they need the room
-      const used = text(X1, y + 35, long ? code : full, 27, CREAM, { right: true });
-      text(X0, y + 35, c.flight, 40, CREAM, { width: X1 - X0 - used - 20 });
-    } else text(X0, y + 35, full || 'DEPARTURE', 40, CREAM);
-    rect(X0, y + 67, X1 - X0, 2, GOLD);
-    c.groups.forEach(([name, pax], i) => {
-      const at = y + 98 + 50 * i;
-      const used = text(X1, at, `${pax} PAX`, 34, CREAM, { right: true });
-      text(X0, at, name, 40, CREAM, { width: X1 - X0 - used - 20 });
+  for (const line of lines) {
+    line.plans.forEach(({ c, port, portUnder, rows, band, height }, column) => {
+      const left = L + column * (line.w + GAP), X0 = left + PAD, X1 = left + line.w - PAD, inner = X1 - X0;
+      const spare = (line.height - height) / rows.length; // a shorter card spreads out to its neighbour's height
+      round(left, y, line.w, band, [20, 20, 0, 0]); g.fillStyle = MAROON; g.fill();
+      round(left + 1.5, y + 1.5, line.w - 3, line.height - 3, 18.5); g.strokeStyle = MAROON; g.lineWidth = 3; g.stroke();
+      text(X0, y + 35, c.flight || port || 'DEPARTURE', 40, CREAM, { width: inner });
+      if (c.flight) text(portUnder ? X0 : X1, y + 35 + (portUnder ? UNDER : 0), port, 27, CREAM, { right: !portUnder });
+      const under = y + 67 + (portUnder ? UNDER : 0);
+      rect(X0, under, inner, 2, GOLD);
+      c.groups.forEach(([name, pax], i) => {
+        const at = under + 31 + 50 * i;
+        const used = text(X1, at, `${pax} PAX`, 34, CREAM, { right: true });
+        text(X0, at, name, 40, CREAM, { width: inner - used - 20 });
+      });
+      let at = y + band + 32 + spare / 2;
+      rows.forEach((r, i) => {
+        if (i) rect(X0, at - 24 - spare / 2, inner, 1, GOLD);
+        const label = text(X0, at, r.label, 25, MAROON, { weight: 400 });
+        text(X0 + label, at, r.from, 25, MAROON);
+        if (r.pill) {
+          round(X1 - 160, at - 18, 160, 36, 18); g.fillStyle = MAROON; g.fill();
+          text(X1 - 80 - measure(r.pill, 25) / 2, at, r.pill, 25, CREAM);
+        }
+        if (r.under) at += UNDER;
+        const end = X1 - (r.under ? 0 : r.room) - r.width; // half-width cards line their values up on the right
+        const x = Math.max(X0, line.plans.length > 1 ? end : Math.min(X0 + 256, end));
+        text(x, at, r.value, 32, MAROON, { width: X1 - x });
+        at += ROW + spare;
+      });
     });
-    const row = (i: number) => {
-      const at = y + band + 32 + ROW * i;
-      if (i) rect(X0, at - 24, X1 - X0, 1, GOLD);
-      return at;
-    };
-    const label = (at: number, s: string) => text(X0, at, s, 25, MAROON, { weight: 400 });
-    let at = row(0);
-    const leaves = label(at, 'Leaves ');
-    text(X0 + leaves, at, c.location.replace(/ Hotel$/i, ''), 25, MAROON, { width: V - X0 - leaves - 12 });
-    text(V, at, c.time, 32, MAROON, { width: X1 - V });
-    at = row(1);
-    label(at, 'Vehicle');
-    text(V, at, c.vehicle, 32, MAROON, { width: X1 - V });
-    if (c.flies) {
-      at = row(2);
-      label(at, 'Flight');
-      const room = c.fliesOn ? 172 : 0; // the other day stands out in its own pill
-      g.font = '700 32px Barnamaj';
-      const x = Math.max(X0 + 95, Math.min(V, X1 - room - g.measureText(c.flies).width)); // two times start further left
-      text(x, at, c.flies, 32, MAROON, { width: X1 - x - room });
-      if (c.fliesOn) {
-        round(X1 - 160, at - 18, 160, 36, 18); g.fillStyle = MAROON; g.fill();
-        g.textAlign = 'left';
-        g.font = '700 25px Barnamaj';
-        text(X1 - 80 - g.measureText(c.fliesOn).width / 2, at, c.fliesOn, 25, CREAM);
-      }
-    }
-    y += height + GAP;
+    y += line.height + GAP;
   }
   return new Promise((ok, no) => canvas.toBlob(b => b ? ok(b) : no(new Error('image'))));
 }
 
 /** Soft blotches and grain, darker towards the sides. Seeded, so a redraw looks the same. */
-function parchment(g: CanvasRenderingContext2D, H: number) {
+function parchment(g: CanvasRenderingContext2D, W: number, H: number) {
   let seed = 7;
   const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
   g.fillStyle = '#ffdd8f'; g.fillRect(0, 0, W, H);

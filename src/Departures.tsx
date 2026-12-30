@@ -8,7 +8,7 @@ import { Icon } from './icons.tsx';
 import { Najaf } from './Najaf.tsx';
 import { cx, store } from './util.ts';
 
-const PER_IMAGE = 6; // WhatsApp shrinks taller pictures until the text cannot be read
+const PER_IMAGE = 6; // the picture keeps its shape, so more cards would make the text too small to read in the chat
 
 interface Props {
   board: BoardState; date: string; select: (key: string) => void;
