@@ -61,6 +61,10 @@ KRB - 25 keeps explicit totals, including zero. The desk flags differences from 
 - **Pickup time**: every job (arrival, departure, Atraf, Karbala → Najaf, Musayyab) has a pickup time field
   in its panel, and arrivals and departures also have one on the Daily sheet. A typed pickup replaces the
   worked-out time on the board, in the accounts and on the WhatsApp order, where it is written exactly as typed.
+  One vehicle of a departure can leave at another time: **This vehicle leaves at**, under More options on the vehicle, comes before the pickup.
+- **Wrong leaving times**: a booked departure that leaves over 2 hours before its usual time, with no Ziyarat al-Amir and no note
+  on the vehicle, or reaches the airport less than 2 hours before the flight with no note, is kept off the departure images and
+  named in red there, on the WhatsApp order screen and on the booking (`oddTime` in `shared/airport.ts`).
 - Airport passenger limits with full luggage are Bus 45 (50 before 31/12/2026), Coaster 28 18, Coaster 21 9, HiAce 7,
   Staria 5, Tahoe 4, Carnival 4, Tucson 3 and Taxi 3. The 55-seat bus takes 50 (55 before 31/12/2026) and is
   راكب ٥٥ on the Arabic order; the desk chooses it, the app never suggests it. The desk usually orders a taxi for one or two

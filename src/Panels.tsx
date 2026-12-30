@@ -1,11 +1,14 @@
 import { motion, useDragControls } from 'motion/react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AMIR_AR, orderChanges, orderMessages } from '../shared/accounts.ts';
+import { oddTimes } from '../shared/airport.ts';
+import { ampm } from '../shared/barnamaj.ts';
 import { AMMAR_PRICES, DRIVERS, PROGRAMS, VEHICLES, type VehicleId } from '../shared/catalog.ts';
 import type { BoardState, OrderEdit, OrderSent, SyncEvent } from '../shared/types.ts';
 import { dayJobs, isOpen } from './Board.tsx';
 import { CopyButton } from './fx.tsx';
-import { useT, type Lang } from './i18n.ts';
+import { flightTimes } from './Job.tsx';
+import { useT, vName, type Lang } from './i18n.ts';
 import { Icon } from './icons.tsx';
 import { cx, dayMonth, fmt, weekday } from './util.ts';
 
@@ -64,6 +67,22 @@ function Sheet({ title, onClose, children, wide }: { title: string; onClose: () 
   );
 }
 
+/** Booked departures whose leaving time cannot be right, so none goes out on the order or the image unseen. */
+export function OddTimes({ odd, title, select }: { odd: ReturnType<typeof oddTimes>; title: string; select?: (key: string) => void }) {
+  const { t, lang } = useT();
+  if (!odd.length) return null;
+  return <div className="notice bad" role="alert">
+    <Icon name="alert" />
+    <div>{title}
+      {odd.map(({ a, job, why, time }) => {
+        const text = <><bdi>{job.flight} · {a.snap?.groups ?? job.groups} · {vName(a.vehicle, lang)}</bdi> · {t.oddTime(ampm(time), flightTimes(job), why === 'early')}</>;
+        return <div key={a.id}>{select ? <button type="button" className="btn btn-sm btn-ghost" onClick={() => select(job.key)}>{text}</button> : text}</div>;
+      })}
+      <small>{t.oddHelp}</small>
+    </div>
+  </div>;
+}
+
 /* ---------------- WhatsApp order ---------------- */
 
 type SaveOrder = (o: { date: string; lang: string; only?: string; text: string | null; base?: string }) => Promise<boolean>;
@@ -78,6 +97,7 @@ export function WhatsAppPanel({ board, date, onClose, flash, save, sent }: { boa
   const open = dayJobs(board, date).filter((j) => isOpen(j, board) && !board.allocations.some((a) => a.job === j.key)).length;
   return (
     <Sheet title={`${t.whatsapp} · ${weekday(date, lang)} ${dayMonth(date, lang)}`} onClose={onClose}>
+      <OddTimes odd={oddTimes(date, board.jobs, board.allocations)} title={t.oddOpen} />
       {open > 0 && <div className="notice warn" role="status"><Icon name="alert" /> {t.orderOpen(open)}</div>}
       <div className="wa-controls">
         <div className="field">

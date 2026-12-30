@@ -454,6 +454,7 @@ export class Transport extends DurableObject<Env> {
           || !PROGRAMS.some(p => p.id === line.program) || !Number.isSafeInteger(line.qty) || line.qty < 1
           || ![line.price,line.pax,line.nidaRate,line.amirRate].every(x => x == null || (Number.isSafeInteger(x) && x >= 0))
           || (line.split != null && (typeof line.split !== 'object' || !Object.values(line.split).every(x => Number.isSafeInteger(x) && x > 0)))
+          || (line.time && !CLOCK.test(line.time))
           || (line.faiz != null && !validFaiz(line.faiz))) return json({ error: 'Invalid booking' }, 400);
         if (line.voucher != null && (typeof line.voucher !== 'string' || line.voucher.length > 40))
           return json({ error: 'Invalid voucher number' }, 400);

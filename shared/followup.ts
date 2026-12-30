@@ -12,7 +12,7 @@ export function followUp({ jobs, allocations, now }: Pick<BoardState, 'jobs' | '
     const lines = allocations.filter(a => a.job === job.key && a.date === date);
     // The WhatsApp order keeps typed pickups and paired dispatches exact.
     const times = lines.map(a => {
-      const time = job.daily?.pickup || a.time || job.time;
+      const time = a.time || job.daily?.pickup || job.time;
       const exact = !!(job.daily?.pickup || a.time) || pairs.some(p => p.out.booking?.id === a.id);
       return time && orderTime(time, exact);
     });

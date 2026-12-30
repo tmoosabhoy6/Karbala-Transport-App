@@ -1,5 +1,5 @@
 import { orderClock } from './accounts.ts';
-import { airportPlan } from './airport.ts';
+import { airportPlan, oddTimes } from './airport.ts';
 import { addDays, isNoFlight, lineView } from './barnamaj.ts';
 import { vehicle } from './catalog.ts';
 import type { Allocation, Job, Port, Settings } from './types.ts';
@@ -42,15 +42,17 @@ function sumGroups(tours: Job['tours']): DepartureCard['groups'] {
   return [...m];
 }
 
-/** The booked departures of one day, at the times on the WhatsApp order, and the tours no vehicle has been booked for. */
+/** The booked departures of one day, at the times on the WhatsApp order, the tours no vehicle has been booked for,
+ *  and the vehicles kept off the image because their time cannot be right. */
 export function departureCards(date: string, jobs: Job[], allocs: Allocation[], s: Settings, today: string) {
   const byKey = new Map(jobs.map(j => [j.key, j]));
   const hired = allocs.filter(a => !a.job.startsWith('faiz|'));
   const { pairs } = airportPlan(jobs, hired, false);
+  const odd = oddTimes(date, jobs, hired);
   const cards = new Map<string, { card: DepartureCard; at: string; vehicles: Map<string, number> }>();
   for (const a of hired) {
     const [type, , port, number] = a.job.split('|');
-    if (type !== 'departure' || a.date !== date) continue;
+    if (type !== 'departure' || a.date !== date || odd.some(o => o.a === a)) continue;
     const job = byKey.get(a.job), v = lineView(a, job, s);
     // the same rounding as the order: typed and paired times stay exact
     const exact = Boolean(job?.daily?.pickup || a.time) || pairs.some(p => p.out.booking?.id === a.id);
@@ -81,6 +83,6 @@ export function departureCards(date: string, jobs: Job[], allocs: Allocation[], 
     cards: [...cards.values()].sort((a, b) => a.at.localeCompare(b.at)).map(c => ({ ...c.card,
       location: c.card.location || LOCATIONS[c.vehicles.has('bus') || c.vehicles.has('bus55') ? 1 : 0],
       vehicle: [...c.vehicles].map(([id, qty]) => (qty > 1 ? `${qty} × ` : '') + vehicle(id).en.toUpperCase()).join(' + ') })),
-    left,
+    left, odd,
   };
 }

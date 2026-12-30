@@ -1,5 +1,5 @@
 import { InlineField } from './InlineField.tsx';
-import { airportPlan, airportRun, fleet, returnProgram, returnQuantities, type Pair } from '../shared/airport.ts';
+import { airportPlan, airportRun, fleet, oddTime, returnProgram, returnQuantities, type Pair } from '../shared/airport.ts';
 import { jobTime, openTours, remainingSeats, seats } from '../shared/daily.ts';
 import { useEffect, useRef, useState } from 'react';
 import { AMIR_AR } from '../shared/accounts.ts';
@@ -64,7 +64,7 @@ export function jobSub(job: Job, t: ReturnType<typeof useT>['t']) {
 }
 
 /** Every flight time on a departure, empty while the real one is still to be found. */
-const flightTimes = (job: Job) => (job.flightTimes ?? [job.flightTime]).map(ampm).join(' / ');
+export const flightTimes = (job: Job) => (job.flightTimes ?? [job.flightTime]).map(ampm).join(' / ');
 
 /** Booked lines of a job, worked out. */
 export function jobMoney(job: Job, allocs: Allocation[], settings: Settings) {
@@ -250,7 +250,7 @@ function CancelFlight({ job, booked, actions }: { job: Job; booked: boolean; act
 
 function LineSummary({ a, job, settings, onEdit }: { a: Allocation; job: Job; settings: Settings; onEdit: () => void }) {
   const { t, lang } = useT();
-  const v = lineView(a, job, settings);
+  const v = lineView(a, job, settings), odd = oddTime(job, a);
   return (
     <div className="line">
       <span className="line-veh"><Icon name="bus" size={16} /> <b>{a.qty} × {vName(a.vehicle, lang)}</b></span>
@@ -262,6 +262,8 @@ function LineSummary({ a, job, settings, onEdit }: { a: Allocation; job: Job; se
         {a.nida && v.nidaAmount > 0 && <small> + {t.nida} {fmt(v.nidaAmount)}</small>}
         {v.amirAmount > 0 && <small> + <span lang="ar">{AMIR_AR}</span> ${fmt(v.amirAmount)}</small>}
       </span>
+      {job.type === 'departure' && a.time && <span className="line-note">{t.leaves} <bdi>{ampm(a.time)}</bdi></span>}
+      {odd && <span className="line-note"><em className="warn"><Icon name="alert" size={14} /> {t.oddTime(ampm(v.time), flightTimes(job), odd === 'early')} {t.oddHelp}</em></span>}
       {a.note && <span className="line-note">{a.note}</span>}
       {a.accountExclusion && <span className="line-note">{lang === 'ar' ? 'خارج الحسابات' : 'Excluded from Accounts'} · {a.accountExclusion}</span>}
       <button type="button" className="btn btn-ghost btn-sm" onClick={onEdit}>{t.edit}</button>
@@ -356,6 +358,7 @@ export function LineEditor({ job, initial, settings, actions, onDone, extra, rem
       remaining -= load;
       return {
         ...(initial ? { id: initial.id } : {}), ...extra,
+        ...(job.type === 'departure' ? { time: clockTime } : {}),
         ...(isPrivate ? { group: name.trim(), tourText: tourText.trim(), time: clockTime, route: route.trim().toUpperCase() } : {}),
         job: initial?.job ?? job.key, date: initial?.date ?? job.date, ...line, program: prog, ...(airport ? {returnFare} : {}),
         tours: tours && tours.length < codes.length ? tours : [],
@@ -459,7 +462,7 @@ export function LineEditor({ job, initial, settings, actions, onDone, extra, rem
         <label><input type="checkbox" checked={returnFare} onChange={e=>setReturnFare(e.target.checked)} /> {ar ?
           'سعر مرجع واحد عندما ترجع نفس السيارة باستلام بسعر القائمة. يُحسب النداء بشكل منفصل.' :
           'One return fare when the same vehicle brings an arrival back at list prices. Nida stays separate.'}</label>}
-      <details className="more" open={!!initial && (prog !== job.program || !!tours || !!note)}>
+      <details className="more" open={!!initial && (prog !== job.program || !!tours || !!note || !!initial.time)}>
       <summary>{t.more}<Icon name="down" size={16} /></summary>
       <label className="field f-prog"><span>{t.programLabel}</span>
         <select value={prog} onChange={e => setProg(e.target.value as ProgramId)}>
@@ -488,6 +491,9 @@ export function LineEditor({ job, initial, settings, actions, onDone, extra, rem
         </fieldset>
       )}
 
+      {job.type === 'departure' && <label className="field"><span>{t.ownTime}</span>
+        <input value={time} onChange={(e) => { setTime(e.target.value); setTimeBad(false); }} placeholder={t.ownTimePh(ampm(jobTime(job)))} aria-invalid={timeBad} />
+      </label>}
       <label className="field f-note">
         <span>{t.note}</span>
         <input value={note} placeholder={t.notePh} onChange={(e) => setNote(e.target.value)} maxLength={140} />

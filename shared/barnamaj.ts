@@ -278,9 +278,8 @@ export function lineView(a: Allocation, job: Job | undefined, s: Settings): Line
     else { groups = uniq(picked.map((t) => t.group)).join('/'); codes = uniq(picked.map((t) => t.code)).join('/'); }
     pax = a.tours?.length ? carried(a, picked) : job.pax;
     route = a.route || job.route;
-    time = a.time ?? job.time;
+    time = a.time || job.daily?.pickup || job.time; // a vehicle's own time, else the one typed for the whole flight
   }
-  if (job?.daily?.pickup) time = job.daily.pickup;
   if (a.pax != null) pax = a.pax;
   const listed = a.price == null ? listPrice(s.prices, a.driver, a.program, a.vehicle, a.date) : null;
   let price = a.driver === 'faiz' ? 0 : a.price ?? listed;

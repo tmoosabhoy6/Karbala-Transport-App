@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { whatsapp } from './accounts.ts';
+import { oddTime } from './airport.ts';
 import { buildJobs, DEFAULT_SETTINGS } from './barnamaj.ts';
 import { departureCards } from './departures.ts';
 import { followUp } from './followup.ts';
@@ -85,4 +87,34 @@ test('flights that travel together keep their own times, and a time that is not 
   assert.deepEqual(at({ ...joined(day), flightTimes: ['22:40', '22:55'] }), ['10:40 / 10:55 PM', '']);
   assert.deepEqual(at({ ...joined('2026-12-26'), flightTimes: ['23:50', '00:10'] }), ['11:50 PM / 12:10 AM SAT 26/12', '']);
   assert.deepEqual(at({ needsTime: true, flightTime: undefined }), ['', '']);
+});
+
+test('a leaving time that cannot be right stays off the image until it is corrected or explained', () => {
+  const d = '2026-12-31';
+  const list = buildJobs({ arrival: [], transfer: [], departure: [
+    row('2408', 'Kenya', 11, 'MS 638', 'BA', '16:05', d), row('3614', 'Shababul', 23, 'G9 374', 'NA', '14:45', d), row('3964', 'FH UAE', 2, 'G9 374', 'NA', '14:45', d),
+  ] }, {}, {}, [], d, d);
+  const [ms, g9] = ['MS 638', 'G9 374'].map(f => list.find(j => j.flight === f)!);
+  ms.daily = { pickup: '07:00' }; g9.daily = { pickup: '07:00' };
+  const bus = book('m', ms.key, 'bus', { date: d }), ziyarat = book('n', g9.key, 'bus', { date: d, tours: ['3614'], amir: true });
+  const taxi = book('o', g9.key, 'taxi', { date: d, tours: ['3964'] });
+  const draw = (...lines: Allocation[]) => departureCards(d, list, lines, DEFAULT_SETTINGS, day);
+
+  const wrong = draw(bus, ziyarat, taxi);
+  assert.deepEqual(wrong.odd.map(o => [o.a.id, o.why, o.time]), [['m', 'early', '07:00'], ['o', 'early', '07:00']]);
+  assert.deepEqual(wrong.cards.map(c => [c.flight, c.time, c.groups]), [['G9 374', '7:00 AM', [['SHABABUL', 23]]]], 'the bus to Ziyarat al-Amir does leave at seven');
+  assert.deepEqual(wrong.left, [], 'they are booked, so they are not listed as unbooked');
+
+  // the taxi has its own time while the bus keeps the flight's
+  const own = { ...taxi, time: '10:00' };
+  assert.deepEqual(draw(ziyarat, own).cards.map(c => [c.vehicle, c.time]), [['BUS', '7:00 AM'], ['TAXI', '10:00 AM']]);
+  assert.match(whatsapp(d, list, [ziyarat, own], DEFAULT_SETTINGS, 'en', undefined, true), /Taxi departure to Najaf airport at 10:00 AM/);
+
+  assert.equal(oddTime(ms, { ...bus, note: 'Madain first' }), undefined);
+  assert.equal(oddTime(ms, { ...bus, time: '08:05' }), undefined, 'two hours early is allowed');
+  assert.equal(oddTime(ms, { ...bus, time: '08:04' }), 'early');
+  assert.equal(oddTime(ms, { ...bus, time: '11:35' }), undefined, 'at the airport two hours before');
+  assert.equal(oddTime(ms, { ...bus, time: '11:36', amir: true }), 'late');
+  ms.daily = {};
+  assert.equal(oddTime(ms, bus), undefined, 'the worked-out time is never questioned');
 });

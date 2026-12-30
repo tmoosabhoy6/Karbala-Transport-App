@@ -41,14 +41,15 @@ export function tourProgram(code: string, tours: FoundTour[], ziyarat: ZiyaratRo
     const { type, date, port, pax, group, leader, transport } = r;
     const job = b.jobs.find(j => j.type === type && j.tours.some(x => x.code === code && x.date === date && x.flight === r.flight && x.time === r.time));
     const air = type === 'arrival' || type === 'departure';
-    const out = type === 'departure' && job && jobTime(job);
+    const lines = job ? b.allocations.filter(a => a.job === job.key && (!a.tours?.length || a.tours.includes(code))) : [];
+    const out = type === 'departure' && job && (lines.find(a => a.time)?.time || jobTime(job));
     return {
       type, date, pax, group, leader, transport, job,
       ...(air && { flight: r.flight, port }),
       time: (air ? b.times[`${type}|${date}|${port}|${normFlight(r.flight)}`] : job?.daily?.pickup) || r.time,
       cancelled: job ? Boolean(job.cancelled) : type === 'arrival' && grounded({ type, date, port, flight: r.flight }),
-      lines: job ? b.allocations.filter(a => a.job === job.key && (!a.tours?.length || a.tours.includes(code))) : [],
-      ...(out && { leaves: { date: overnight(job) ? addDays(job.date, 1) : job.date, time: out } }),
+      lines,
+      ...(out && { leaves: { date: overnight(job, out) ? addDays(job.date, 1) : job.date, time: out } }),
     };
   }).sort((x, y) => x.date.localeCompare(y.date) || ORDER.indexOf(x.type) - ORDER.indexOf(y.type) || x.time.localeCompare(y.time));
 }

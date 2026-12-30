@@ -5,6 +5,7 @@ import type { BoardState } from '../shared/types.ts';
 import { drawDepartures } from './departureImage.ts';
 import { useT } from './i18n.ts';
 import { Icon } from './icons.tsx';
+import { OddTimes } from './Panels.tsx';
 import { Najaf } from './Najaf.tsx';
 import { cx, store } from './util.ts';
 
@@ -31,7 +32,7 @@ export function Departures(props: Props) {
 function AirportImages({ board, date, select, save, flash }: Props) {
   const { t, lang } = useT();
   const ar = lang === 'ar';
-  const { cards, left } = departureCards(date, board.jobs, board.allocations, board.settings, board.today);
+  const { cards, left, odd } = departureCards(date, board.jobs, board.allocations, board.settings, board.today);
   const content = JSON.stringify(cards); // the board reloads every 20 seconds: redraw only when a card changed
   const [images, setImages] = useState<{ content: string; list: { file: File; url: string }[] }>();
   useEffect(() => {
@@ -70,6 +71,7 @@ function AirportImages({ board, date, select, save, flash }: Props) {
       {list.map((x, i) => <button className="btn btn-primary" key={x.url} onClick={() => copy(x.file)}>
         <Icon name="copy" size={16} /> {ar ? 'نسخ الصورة' : 'Copy image'}{list.length > 1 && ` ${i + 1}`}</button>)}
     </div>
+    <OddTimes odd={odd} title={ar ? 'الوقت يبدو خاطئاً، وليست في الصورة:' : 'The time looks wrong, so not in the image:'} select={select} />
     {left.length > 0 && <div className="notice warn" role="status">
       <Icon name="alert" />
       <div>{ar ? 'غير محجوزة، وليست في الصورة:' : 'Not booked yet, so not in the image:'}

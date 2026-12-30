@@ -75,7 +75,7 @@ export interface Allocation {
   group?: string;        // private / Musayyab label
   tourText?: string;     // private: optional tour IDs typed
   route?: string;        // typed route (private)
-  time?: string;         // private: pickup time
+  time?: string;         // private: pickup time; departure: this vehicle's own leaving time, when it is not the flight's
   voucher?: string;
   // Supplier charges can differ from dispatch tariffs, dates and automatic return pairing.
   bill?: { line: number; price: number; date?: string; route?: string; nidaLine?: number; review?: string };

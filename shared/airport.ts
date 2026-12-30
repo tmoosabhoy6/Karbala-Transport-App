@@ -1,4 +1,5 @@
 import { airportVehicle, LUGGAGE, listPrice, type VehicleId } from './catalog.ts';
+import { leadHours } from './barnamaj.ts';
 import { overnight, remainingSeats } from './daily.ts';
 import type { Job, Allocation, Settings } from './types.ts';
 
@@ -32,7 +33,7 @@ export function fleet(pax: number): VehicleCount[] {
 }
 
 function leg(job: Job, count: VehicleCount, booking?: Allocation): Leg {
-  const time = job.daily?.pickup || booking?.time || job.time || '';
+  const time = booking?.time || job.daily?.pickup || job.time || '';
   const drive = job.type === 'departure' && (job.port === 'BA' || job.port === 'NA') ? driveMinutes[job.port] : 0;
   const at = Date.parse(`${job.date}T${time}:00Z`) / 60000 + (overnight(job, time) ? DAY : 0) + drive;
   return {job, at, time, vehicle:count.vehicle, qty:count.qty, booking};
@@ -102,9 +103,9 @@ export function airportPlan(jobs: Job[], allocations: Allocation[], suggest = tr
 
 export interface Run { from: number; to: number; drive: number; spare?: number }
 /** One airport run in Iraq-clock minutes: when it starts, when it should get there, and how long before the flight that is. */
-export function airportRun(job: Job): Run | undefined {
+export function airportRun(job: Job, booking?: Allocation): Run | undefined {
   if (job.needsTime || job.cancelled || (job.port !== 'BA' && job.port !== 'NA')) return;
-  const { at, time } = leg(job, { vehicle: job.vehicle, qty: 1 });
+  const { at, time } = leg(job, { vehicle: job.vehicle, qty: 1 }, booking);
   if (!Number.isFinite(at)) return;
   const drive = driveMinutes[job.port];
   if (job.type === 'arrival') {
@@ -114,6 +115,24 @@ export function airportRun(job: Job): Run | undefined {
   const keys = [job.key, ...job.daily?.joined ?? []];
   const flights = (job.flightTimes ?? [job.flightTime]).map((t, i) => Date.parse(`${keys[i]?.split('|')[1]}T${t}:00Z`) / 60000).filter(Number.isFinite);
   return { from: at - drive, to: at, drive, ...flights.length && { spare: Math.min(...flights) - at } };
+}
+
+/** A leaving time that cannot be right: too late to check in, or over two hours before the usual time with no Ziyarat al-Amir or note to say why.
+ *  On 31/12/2026 a typed 07:00 went out on the order and the image for a 16:05 flight. */
+export function oddTime(job: Job | undefined, a: Allocation): 'early' | 'late' | undefined {
+  const run = job?.type === 'departure' && !a.note?.trim() ? airportRun(job, a) : undefined;
+  if (run?.spare == null) return;
+  if (run.spare < 120) return 'late';
+  const usual = leadHours(job!.port!, job!.key.split('|')[1]) * 60 - run.drive;
+  if (run.spare > usual + 120 && !a.amir) return 'early';
+}
+
+/** One day's booked vehicles with such a time. */
+export function oddTimes(date: string, jobs: Job[], allocs: Allocation[]) {
+  return allocs.filter(a => a.date === date).flatMap(a => {
+    const job = jobs.find(j => j.key === a.job), why = oddTime(job, a);
+    return why ? [{ a, job: job!, why, time: leg(job!, a, a).time }] : [];
+  });
 }
 
 export const returnProgram = (j: Job) => j.port === 'BA' ? 'baghdadReturn' : 'najafReturn';
