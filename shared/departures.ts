@@ -3,6 +3,7 @@ import { orderClock } from './accounts.ts';
 import { airportPlan, oddTimes } from './airport.ts';
 import { addDays, isNoFlight, lineView } from './barnamaj.ts';
 import { vehicle } from './catalog.ts';
+import { flightDays } from './flights.ts';
 import type { Allocation, Job, Port, Settings } from './types.ts';
 
 /** One card of the "Transport Barnamaj" departure image: the vehicles that leave together for one flight. */
@@ -30,7 +31,7 @@ export const dayLabel = (d: string) =>
 function flight(job?: Job): Pick<DepartureCard, 'flies' | 'fliesOn'> {
   const times = job?.flightTimes ?? [job?.flightTime];
   if (!job || isNoFlight(job.flight ?? '') || job.needsTime || !times.every(Boolean)) return { flies: '', fliesOn: '' };
-  const days = [job.key, ...job.daily?.joined ?? []].map(k => k.split('|')[1]);
+  const days = flightDays(job);
   const together = new Set(days).size === 1;
   const on = (d: string) => d === job.date ? '' : dayLabel(d).toUpperCase();
   const each = times.map((t, i) => [orderClock(t!, 'en', true), together ? '' : on(days[i])].filter(Boolean).join(' '));

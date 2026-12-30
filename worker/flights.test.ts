@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { flightAlert, flightLegs } from '../shared/flights.ts';
+import { flightLegs } from '../shared/flights.ts';
 import type { Job } from '../shared/types.ts';
 import { refreshFlights, statusTimes, timetable } from './flights.ts';
 
@@ -49,13 +49,43 @@ test('joined leg matched independently, duplicate requests coalesced and failure
   const result = await refreshFlights([joined,job,{...job,cancelled:true}],today,now,{attempts:{},checks:{}},get);
   assert.deepEqual(calls.sort(),['https://www.planemapper.com/flights/MS628','https://www.planemapper.com/flights/RJ819']);
   assert.deepEqual(Object.keys(result.checks),[key]);
-  assert.ok(flightAlert({...joined,checks:result.checks}));
+  assert.ok(flightLegs({...joined,checks:result.checks}).some(l=>l.changed));
+  assert.deepEqual(result.selected?.[key], {time:'04:20'});
   const cached = await refreshFlights([job],today,now+60000,result,get);
   assert.equal(calls.length,2);
   const stale = await refreshFlights([job],today,now+31*60000,cached,async()=>{throw Error('offline')});
   assert.equal(stale.checks[key].checked,now);
   assert.equal(stale.checks[key].scheduled,'04:20');
+  assert.deepEqual(stale.selected?.[key], {time:'04:20'});
   assert.equal(job.flightTime,'04:55');
+});
+
+test('same-day estimates apply automatically, actual supersedes them and dispatched vehicles stay put',async()=>{
+  const day = '2026-12-31', now = Date.parse(day+'T00:00Z');
+  const get = (html:string) => async () => new Response(html,{headers:{'Content-Type':'text/html'}});
+  const bus = {...job,type:'departure' as const,time:'22:20'};
+  const estimate = await refreshFlights([bus],day,now,{checks:{},attempts:{}},get(live),new Set([key]));
+  assert.deepEqual(estimate.selected?.[key],{time:'05:10',dispatched:{date:today,time:'22:20'}});
+  const actual = await refreshFlights([bus],day,now+9*60000,estimate,get(live.replace('Estimated','Actual').replace('05:10','05:18')),new Set([key]));
+  assert.equal(actual.selected?.[key]?.time,'05:18');
+  const cancelled = await refreshFlights([bus],day,now+9*60000,estimate,get(live.replace('Delayed','Cancelled')));
+  assert.equal(cancelled.checks[key].status,'cancelled');
+  assert.deepEqual(cancelled.selected,estimate.selected);
+});
+
+test('same-day backup supplies a dated estimate only if primary status is unavailable',async()=>{
+  const day = '2026-12-31', now = Date.parse(day);
+  const table = schedule.replace('<tr>', '<th>Estimated</th><tr>').replace('</tr>', '<td></td><td>05:55 +03</td><td>07:30 +03</td></tr>');
+  const get = async () => new Response(table,{headers:{'Content-Type':'text/html'}});
+  const miss = await refreshFlights([job],day,now,{attempts:{},checks:{}},get);
+  assert.equal(miss.checks[key],undefined);
+  const recovered = await refreshFlights([job],day,now+60000,miss,get);
+  assert.equal(recovered.checks[key].estimate,'05:55');
+  assert.equal(recovered.selected?.[key]?.time,'05:55');
+  const status = await refreshFlights([job],day,now+10*60000,recovered,async u=>
+    new Response(String(u).includes('flight-status') ? live : table,{headers:{'Content-Type':'text/html'}}));
+  assert.equal(status.selected?.[key]?.time,'05:10');
+  assert.deepEqual(timetable(table.replace('05:55','23:55'),leg),{scheduled:'04:20'});
 });
 
 test('background queue is bounded, rotates and never looks up a placeholder',async()=>{

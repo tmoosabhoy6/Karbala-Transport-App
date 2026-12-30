@@ -1,6 +1,7 @@
 import { airportVehicle, LUGGAGE, listPrice, type VehicleId } from './catalog.ts';
 import { leadHours } from './barnamaj.ts';
 import { overnight, remainingSeats } from './daily.ts';
+import { flightDays } from './flights.ts';
 import type { Job, Allocation, Settings } from './types.ts';
 
 // Estimated road times from Karbala. Flight lead times also include check-in.
@@ -112,8 +113,8 @@ export function airportRun(job: Job, booking?: Allocation): Run | undefined {
     const lands = Date.parse(`${job.date}T${job.time ?? time}:00Z`) / 60000;
     return { from: lands, to: lands + drive, drive };
   }
-  const keys = [job.key, ...job.daily?.joined ?? []];
-  const flights = (job.flightTimes ?? [job.flightTime]).map((t, i) => Date.parse(`${keys[i]?.split('|')[1]}T${t}:00Z`) / 60000).filter(Number.isFinite);
+  const days = flightDays(job);
+  const flights = (job.flightTimes ?? [job.flightTime]).map((t, i) => Date.parse(`${days[i]}T${t}:00Z`) / 60000).filter(Number.isFinite);
   return { from: at - drive, to: at, drive, ...flights.length && { spare: Math.min(...flights) - at } };
 }
 

@@ -127,8 +127,11 @@ export class Transport extends DurableObject<Env> {
     const krb: Record<string, KrbDay> = {};
     for (const [d, v] of Object.entries(krbAll)) if (d >= from && d <= to) krb[d] = v;
     const start = addDays(from, -1), end = addDays(to, 1);
-    const jobs = buildJobs(this.lists(start, end, lists), krb, this.get('times', {}), this.allocs(), start, end, today());
-    return dailyJobs(jobs, this.get('daily', {}), this.allocs());
+    const daily = this.get<Record<string, DailyFields>>('daily', {});
+    const selected = { ...this.get<FlightCache>('flightWatch', { attempts: {}, checks: {} }).selected };
+    for (const key in daily) if (daily[key].fixedFlight) delete selected[key];
+    const jobs = buildJobs(this.lists(start, end, lists), krb, this.get('times', {}), this.allocs(), start, end, today(), selected);
+    return dailyJobs(jobs, daily, this.allocs());
   }
 
   /** What the desk sees. A grounded flight counts only in NKERP's totals, unless vehicles are still booked on it. */
@@ -156,7 +159,7 @@ export class Transport extends DurableObject<Env> {
       assignLoads(job, allocs);
       if (!followDeparture(job, allocs, today())) continue;
       changed = true;
-      this.log('info', `${job.flight} now leaves Karbala on ${job.date}${job.time ? ` at ${job.time}` : ''}, its vehicles moved with it`);
+      this.log('info', `${job.flight} pickup moved to ${job.date}${job.time ? ` at ${job.time}` : ''} with its vehicles`);
     }
     for (const a of allocs) {
       const job = byKey.get(a.job);
@@ -179,11 +182,19 @@ export class Transport extends DurableObject<Env> {
     const lists = this.flights();
     const schedule = this.schedule(f, e, lists);
     const times = this.get<Record<string, string>>('times', {});
-    const { checks } = this.get<FlightCache>('flightWatch', { attempts: {}, checks: {} });
+    const { checks, selected } = this.get<FlightCache>('flightWatch', { attempts: {}, checks: {} });
+    const daily = this.get<Record<string, DailyFields>>('daily', {});
     for (const j of schedule) if (j.section === 'airport') {
       const keys = [j.key, ...j.daily?.joined ?? []];
-      if (keys.some(k => checks[k])) j.checks = Object.fromEntries(keys.filter(k => checks[k]).map(k => [k, checks[k]]));
-      if (keys.some(k => times[k])) j.typedLegs = keys.filter(k => times[k]);
+      for (const k of keys) {
+        const auto = selected?.[k] && !daily[k]?.fixedFlight;
+        if (times[k] && !auto) (j.typedLegs ??= []).push(k);
+        if (!checks[k]) continue;
+        const [,day,,flight] = k.split('|');
+        const planned = new Set(j.tours.filter(t=>t.date === day && normFlight(t.flight) === flight).map(t=>t.time));
+        const desk = times[k] || (planned.size === 1 ? [...planned][0] : '');
+        (j.checks ??= {})[k] = { ...checks[k], desk };
+      }
     }
     const sync = { ...this.get<SyncStatus>('sync', {}) };
     let nkerp: BoardState['nkerp'] = {};
@@ -223,11 +234,11 @@ export class Transport extends DurableObject<Env> {
     status.lastRun = started;
     const problems: string[] = [];
     await Promise.all([
+      this.watchFlights().catch(e => console.warn('Flight check failed', e)),
       this.pullNkerp(force).then(() => { status.nkerpOk = Date.now(); }, (e) => problems.push(`NKERP: ${(e as Error).message}`)),
       this.pullKrb().then(() => { status.krbOk = Date.now(); }, (e) => problems.push(`KRB - 25: ${(e as Error).message}`)),
     ]);
     try { this.snapshot(); } catch (e) { problems.push(`Labels: ${(e as Error).message}`); }
-    this.ctx.waitUntil(this.watchFlights().catch(e => console.warn('Flight check failed', e)));
     try { await this.syncSheet(force); status.sheetOk = Date.now(); } catch (e) { problems.push(`Sheet: ${(e as Error).message}`); }
     status.error = problems.join(' · ') || undefined;
     if (!problems.length) status.lastOk = Date.now();
@@ -356,7 +367,7 @@ export class Transport extends DurableObject<Env> {
 
   private async watchFlights() {
     const t = today(), old = this.get<FlightCache>('flightWatch', { attempts: {}, checks: {} });
-    const next = await refreshFlights(this.jobs(addDays(t,-1), addDays(t,1)), t, Date.now(), old);
+    const next = await refreshFlights(this.jobs(addDays(t,-1), addDays(t,1)), t, Date.now(), old, fetch, new Set(this.allocs().map(a=>a.job)));
     if (JSON.stringify(next) !== JSON.stringify(old)) this.put('flightWatch', next);
   }
 
@@ -579,6 +590,9 @@ export class Transport extends DurableObject<Env> {
       if (body.time === null) delete times[body.key];
       else if (typeof body.time === 'string' && CLOCK.test(body.time)) times[body.key] = body.time;
       else return json({ error: 'Invalid flight time' }, 400);
+      const daily = this.get<Record<string, DailyFields>>('daily', {});
+      const fixedFlight = !!body.time && !!this.get<FlightCache>('flightWatch', { attempts: {}, checks: {} }).checks[body.key];
+      this.put('daily', { ...daily, [body.key]: { ...daily[body.key], fixedFlight } });
       this.put('times', times);
       this.snapshot();
       after();

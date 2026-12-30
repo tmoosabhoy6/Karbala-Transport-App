@@ -29,6 +29,7 @@ export interface Job {
   typedLegs?: string[];
   daily?: import('./daily.ts').DailyFields;
   flightTimes?: string[];
+  flightDays?: string[];
   key: string;
   type: JobType;
   section: Section;
@@ -44,7 +45,7 @@ export interface Job {
   port?: Port;
   flight?: string;
   flightDate?: string;   // departures: the flight's own date
-  flightTime?: string;   // effective flight time (NKERP, or typed when it needed resolving)
+  flightTime?: string;   // selected flight time, independent of any fixed vehicle pickup
   nkerpTimes?: string[]; // distinct NKERP times when they disagree
   needsTime?: boolean;   // Barnamaj "Please check exact flight times online"
   timeTyped?: boolean;   // the flight time was typed in the app
@@ -110,6 +111,8 @@ export interface MovementTotal {
   dispatch: number;
   safwan?: number;
   dispatchedEarlier?: number;
+  dispatchedLater?: number;
+  earlierFlights?: number;
   laterFlights?: number;
   cancelled?: number;
   inbound?: number;

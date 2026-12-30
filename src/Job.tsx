@@ -1,6 +1,6 @@
 import { canSplit } from '../shared/booking.ts';
 import { Split } from './Split.tsx';
-import { flightLegs } from '../shared/flights.ts';
+import { flightLegs, staleCheck } from '../shared/flights.ts';
 import { InlineField } from './InlineField.tsx';
 import { Muraja } from './Subvenue.tsx';
 import { canMuraja } from '../shared/subvenue.ts';
@@ -582,7 +582,8 @@ function FlightTime({ job, leg: l, actions }: { job: Job; leg: Leg; actions: Act
   const [value, setValue] = useState<string>();
   const [busy, setBusy] = useState(false);
   const check = l.check, typed = job.typedLegs?.includes(l.key);
-  const stale = check && !check.actual && Date.now() - check.checked > (check.source.includes('planemapper') ? 65 : 20) * 60000;
+  const stale = check && staleCheck(check);
+  const automatic = check && !typed && l.time === l.latest && check.status !== 'cancelled' && check.status !== 'diverted';
   async function save(time: string | null) {
     setBusy(true);
     if (await actions.setTime(l.key, time)) setValue(undefined);
@@ -590,10 +591,12 @@ function FlightTime({ job, leg: l, actions }: { job: Job; leg: Leg; actions: Act
   }
   const lookup = googleFlightUrl(l.flight, l.date);
   return <div className={cx('timefix flight-check', !l.changed && !job.needsTime && 'compact')}>
-    <strong><bdi>{l.flight}</bdi> · {dayMonth(l.date,lang)} · {t.flightAt} {ampm(l.time) || '—'} {typed && '('+t.typedTime+')'}</strong>
+    <strong><bdi>{l.flight}</bdi> · {dayMonth(automatic && check.day || l.date,lang)} · {t.flightAt} {ampm(l.time) || '—'} {typed && '('+t.typedTime+')'} {automatic && (ar ? '· تلقائي' : '· Auto')}</strong>
     {job.needsTime && <span>{t.needsTimeHelp} {job.nkerpTimes?.map(ampm).join(' / ')}</span>}
     {check ? <>
       <b>{statusLabel(l,ar)}{(check.actual || check.estimate) && check.scheduled !== l.latest && ' · ' + (ar ? 'المجدول ' : 'Scheduled ') + ampm(check.scheduled)}</b>
+      {l.changed && l.desk && <span>{ar?'وقت المكتب':'Desk time'} · {ampm(l.desk)}</span>}
+      {l.review && <b className="warn">{ar?'تحقق من شركة الطيران قبل إرسال السيارة':'Confirm with the airline before dispatch'}</b>}
       <small><a href={check.source} target="_blank" rel="noreferrer">{check.source.includes('planemapper') ? 'PlaneMapper' : 'Flight-Status'}</a>
         {' · '}{stale ? ar ? 'آخر نتيجة قديمة' : 'Stale result' : ar ? 'آخر فحص' : 'Checked'} {new Date(check.checked + 10800000).toISOString().slice(5,16).replace('T',' ')} {ar ? 'بغداد' : 'Iraq'}</small>
     </> : <small>{ar ? 'لم يتم التحقق من الموعد بعد' : 'No verified update yet'} · <a href={lookup} target="_blank" rel="noreferrer">{t.searchGoogle}</a></small>}
@@ -601,11 +604,11 @@ function FlightTime({ job, leg: l, actions }: { job: Job; leg: Leg; actions: Act
       <summary>{ar ? 'تعديل وقت الرحلة' : 'Edit flight time'}</summary>
       <form className="timefix-act" onSubmit={e => { e.preventDefault(); if (value) void save(value); }}>
         <label className="timefix-in"><input type="time" required value={value ?? l.time ?? ''} aria-label={t.flightAt + ' ' + l.flight} onChange={e => setValue(e.target.value)} /></label>
-        <button className="btn btn-sm btn-primary" disabled={busy || !value || value === l.time}>{t.setTime}</button>
-        {typed && <button type="button" className="btn btn-sm" disabled={busy} onClick={() => save(null)}>{t.clearTime}</button>}
+        <button className="btn btn-sm btn-primary" disabled={busy || !value || value === l.time}>{check ? ar?'تثبيت يدوي':'Use fixed time' : t.setTime}</button>
+        {typed && <button type="button" className="btn btn-sm" disabled={busy} onClick={() => save(null)}>{check ? ar?'العودة للتلقائي':'Resume auto' : t.clearTime}</button>}
       </form>
-      {check && !stale && check.scheduled !== l.time && !check.status && <button className="btn btn-sm" disabled={busy} onClick={() => setValue(check.scheduled)}>{ar ? 'تعبئة الموعد' : 'Fill schedule'} · {ampm(check.scheduled)}</button>}
-      <small>{ar ? 'تتغير الأوقات التلقائية بعد الحفظ. تبقى أوقات السيارات المكتوبة كما هي.' : 'Saving recalculates automatic pickups. Typed vehicle times stay fixed.'}</small>
+      <small>{check ? ar ? 'التثبيت اليدوي يوقف التحديث التلقائي لهذه الرحلة فقط.' : 'A fixed time pauses automatic updates for this flight only.' :
+        ar ? 'يُستخدم الوقت المكتوب حتى يصل موعد مؤكد.' : 'This time applies until a matching flight report arrives.'}</small>
     </details>
   </div>;
 }

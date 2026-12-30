@@ -5,7 +5,7 @@ import { addDays, ampm } from '../shared/barnamaj.ts';
 import { byTime, dispatchPax, firstPickup, jobTime, overnight } from '../shared/daily.ts';
 import type { Allocation, BoardState, Job, SyncEvent } from '../shared/types.ts';
 import { BookAll } from './BookAll.tsx';
-import { flightAlert, flightLegs } from '../shared/flights.ts';
+import { flightLegs, staleCheck } from '../shared/flights.ts';
 import { Accounts } from './Accounts.tsx';
 import { api, onNewBuild } from './api.ts';
 import logoWhite from './assets/logo-white.png';
@@ -469,7 +469,10 @@ function DeskTools({ board, date, book, open }: { board: BoardState; date: strin
   const { lang } = useT(), ar = lang === 'ar';
   const [show, setShow] = useState(false);
   const flights = dayJobs(board,date).filter(j=>j.section === 'airport' && !j.cancelled);
-  const alerts = board.jobs.filter(j=>flightAlert(j) && (j.date === date || (date === board.today && j.date === addDays(date,1))));
+  const tomorrow = date === board.today && addDays(date,1);
+  const alerts = board.jobs.filter(j=>j.date === date || j.date === tomorrow)
+    .flatMap(job=>flightLegs(job).filter(l=>l.changed).map(l=>({...l,job})))
+    .sort((a,b)=>Number(b.review)-Number(a.review) || a.difference-b.difference);
   const legs = flights.flatMap(job=>flightLegs(job).map(l=>({...l,job})));
   const title = ar ? 'مواعيد الرحلات' : 'Flight checks';
   if (!flights.length && !alerts.length) return null;
@@ -478,16 +481,16 @@ function DeskTools({ board, date, book, open }: { board: BoardState; date: strin
       <Icon name="check" size={15} /> {ar ? 'حجز الكل' : 'Book all'}</button>}
     {legs.length > 0 && <button className="btn btn-sm" onClick={()=>setShow(true)}><Icon name="plane" size={15} /> {title} · {legs.filter(l=>l.check).length}/{legs.length}</button>}
     {show && <Sheet title={title + ' · ' + dayMonth(date,lang)} onClose={()=>setShow(false)}>
-      <p className="help">{ar ? 'الوقت المحلي للعراق. راجع التغييرات قبل إرسال الطلب. مواعيد السيارات تبقى كما هي.' :
-        'Iraq time. Review differences before sending the order. Flight checks leave your bookings in place.'}</p>
+      <p className="help">{ar ? 'بتوقيت العراق. نعتمد الوقت الفعلي ثم المتوقع ثم المجدول تلقائياً. مواعيد السيارات المكتوبة تبقى ثابتة.' :
+        'Iraq time. The desk uses actual, then estimated, then scheduled times automatically. Fixed vehicle pickups stay in place.'}</p>
       {legs.map(l=><button key={l.key} className={cx('flight-row', l.changed && 'diff')} onClick={()=>{setShow(false);open(l.job);}}>
         <strong><bdi>{l.flight}</bdi> · {l.type === 'arrival' ? ar ? 'وصول' : 'Arrival' : ar ? 'مغادرة' : 'Departure'} · {dayMonth(l.date,lang)}</strong>
-        <span>{ar?'المكتب':'Desk'} {ampm(l.time) || '—'} · {l.check ? statusLabel(l,ar) : ar?'غير مؤكد':'Unverified'}</span>
-        {l.check && <small>{l.check.source.includes('planemapper')?'PlaneMapper':'Flight-Status'} · {ar?'آخر فحص':'Checked'} {new Date(l.check.checked + 10800000).toISOString().slice(5,16).replace('T',' ')}</small>}
+        <span>{ar?'المكتب':'Desk'} {ampm(l.desk) || '—'} · {l.check ? statusLabel(l,ar) : ar?'غير مؤكد':'Unverified'}</span>
+        {l.check && <small>{l.check.source.includes('planemapper')?'PlaneMapper':'Flight-Status'} · {staleCheck(l.check,board.now) ? ar?'نتيجة قديمة':'Stale result' : ar?'آخر فحص':'Checked'} {new Date(l.check.checked + 10800000).toISOString().slice(5,16).replace('T',' ')}</small>}
       </button>)}
     </Sheet>}
-    {alerts.map(j => <button className="btn btn-sm flight-alert" key={j.key} onClick={()=>open(j)}>
-      <Icon name="alert" size={14} /> {flightLegs(j).filter(l=>l.changed).map(l=>l.flight+' · '+dayMonth(l.date,lang)+' · '+statusLabel(l,ar)).join(' / ')}
+    {alerts.map(l => <button className="btn btn-sm flight-alert" key={l.key} onClick={()=>open(l.job)}>
+      <Icon name="alert" size={14} /> {l.flight} · {dayMonth(l.date,lang)} · {statusLabel(l,ar)}
     </button>)}
   </div>;
 }

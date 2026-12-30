@@ -13,6 +13,7 @@ export interface DailyFields {
   pickup?: string;
   location?: string; // where a departure's passengers board, for the departure image
   joined?: string[];
+  fixedFlight?: boolean;
 }
 
 /** Pax the vehicles have to move: a cancelled flight has none. */
@@ -96,9 +97,12 @@ export function dailyJobs(all: Job[], fields: Record<string, DailyFields>, lines
     const join = (values: string[]) => [...new Set(values.filter(Boolean))].join('/');
     const tours = all.flatMap(j => j.tours);
     const pax = all.reduce((n,j) => n+j.pax,0);
-    return { ...job, tours, pax, vehicle: defaultVehicle(job.type,pax),
+    // A booked set keeps its key even when a different flight now needs the first pickup.
+    const first = all.reduce((a,b) => eligible(b) && movementTime(b) < movementTime(a) ? b : a);
+    return { ...job, date: first.date, time: first.time, tours, pax, vehicle: defaultVehicle(job.type,pax),
       groups: join(tours.map(t => t.group)), codes: join(tours.map(t => t.code)),
       flight: all.map(j => j.flight).join('/'), flightTimes: all.map(j => j.flightTime ?? ''),
+      flightDays: all.map(j => j.flightDate ?? j.key.split('|')[1]),
       daily: { ...daily, joined: others.map(j=>j.key),
         accommodation: daily?.accommodation ?? join(all.map(j=>fields[j.key]?.accommodation ?? '')) },
     };
@@ -148,10 +152,10 @@ export function assignLoads(job: Job, lines: Allocation[]) {
   }
 }
 
-// Vehicles work on the day their departure leaves Karbala, so a booking moves with it when a flight time moves that day.
+// A booking follows its flight's dispatch day, including an arrival delayed past midnight.
 // Once both days have passed it stays where it was worked. Returns whether anything moved.
 export function followDeparture(job: Job, lines: Allocation[], today: string) {
-  if (job.type !== 'departure') return false;
+  if (job.type !== 'departure' && !(job.type === 'arrival' && job.flightDate === job.date)) return false;
   const moved = lines.filter(a=>a.job===job.key && a.date!==job.date && (a.date>=today || job.date>=today));
   for (const a of moved) a.date = job.date;
   return moved.length > 0;

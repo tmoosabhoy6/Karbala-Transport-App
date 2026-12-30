@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { addDays, buildJobs, DEFAULT_SETTINGS, type Lists } from '../shared/barnamaj.ts';
 import { whatsapp } from '../shared/accounts.ts';
-import { dailyJobs, grounded } from '../shared/daily.ts';
+import { dailyJobs, followDeparture, grounded } from '../shared/daily.ts';
 import type { Allocation } from '../shared/types.ts';
 import { rowsFromList } from './nkerp.ts';
 import { addFlight, readList, reconcile, splitTours, undoMove, type ListCache } from './transport.ts';
@@ -52,6 +52,20 @@ test('trace overnight dispatches per tour, Safwan departures and both transfer d
   assert.deepEqual(totals[date].departure, { pax: 7, dispatch: 6, safwan: 3, dispatchedEarlier: 0, laterFlights: 2, cancelled: 0 });
   assert.deepEqual(totals[next].departure, { pax: 2, dispatch: 0, safwan: 0, dispatchedEarlier: 2, laterFlights: 0, cancelled: 0 });
   assert.deepEqual(totals[date].transfer, { pax: 27, dispatch: 4, inbound: 15, inboundTransport: 10, noTransport: 8 });
+});
+
+test('an arrival estimated across midnight moves its vehicle and reconciles both dates',()=>{
+  const arrival = rowsFromList('arrival',date,[raw]).arrival!;
+  const lists = { arrival, departure:[], transfer:[] };
+  const {cache,jobs:[j]} = plan(lists);
+  const jobs = buildJobs(lists,{},{},[],date,next,date,{[j.key]:{time:'00:18',day:next}});
+  const line = {job:j.key,date} as Allocation;
+  assert.equal(followDeparture(jobs[0],[line],date),true);
+  assert.deepEqual([jobs[0].date,jobs[0].time,line.date],[next,'00:18',next]);
+  const totals = reconcile([date,next],cache,jobs);
+  assert.equal(totals[date].arrival?.dispatchedLater,4);
+  assert.equal(totals[next].arrival?.earlierFlights,4);
+  assert.equal(totals[next].arrival?.dispatch,4);
 });
 
 test('next-day flights with disagreeing times count on the evening they leave, once', () => {

@@ -117,7 +117,7 @@ export function reconcile(days: string[], lists: Record<string, ListCache>, jobs
       const type = list === 'transfer' ? 'kn' : list;
       const today = jobs.filter(j => j.date === date && j.type === type);
       const dispatch = dispatchPax(today);
-      let safwan = 0, inbound = 0, inboundTransport = 0, noTransport = 0, dispatchedEarlier = 0, cancelled = 0;
+      let safwan = 0, inbound = 0, inboundTransport = 0, noTransport = 0, dispatchedEarlier = 0, dispatchedLater = 0, cancelled = 0;
       for (const row of rows) {
         const job = assigned.get(row);
         if ('from' in row && row.from.toUpperCase() === 'NAJAF') {
@@ -127,22 +127,26 @@ export function reconcile(days: string[], lists: Record<string, ListCache>, jobs
         else if (list === 'transfer' && !row.transport) noTransport += row.pax;
         else if (row.port === 'SF') safwan += row.pax;
         else {
-          if (job?.type !== type || (job.date !== date && !(list === 'departure' && job.date < date))) {
+          const shifted = job?.flightDate === job?.date && job?.key.split('|')[1] === date && list !== 'transfer';
+          if (job?.type !== type || (job.date !== date && !shifted && !(list === 'departure' && job.date < date))) {
             throw new NkerpError(`Missing or misplaced ${list} on ${date}`);
           }
           if (job.cancelled) cancelled += row.pax;
           else if (job.date < date) dispatchedEarlier += row.pax;
+          else if (job.date > date) dispatchedLater += row.pax;
           continue;
         }
         if (job) throw new NkerpError(`Unexpected dispatch for ${date} ${list}`);
       }
-      const laterFlights = list === 'departure' ? pax(today.filter(j => !j.cancelled).flatMap(j => j.tours).filter(r => r.date > date)) : 0;
+      const active = today.filter(j => !j.cancelled).flatMap(j => j.tours);
+      const laterFlights = pax(active.filter(r => r.date > date)), earlierFlights = pax(active.filter(r => r.date < date));
       const total = pax(rows);
-      if (total - safwan - inbound - noTransport - dispatchedEarlier - cancelled + laterFlights !== dispatch) {
+      if (total - safwan - inbound - noTransport - dispatchedEarlier - dispatchedLater - cancelled + laterFlights + earlierFlights !== dispatch) {
         throw new NkerpError(`Dispatch mismatch for ${date} ${list}`);
       }
       day[list] = list === 'transfer' ? { pax: total, dispatch, inbound, inboundTransport, noTransport }
-        : { pax: total, dispatch, safwan, dispatchedEarlier, laterFlights, cancelled };
+        : { pax: total, dispatch, safwan, dispatchedEarlier, laterFlights, cancelled,
+          ...dispatchedLater && { dispatchedLater }, ...earlierFlights && { earlierFlights } };
     }
   }
   return totals;

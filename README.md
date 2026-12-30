@@ -22,8 +22,9 @@ Nothing is ever written to NKERP or to the ziyarat sheet.
 ## Flight checks and dispatch
 
 - Open **Flight checks** on the Day or Airport tab to compare each flight against the desk time, including flights sharing a bus. The number counts matched legs. Open any row to see its source and last successful check, edit the flight time, or clear an override. A difference on tomorrow’s board is also flagged today.
-- The existing Worker checks today’s and tomorrow’s dispatches, including flights after midnight. It looks up only the public flight number. PlaneMapper supplies the upcoming timetable. Flight-Status supplies scheduled, estimated or actual times on the flight day for supported airlines. The queue checks up to four pages per minute across all users, normally every eight minutes for same-day status and every 30 minutes for schedules. Loading the board never waits for these pages.
-- Public listings can be missing, stale or incorrect. Confirm a discrepancy with the airline. A report alone never moves a booking or cancels a flight. Saving a corrected time recalculates automatic pickups. Review any typed times and driver messages separately.
+- The existing Worker checks today’s and tomorrow’s dispatches, including flights after midnight. It looks up only the public flight number. PlaneMapper supplies the upcoming timetable and backup estimates. Flight-Status supplies scheduled, estimated or actual times on the flight day for supported airlines. The queue checks up to four pages per minute across all users, normally every eight minutes for same-day status and every 30 minutes for schedules. Loading the board never waits for these pages.
+- The desk automatically selects the **actual**, then **estimated**, then **scheduled** time from a matching report. Automatic pickups follow it. Shared departures use the earliest pickup. Fixed vehicle times and already dispatched departures stay in place. An unavailable source leaves the last accepted time in place. **Use fixed time** locks a flight to a manual correction until **Resume auto**.
+- Public listings can be missing, stale or incorrect. Confirm large changes with the airline and review driver messages separately. Cancellations and diversions are flagged for review without removing bookings.
 - **Book all** previews the day’s open airport suggestions and Nida. Untick any exceptions before confirming. It skips past or unresolved trips, partial bookings, missing prices and arrivals with an existing return option. A changed booking stops the whole save. The desk still sends the order separately.
 - **Separate vehicles & times** assigns whole tour IDs or part of an ID to another vehicle. Set the pickup and Ziyarat al-Amir per group. The two groups save together, with independent follow-up checks when times differ. Use individual edits for custom fares, returns and billed lines.
 - **Najaf** includes **Add or move a tour** and a **Muraja · مرجع** switch for hired Haji Ammar coasters. The return uses the Najaf city return price. A blank price stays flagged until the desk enters a fare.
@@ -42,8 +43,7 @@ passenger movements across jobs, so a person taking two trips counts twice.
   NKERP does not have is added with a typed group and pax. Totals then count the new flights. A move applies only while NKERP still
   shows the old row, and an added tour until NKERP has it, so a correction in NKERP takes over by itself. **Undo** is under the
   flight's tours. A flight with vehicles cannot lose its last tour until they are cancelled.
-- Karbala → Najaf tours can change day the same way, with **Undo** under the run's tours. There is no form for it: post to `/api/flight`
-  with type `transfer`, flight `NA`, port `OT`, time `08:00` and each tour's `was`, as `/api/tours?codes=` shows it.
+- Karbala → Najaf tours can change day with **Add or move a tour** on the Najaf tab. **Undo** is under the run's tours.
 - The Sub-venue tab shows the day's Najaf → Karbala pax, counting only Transport = Yes.
 - Sub-venue shows both directions in NKERP. Only Karbala → Najaf with Transport = Yes needs vehicles here.
 
@@ -57,8 +57,7 @@ KRB - 25 keeps explicit totals, including zero. The desk flags differences from 
 
 - Group names: Faiz-e-Husaini offices → `FH <PLACE>`; `Al …` keeps two words; everyone else the first word.
 - Arrivals and departures are consolidated per flight (and airport): groups and tour IDs joined with `/`, pax summed.
-- Tours on one flight with different NKERP times → **needs a flight time**: the row offers a Google search for that
-  flight and date, and the time typed in is used from then on.
+- When NKERP times disagree and no public report matches, **needs a flight time** offers a Google search for that flight and date. A time typed here applies until a match arrives.
 - Departures leave Karbala **6 hours** before a Baghdad flight and **4 hours** before a Najaf flight (7 and 5 for
   flights before 28/12/2026, and 4.5 for Najaf until 30/12/2026, so past days stay as they were worked), and sit on the
   day they leave Karbala (a 04:20 flight on the 2nd is a 22:20 departure on the 1st). A flight that still needs its

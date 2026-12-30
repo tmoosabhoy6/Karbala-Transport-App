@@ -41,12 +41,15 @@ export function tourProgram(code: string, tours: FoundTour[], ziyarat: ZiyaratRo
     const { type, date, port, pax, group, leader, transport } = r;
     const job = b.jobs.find(j => j.type === type && j.tours.some(x => x.code === code && x.date === date && x.flight === r.flight && x.time === r.time));
     const air = type === 'arrival' || type === 'departure';
+    const key = `${type}|${date}|${port}|${normFlight(r.flight)}`;
+    const index = job && [job.key, ...job.daily?.joined ?? []].indexOf(key);
+    const live = job && index != null && index >= 0 && job.checks?.[key];
     const lines = job ? b.allocations.filter(a => a.job === job.key && (!a.tours?.length || a.tours.includes(code))) : [];
     const out = type === 'departure' && job && (lines.find(a => a.time)?.time || jobTime(job));
     return {
-      type, date, pax, group, leader, transport, job,
+      type, date: live ? job.flightDays?.[index] ?? job.flightDate ?? date : date, pax, group, leader, transport, job,
       ...(air && { flight: r.flight, port }),
-      time: (air ? b.times[`${type}|${date}|${port}|${normFlight(r.flight)}`] : job?.daily?.pickup) || r.time,
+      time: (live ? job.flightTimes?.[index] ?? job.flightTime : air ? b.times[key] : job?.daily?.pickup) || r.time,
       cancelled: job ? Boolean(job.cancelled) : type === 'arrival' && grounded({ type, date, port, flight: r.flight }),
       lines,
       ...(out && { leaves: { date: overnight(job, out) ? addDays(job.date, 1) : job.date, time: out } }),

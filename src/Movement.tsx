@@ -13,11 +13,13 @@ export function DispatchBreakdown({ total }: { total?: MovementTotal }) {
   const { lang } = useT();
   if (!total) return null;
   const ar = lang === 'ar';
-  const { pax, safwan, dispatchedEarlier, laterFlights, inbound, noTransport, cancelled } = total;
+  const { pax, safwan, dispatchedEarlier, dispatchedLater, earlierFlights, laterFlights, inbound, noTransport, cancelled } = total;
   const parts = [
     safwan && `${safwan} ${ar ? 'سفوان (نقل خارجي)' : 'Saffan (external)'}`,
     cancelled && `${cancelled} ${ar ? 'رحلات ملغاة' : 'on cancelled flights'}`,
     dispatchedEarlier && `${dispatchedEarlier} ${ar ? 'خرجوا في اليوم السابق' : 'dispatched the day before'}`,
+    dispatchedLater && `${dispatchedLater} ${ar ? 'نقل في اليوم التالي' : 'moved to the next day'}`,
+    earlierFlights && `${earlierFlights} ${ar ? 'من رحلات اليوم السابق' : 'from previous-day flights'}`,
     laterFlights && `${laterFlights} ${ar ? 'لرحلات اليوم التالي' : 'added for next-day flights'}`,
     inbound && `${inbound} ${ar ? 'من النجف' : 'from Najaf'}`,
     noTransport && `${noTransport} ${ar ? 'إلى النجف بدون نقل' : 'to Najaf without transport'}`,

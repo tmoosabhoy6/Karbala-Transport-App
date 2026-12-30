@@ -1,12 +1,13 @@
 import { airportPlan, oddTime } from './airport.ts';
 import { defaultNida, isNoFlight, lineView } from './barnamaj.ts';
 import { byTime, jobTime, overnight, remainingSeats } from './daily.ts';
-import { flightAlert } from './flights.ts';
+import { flightLegs, staleCheck } from './flights.ts';
 import type { Allocation, BoardState, Job, Settings } from './types.ts';
 
 // Compare the movement and its bookings in the same Worker turn as the write. A repeat tap also fails this check.
 export function reviewKey(j: Job, allocations: Allocation[], s: Settings) {
-  return JSON.stringify([j.date, j.pax, j.time, j.flightTime, j.flightTimes, j.daily, j.cancelled, j.needsTime, flightAlert(j),
+  return JSON.stringify([j.date, j.pax, j.time, j.flightDate, j.flightTime, j.flightDays, j.flightTimes, j.daily, j.cancelled, j.needsTime,
+    flightLegs(j).map(l=>[l.latest,l.check?.status,l.review]),
     j.tours.map(t => [t.code,t.pax,t.flight,t.group]), allocations.filter(a => a.job === j.key).map(a => [a.id,a.updatedAt]),
     s.prices[j.program], s.nida, s.amir]);
 }
@@ -27,7 +28,8 @@ export function suggestions(board: BoardState, date: string) {
     const views = lines.map(l => lineView(l,job,settings));
     const time = jobTime(job);
     const reason = allocations.some(a => a.job === job.key) ? 'partial' :
-      !time || job.needsTime || flightAlert(job) || isNoFlight(job.flight ?? '') || !['BA','NA'].includes(job.port ?? '') ||
+      !time || job.needsTime || flightLegs(job).some(l=>l.review || (l.check && staleCheck(l.check,board.now))) ||
+        isNoFlight(job.flight ?? '') || !['BA','NA'].includes(job.port ?? '') ||
         lines.some(l => oddTime(job,l)) ? 'check' :
       !overnight(job) && date + 'T' + time < now ? 'past' :
       plan.pairs.some(p => p.back.job.key === job.key && p.out.booking) ? 'return' :

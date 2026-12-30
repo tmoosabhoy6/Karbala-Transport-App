@@ -1,5 +1,5 @@
 import { addDays } from '../shared/barnamaj.ts';
-import { flightLegs, type FlightCheck } from '../shared/flights.ts';
+import { flightLegs, latestTime, staleCheck, type FlightCheck, type SelectedFlight } from '../shared/flights.ts';
 import type { Job } from '../shared/types.ts';
 
 const carriers: Record<string, string> = {
@@ -18,7 +18,7 @@ export function timetable(html: string, l: Leg) {
   const stamp = html.match(/itemprop=['"]departureTime['"] content=['"](\d{4}-\d\d-\d\d)T/)?.[1];
   if (!stamp || !(Math.abs(Date.parse(stamp) - Date.parse(l.date)) <= 8 * 86400000)) return;
   const table = html.split(/id=['"]ArrTbl['"]>/)[1]?.split('</table>')[0];
-  const hits = new Set<string>();
+  const hits = new Map<string, string | undefined>();
   for (const row of table?.split('<tr>') ?? []) {
     const cells = [...row.matchAll(/<td\b[^>]*>([\s\S]*?)<\/td>/g)].map(m => plain(m[1]));
     const out = l.type === 'departure';
@@ -28,9 +28,17 @@ export function timetable(html: string, l: Leg) {
     // Only infer overnight dates on the short regional routes with unambiguous clock differences.
     if (!out && ((arr < dep && dep < '18:00') || (arr >= dep && Number(arr.slice(0,2))-Number(dep.slice(0,2)) > 10))) continue;
     const day = !out && arr < dep ? addDays(l.date, -1) : l.date;
-    if (cells[0].replace(/, (\d) /, ', 0$1 ') === new Date(day).toUTCString().slice(0,11)) hits.add(out ? dep : arr);
+    if (cells[0].replace(/, (\d) /, ', 0$1 ') !== new Date(day).toUTCString().slice(0,11)) continue;
+    const scheduled = out ? dep : arr;
+    // The estimate column has no date. Ignore it if the time could wrap around midnight.
+    const estimate = cells[out ? 7 : 8]?.match(clock)?.[1];
+    const sameDay = estimate && Math.abs(+estimate.slice(0,2) - +scheduled.slice(0,2)) < 12;
+    hits.set(scheduled, sameDay && table?.includes('>Estimated</th>') ? estimate : undefined);
   }
-  if (hits.size === 1) return { scheduled: [...hits][0] };
+  if (hits.size === 1) {
+    const [[scheduled, estimate]] = hits;
+    return estimate ? { scheduled, estimate } : { scheduled };
+  }
 }
 
 export function statusTimes(html: string, l: Leg) {
@@ -57,39 +65,70 @@ export function statusTimes(html: string, l: Leg) {
   return { scheduled: planned.time, actual: actual?.time, estimate: estimate?.time, day, status };
 }
 
-export interface FlightCache { attempts: Record<string, number>; checks: Record<string, FlightCheck> }
+export interface FlightCache {
+  attempts: Record<string, number>;
+  checks: Record<string, FlightCheck>;
+  selected?: Record<string, SelectedFlight>;
+}
 
 // One shared queue per desk. Only flight numbers go off-site, never tours, names, dates or bookings.
-export async function refreshFlights(jobs: Job[], today: string, now: number, old: FlightCache, get = fetch) {
+export async function refreshFlights(jobs: Job[], today: string, now: number, old: FlightCache, get = fetch, booked = new Set<string>()) {
   const cache: FlightCache = { attempts: {}, checks: {} };
   const due = new Map<string, { legs: Leg[]; last: number; live: boolean }>();
-  for (const job of jobs) for (const l of flightLegs(job)) {
-    const num = flightNo(l);
-    if (!num || !airport(l) || l.date < today) continue;
-    const prev = old.checks[l.key];
-    if (prev) cache.checks[l.key] = prev;
-    const carrier = carriers[num.slice(0,2)], live = l.date === today && !!carrier;
-    const url = live ? 'https://flight-status.com/' + carrier + '/' + num.slice(0,2).toLowerCase() + '-' + num.slice(2) + '/'
-      : 'https://www.planemapper.com/flights/' + num;
+  const queue = (url: string, l: Leg, live: boolean, minutes: number) => {
     const path = new URL(url).pathname;
     const last = cache.attempts[path] = old.attempts[path] ?? 0;
-    if (prev?.actual || now - last < (live ? 8 : 30) * 60000) continue;
-    const task = due.get(url) ?? { legs: [], last, live };
-    task.legs.push(l);
-    due.set(url, task);
+    if (now - last >= minutes * 60000) {
+      const task = due.get(url) ?? { legs: [], last, live };
+      task.legs.push(l);
+      due.set(url, task);
+    }
+    return last;
+  };
+  for (const job of jobs) for (const l of flightLegs(job)) {
+    const num = flightNo(l);
+    const prev = old.checks[l.key];
+    if (!num || !airport(l) || (l.date < today && (!prev?.day || prev.day < today))) continue;
+    if (prev) cache.checks[l.key] = prev;
+    if (prev?.actual) continue;
+    const carrier = carriers[num.slice(0,2)];
+    if (l.date <= today && carrier) {
+      const last = queue('https://flight-status.com/' + carrier + '/' + num.slice(0,2).toLowerCase() + '-' + num.slice(2) + '/',l,true,8);
+      if (!last || (prev?.source.includes('flight-status') && !staleCheck(prev,now))) continue;
+    }
+    queue('https://www.planemapper.com/flights/' + num,l,false,l.date <= today ? 8 : 30);
   }
   const tasks = [...due].sort((a,b) => a[1].last - b[1].last).slice(0,4);
   await Promise.all(tasks.map(async ([source, {legs, live}]) => {
     cache.attempts[new URL(source).pathname] = now;
     try {
-      const res = await get(source, { signal: AbortSignal.timeout(6500), redirect: 'manual' });
-      if (!res.ok || !res.headers.get('content-type')?.includes('text/html')) return;
+      const res = await get(source, { signal: AbortSignal.timeout(6500), redirect: 'manual', headers: { Accept: 'text/html' } });
+      if (!res.ok || !res.headers.get('content-type')?.includes('text/html')) {
+        console.warn('Flight lookup unavailable', new URL(source).hostname, res.status);
+        return;
+      }
       const html = await res.text();
       for (const l of legs) {
         const match = live ? statusTimes(html,l) : timetable(html,l);
+        const current = cache.checks[l.key];
+        if (!live && current?.source.includes('flight-status') && (current.checked === now || current.status || current.estimate)) continue;
         if (match) cache.checks[l.key] = { ...match, source, checked: now };
       }
     } catch (e) { console.warn('Flight lookup unavailable', new URL(source).hostname, (e as Error).name); }
   }));
-  return cache;
+  // Keep the last accepted time with the desk's 120-day history, even if the next lookup fails.
+  const cutoff = addDays(today,-120), local = new Date(now + 10800000).toISOString().slice(0,16);
+  const selected = Object.fromEntries(Object.entries(old.selected ?? {}).filter(([key])=>key.split('|')[1] >= cutoff));
+  for (const job of jobs) for (const { key, date } of flightLegs(job)) {
+    const check = cache.checks[key];
+    if (!check || staleCheck(check,now) || check.status === 'cancelled' || check.status === 'diverted') continue;
+    const time = latestTime(check);
+    const next: SelectedFlight = { time };
+    if (check.day && check.day !== date) next.day = check.day;
+    // Updating a flight after dispatch must not rewrite the time a vehicle already left.
+    if (job.time && (job.daily?.completedOn === job.date || (job.type === 'departure' && booked.has(job.key)
+      && job.date + 'T' + (job.daily?.pickup || job.time) <= local))) next.dispatched = { date: job.date, time: job.time };
+    selected[key] = next;
+  }
+  return { ...cache, selected };
 }

@@ -37,6 +37,18 @@ test('unresolved times and unknown airports do not produce joins or returns',()=
   assert.equal(airportPlan(raw,[]).pairs.length,0);
 });
 
+test('a live correction on a booked second flight leads the shared departure and keeps typed pickups',()=>{
+  const d = '2026-12-31', prev = '2026-12-30';
+  const a = 'departure|'+d+'|BA|MS 628', b = 'departure|'+d+'|BA|RJ 819';
+  const lists = {arrival:[], departure:[row('MS 628','06:10',5,'BA',d),row('RJ 819','06:20',2,'BA',d)],transfer:[]};
+  const raw = buildJobs(lists,{},{[b]:'06:25'},[],prev,d,prev,{[b]:{time:'04:20'}});
+  const line = book(raw.find(j=>j.key===a)!);
+  const [j] = dailyJobs(raw,{[a]:{joined:[b]}},[line]);
+  assert.deepEqual([j.key,j.date,j.time,j.flightTimes,j.pax],[a,prev,'22:20',['06:10','04:20'],7]);
+  assert.equal(lineView(line,j,DEFAULT_SETTINGS).time,'22:20');
+  assert.equal(lineView({...line,time:'19:00'},j,DEFAULT_SETTINGS).time,'19:00');
+});
+
 test('luggage is limited to arrivals and departures and fleet covers each threshold',()=>{
   const raw = jobs([row('X','10:00')],[row('Y','10:00')]);
   for (const j of raw) {

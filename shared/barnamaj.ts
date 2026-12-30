@@ -6,6 +6,7 @@
  */
 import { airportVehicle, AMIR, AMMAR_PRICES, NIDA, isBigVehicle, listPrice, type ProgramId, type VehicleId } from './catalog.ts';
 import type { Allocation, Job, JobType, KrbDay, Port, Settings, TourRow } from './types.ts';
+import type { SelectedFlight } from './flights.ts';
 
 export const DEFAULT_SETTINGS: Settings = { prices: AMMAR_PRICES, nida: NIDA, amir: AMIR, daysAhead: 10 };
 
@@ -135,7 +136,7 @@ const uniq = (xs: string[]) => [...new Set(xs.filter(Boolean))];
 const byTour = (a: TourRow, b: TourRow) => a.time.localeCompare(b.time) || a.group.localeCompare(b.group)
   || a.code.localeCompare(b.code) || a.tourId - b.tourId || a.pax - b.pax;
 
-function consolidate(kind: 'arrival' | 'departure', rows: TourRow[], times: Record<string, string>, allocs: Allocation[], today: string): Job[] {
+function consolidate(kind: 'arrival' | 'departure', rows: TourRow[], times: Record<string, string>, allocs: Allocation[], today: string, selected: Record<string, SelectedFlight>): Job[] {
   const map = new Map<string, TourRow[]>();
   for (const r of rows) { // Barnamaj keeps every airport row, whatever NKERP's Transport flag says
     if (r.port === 'SF') continue;
@@ -151,9 +152,11 @@ function consolidate(kind: 'arrival' | 'departure', rows: TourRow[], times: Reco
     const { date, port } = tours[0];
     const flight = normFlight(tours[0].flight);
     const distinct = uniq(tours.map((t) => t.time));
-    const typed = times[key];
+    const live = selected[key], flightDate = live?.day || date;
+    const typed = !live && times[key];
     const noFlight = isNoFlight(flight);
-    const flightTime = typed || (distinct.length === 1 ? distinct[0] : undefined);
+    const desk = times[key] || (distinct.length === 1 ? distinct[0] : undefined);
+    const flightTime = live?.time || desk;
     const needsTime = !flightTime && !noFlight;
     const pax = tours.reduce((s, t) => s + t.pax, 0);
     const type: JobType = kind;
@@ -161,14 +164,15 @@ function consolidate(kind: 'arrival' | 'departure', rows: TourRow[], times: Reco
       key, type, section: 'airport', date, groups: uniq(tours.map((t) => t.group)).join('/'),
       codes: uniq(tours.map((t) => t.code)).join('/'), pax, tours, route: ROUTE[`${kind}:${port}`],
       program: defaultProgram(type, port), vehicle: defaultVehicle(type, pax), port, flight,
-      flightDate: date, flightTime: flightTime ?? (noFlight ? distinct[0] : undefined),
+      flightDate, flightTime: flightTime ?? (noFlight ? distinct[0] : undefined),
       nkerpTimes: distinct.length > 1 ? distinct : undefined, needsTime, timeTyped: Boolean(typed), source: 'NKERP',
     };
-    if (kind === 'arrival') job.time = job.flightTime;
+    if (live?.dispatched) Object.assign(job, live.dispatched);
+    else if (kind === 'arrival') { job.date = flightDate; job.time = job.flightTime; }
     else {
       // Vehicles leave hours before the flight, so an early flight belongs to the evening before. While NKERP's times
       // disagree the hour stays open, and the departure waits on the first day it could still leave.
-      const leaves = (job.flightTime ? [job.flightTime] : distinct).map((t) => shift(date, t, -leadHours(port, date) * 60));
+      const leaves = (job.flightTime ? [job.flightTime] : distinct).map((t) => shift(flightDate, t, -leadHours(port, date) * 60));
       const out = leaves.find((x) => x.date >= today) ?? leaves.at(-1);
       if (out) job.date = out.date;
       if (out && job.flightTime) job.time = out.time;
@@ -237,10 +241,10 @@ function manual(allocs: Allocation[]): Job[] {
   return [...out.values()];
 }
 
-export function buildJobs(lists: Lists, krb: Record<string, KrbDay>, times: Record<string, string>, allocs: Allocation[], from: string, to: string, today = ''): Job[] {
+export function buildJobs(lists: Lists, krb: Record<string, KrbDay>, times: Record<string, string>, allocs: Allocation[], from: string, to: string, today = '', selected: Record<string, SelectedFlight> = {}): Job[] {
   const all = [
-    ...consolidate('arrival', lists.arrival, times, allocs, today),
-    ...consolidate('departure', lists.departure, times, allocs, today),
+    ...consolidate('arrival', lists.arrival, times, allocs, today, selected),
+    ...consolidate('departure', lists.departure, times, allocs, today, selected),
     ...subvenue(lists.transfer),
     ...atraf(krb),
     ...manual(allocs),
