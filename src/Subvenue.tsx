@@ -1,8 +1,9 @@
+import { reviewKey } from '../shared/booking.ts';
 import { useState } from 'react';
 import { listPrice, type DriverId, DRIVERS } from '../shared/catalog.ts';
 import { carried } from '../shared/barnamaj.ts';
 import { openTours, seats } from '../shared/daily.ts';
-import { COASTERS, groupKey, mixedStops, refreshDraft, suggest, sum, type Load, type Part, type Ride } from '../shared/subvenue.ts';
+import { canMuraja, COASTERS, groupKey, mixedStops, refreshDraft, suggest, sum, type Load, type Part, type Ride } from '../shared/subvenue.ts';
 import type { Allocation, BoardState, Job } from '../shared/types.ts';
 import { useT, vName } from './i18n.ts';
 import { Icon } from './icons.tsx';
@@ -14,7 +15,7 @@ function savedPlan(key: string): Ride[] | undefined {
     const rides: Ride[] = JSON.parse(store.get(key) ?? 'null');
     if (Array.isArray(rides) && rides.every(r => (r.vehicle === 'bus' || r.vehicle === 'coaster')
       && typeof r.faiz === 'boolean' && r.faiz === (r.driver === 'faiz') && (!r.faiz || r.vehicle === 'coaster')
-      && DRIVERS.some(d => d.id === r.driver) && Array.isArray(r.tours)
+      && (r.muraja == null || typeof r.muraja === 'boolean') && DRIVERS.some(d => d.id === r.driver) && Array.isArray(r.tours)
       && r.tours.every(p => typeof p.code === 'string' && Number.isSafeInteger(p.pax) && p.pax > 0))) return rides;
   } catch { /* Ignore damaged local drafts. */ }
 }
@@ -42,6 +43,12 @@ export function SubvenuePlan({ job, b, actions, onEdit }: { job: Job; b: BoardSt
   </>;
 }
 
+export function Muraja({ on, change }: { on: boolean; change: (on: boolean) => void }) {
+  const ar = useT().lang === 'ar';
+  return <label className="muraja"><input type="checkbox" role="switch" checked={on} onChange={e => change(e.target.checked)} />
+    {ar ? 'مرجع' : 'Muraja · مرجع'} · {ar ? on ? 'نعم' : 'لا' : on ? 'Yes' : 'No'}</label>;
+}
+
 function Booked({ job, mine, onEdit }: { job: Job; mine: Allocation[]; onEdit: () => void }) {
   const { t, lang } = useT();
   return <section className="plan">
@@ -50,7 +57,7 @@ function Booked({ job, mine, onEdit }: { job: Job; mine: Allocation[]; onEdit: (
       const tours = job.tours.filter(x => a.tours!.includes(x.code)), load = carried(a, tours), room = seats(job, a.vehicle) * a.qty;
       return <article key={a.id} className={cx('ride', a.driver === 'faiz' && 'faiz', load > room && 'over')}>
         <div className="ride-head"><Icon name="check" size={16} /><b>{a.qty > 1 && `${a.qty} × `}{vName(a.vehicle, lang)}</b><span className={cx(load > room && 'warn')}><strong>{load}</strong> / {room}</span></div>
-        <small className="dim">{DRIVERS.find(d => d.id === a.driver)?.[lang]}</small>
+        <small className="dim">{DRIVERS.find(d => d.id === a.driver)?.[lang]}{a.program === 'najafCityReturn' && ' · مرجع'}</small>
         <ul>{tours.map(x => <li key={x.code}><span>{x.group}</span><small dir="ltr">{x.code}</small><b>{carried(a, [x])}{a.split?.[x.code] != null && <small> / {x.pax}</small>}</b></li>)}</ul>
       </article>;
     })}</div>
@@ -103,11 +110,11 @@ function Planner({ tours, booked, job, b, actions, coasters, partly }: {
   const book = async () => {
     const lines = used.map((v): Partial<Allocation> => {
       const split = Object.fromEntries(v.tours.filter(x => x.pax !== job.tours.filter(y => y.code === x.code).reduce((n, y) => n + y.pax, 0)).map(x => [x.code, x.pax]));
-      return { job: job.key, date: job.date, vehicle: v.vehicle, qty: 1, driver: v.driver, program: job.program, price: null, nida: false,
+      return { job: job.key, date: job.date, vehicle: v.vehicle, qty: 1, driver: v.driver, program: v.muraja && canMuraja(v.driver,v.vehicle) ? 'najafCityReturn' : job.program, price: null, nida: false,
         tours: v.tours.map(x => x.code), ...Object.keys(split).length ? { split } : {}, pax: null, autoLoad: false };
     });
     setBusy(true);
-    if (await actions.save(lines)) setEdited();
+    if (await actions.save(lines, { [job.key]: reviewKey(job,b.allocations,b.settings) })) setEdited();
     setBusy(false);
   };
 
@@ -128,7 +135,7 @@ function Planner({ tours, booked, job, b, actions, coasters, partly }: {
       {plan.map((v, i) => {
         const load = sum(v.tours), room = seats(job, v.vehicle), full = load > room;
         const name = v.faiz ? `${say('Faiz coaster', 'كوستر الفيض')} ${++faizNo}` : `${vName(v.vehicle, lang)} ${++count[v.vehicle]}`;
-        const fare = v.faiz ? null : listPrice(b.settings.prices, v.driver, job.program, v.vehicle, job.date);
+        const fare = v.faiz ? null : listPrice(b.settings.prices, v.driver, v.muraja ? 'najafCityReturn' : job.program, v.vehicle, job.date);
         const target = picked && picked.from !== i;
         return <article key={i} className={cx('ride', v.faiz && 'faiz', full && 'over', target && 'target')}>
           <div className="ride-head">
@@ -148,11 +155,12 @@ function Planner({ tours, booked, job, b, actions, coasters, partly }: {
           </div>
           {target && <button type="button" className="btn btn-primary btn-sm" onClick={() => moveTo(i)}>{say('Move here', 'انقل إلى هنا')} · {load + sum(moving)} / {room}</button>}
           {!v.faiz && !target && <label className="ride-driver">
-            <select aria-label={`${t.driver} ${name}`} value={v.driver} onChange={e => setEdited(plan.map((x, k) => k === i ? { ...x, driver: e.target.value as DriverId } : x))}>
+            <select aria-label={`${t.driver} ${name}`} value={v.driver} onChange={e => setEdited(plan.map((x, k) => k === i ? { ...x, driver: e.target.value as DriverId, muraja: false } : x))}>
               {DRIVERS.filter(d => d.id !== 'faiz').map(d => <option key={d.id} value={d.id}>{d[lang]}</option>)}
             </select>
             <small className={cx(fare == null && 'warn')}>{fare == null ? t.priceMissing : `${fmt(fare)} IQD`}</small>
           </label>}
+          {!target && canMuraja(v.driver, v.vehicle) && <Muraja on={!!v.muraja} change={muraja => setEdited(plan.map((x, k) => k === i ? { ...x, muraja } : x))} />}
         </article>;
       })}
     </div>

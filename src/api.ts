@@ -25,8 +25,8 @@ async function call<T>(path: string, body?: unknown): Promise<T> {
 export const api = {
   board: () => call<BoardState>('board'),
   sync: () => call<BoardState>('sync', {}),
-  save: (lines: Partial<Allocation>[]) => call<BoardState>('alloc', { lines }),
-  complete: (key: string, date: string, done: boolean) => call<BoardState>('complete', { key, date, done }),
+  save: (lines: Partial<Allocation>[], review?: Record<string,string>) => call<BoardState>('alloc', { lines, review }),
+  complete: (key: string, date: string, done: boolean, at: string) => call<BoardState>('complete', { key, date, done, at }),
   cancelFlight: (key: string, cancelled: boolean) => call<BoardState>('cancel', { key, cancelled }),
   tours: (codes: string[]) => call<{ rows: FoundTour[]; ziyarat?: ZiyaratRow[] }>(`tours?codes=${encodeURIComponent(codes.join(','))}`),
   flight: (f: DeskFlight) => call<BoardState>('flight', f),

@@ -1,6 +1,11 @@
+import { canSplit } from '../shared/booking.ts';
+import { Split } from './Split.tsx';
+import { flightLegs } from '../shared/flights.ts';
 import { InlineField } from './InlineField.tsx';
+import { Muraja } from './Subvenue.tsx';
+import { canMuraja } from '../shared/subvenue.ts';
 import { airportPlan, airportRun, fleet, oddTime, returnProgram, returnQuantities, type Pair } from '../shared/airport.ts';
-import { jobTime, openTours, remainingSeats, seats } from '../shared/daily.ts';
+import { firstPickup, jobTime, openTours, remainingSeats, seats } from '../shared/daily.ts';
 import { useEffect, useRef, useState } from 'react';
 import { AMIR_AR } from '../shared/accounts.ts';
 import { ampm, carried, defaultNida, lineView, parseClock } from '../shared/barnamaj.ts';
@@ -11,7 +16,7 @@ import { Icon, type IconName } from './icons.tsx';
 import { clock, cx, dayMonth, flightDay, fmt, googleFlightUrl, span, weekday } from './util.ts';
 
 export interface Actions {
-  save: (a: Partial<Allocation>[]) => Promise<boolean>;
+  save: (a: Partial<Allocation>[], review?: Record<string,string>) => Promise<boolean>;
   remove: (id: string) => Promise<boolean>;
   setTime: (key: string, time: string | null) => Promise<boolean>;
   cancelFlight: (key: string, cancelled: boolean) => Promise<boolean>;
@@ -87,7 +92,7 @@ export function JobCard({ job, allocs, settings, selected, onSelect, index = 0, 
     if (booked && !wasBooked.current) { setFresh(true); const h = setTimeout(() => setFresh(false), 900); wasBooked.current = booked; return () => clearTimeout(h); }
     wasBooked.current = booked;
   }, [booked]);
-  const c = clock(jobTime(job));
+  const c = clock(firstPickup(job,mine));
   return (
     <button type="button" onClick={onSelect} aria-pressed={selected}
       className={cx('card', `tone-${TONE[job.type]}`, selected && 'is-sel', job.cancelled && 'is-cancelled', booked && 'is-booked', job.needsTime && 'needs-time', wide && 'wide')}
@@ -106,11 +111,12 @@ export function JobCard({ job, allocs, settings, selected, onSelect, index = 0, 
         {job.type === 'departure' && (job.flightTime || flightDay(job, lang)) && (
           <span className="card-flight"><Icon name="plane" size={12} /> {t.flightAt} {[flightTimes(job), flightDay(job, lang)].filter(Boolean).join(' · ')}</span>
         )}
+        <FlightAlerts job={job} />
         <span className="card-foot">
           {job.needsTime && <span className="flag"><Icon name="alert" size={12} /> {t.needsTime}</span>}
           {job.cancelled ? <span className="flag cancelled"><Icon name="x" size={12} /> {t.cancelled}</span> : mine.length ? (
             <span className="booked-sum">
-              <span className="booked-cars">{mine.map((a) => `${a.qty} × ${vName(a.vehicle, lang)}`).join(', ')}</span>
+              <span className="booked-cars">{mine.map((a) => `${a.qty} × ${vName(a.vehicle, lang)}${job.type === 'departure' && mine.some(l => l.time) ? ' · ' + ampm(a.time || jobTime(job)) : ''}`).join(', ')}</span>
               <small className={cx((short > 0 || missing) && 'warn')}>{short ? '+' + short + ' ' + t.pax : missing ? t.priceMissing : `${fmt(amount)} IQD`}</small>
             </span>
           ) : !job.needsTime && <span className="open-pill"><Icon name="plus" size={13} /> {t.addVehicle}</span>}
@@ -127,9 +133,10 @@ export function JobDetail({ jobs, job, allocs, settings, actions, onClose }: { j
   const { mine, amount, missing, vehicles } = jobMoney(job, allocs, settings);
   const plan = job.section === 'airport' ? airportPlan(jobs,allocs) : undefined;
   const [adding, setAdding] = useState(mine.length === 0 && job.type !== 'kn'); // Najaf runs are planned on the Sub-venue tab
+  const [splitting, setSplitting] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
-  useEffect(() => { setAdding(job.type !== 'kn' && !allocs.some((a) => a.job === job.key)); setEditing(null); }, [job.key]); // eslint-disable-line react-hooks/exhaustive-deps
-  const c = clock(jobTime(job));
+  useEffect(() => { setAdding(job.type !== 'kn' && !allocs.some((a) => a.job === job.key)); setEditing(null); setSplitting(false); }, [job.key]); // eslint-disable-line react-hooks/exhaustive-deps
+  const c = clock(firstPickup(job,mine));
   // Both sides in one save: a vehicle booked on the arrival alone would be a second hire.
   const collect = async ({ out: { booking }, back, vehicle, qty }: Pair) => {
     const { key, date, program } = back.job;
@@ -153,7 +160,8 @@ export function JobDetail({ jobs, job, allocs, settings, actions, onClose }: { j
         <span><small>{t.amount}</small><b className={cx('money-b', missing && 'warn')}>{vehicles ? (missing ? t.priceMissing : fmt(amount)) : '—'}</b></span>
       </div>
       {job.cancelled && <CancelFlight job={job} booked={mine.length > 0} actions={actions} />}
-      <RunLine job={job} />
+      {job.type === 'departure' && mine.some(l=>l.time) ? mine.map(a=>
+        <RunLine key={a.id} job={job} line={a} />) : <RunLine job={job} />}
       {job.type !== 'private' && !job.cancelled && <Pickup job={job} actions={actions} />}
       {job.type === 'departure' && job.flightDate && (
         <p className="detail-note"><Icon name="plane" size={14} /> {job.flight} · {t.flightAt} {[flightTimes(job), `${weekday(job.flightDate, lang)} ${dayMonth(job.flightDate, lang)}`].filter(Boolean).join(' · ')}</p>
@@ -161,8 +169,7 @@ export function JobDetail({ jobs, job, allocs, settings, actions, onClose }: { j
       {job.groups && job.section !== 'atraf' && job.type !== 'private' && <p className="detail-groups">{job.groups}</p>}
 
       {mine.length > 0 && remainingSeats(job,mine)>0 && <p className="detail-note warn">{remainingSeats(job,mine)} {lang==='ar'?'مقعد مطلوب':'more seats needed'}</p>}
-      {job.needsTime && <TimeFix job={job} actions={actions} />}
-      {!job.needsTime && !job.cancelled && job.timeTyped && <TimeFix job={job} actions={actions} compact />}
+      {flightLegs(job).map(l => <FlightTime key={l.key} job={job} leg={l} actions={actions} />)}
 
       {job.type === 'kn' && remainingSeats(job, mine) > 0 && <p className="detail-note"><Icon name="swap" size={14} /> {t.planHint}</p>}
       {!job.cancelled && <div className="detail-sec">
@@ -179,7 +186,10 @@ export function JobDetail({ jobs, job, allocs, settings, actions, onClose }: { j
             {p.out.booking && !p.back.booking && <button type="button" className="btn btn-sm" onClick={() => collect(p)}>{lang === 'ar' ? 'احجزها مرجع' : 'Book as مرجع'}</button>}
           </p>;
         })}
-        <div className="lines">
+        {splitting ? <Split job={job} lines={mine} settings={settings} save={actions.save} close={() => setSplitting(false)} /> : <div className="lines">
+          {canSplit(job,mine) && !editing && <button type="button" className="btn" onClick={() => { setSplitting(true); setAdding(false); }}>
+            <Icon name="swap" size={16} /> {lang==='ar' ? 'فصل الركاب وأوقات السيارات' : 'Separate vehicles & times'}
+          </button>}
           {mine.map((a) => editing === a.id
             ? <LineEditor jobs={jobs} allocs={allocs} key={a.id} job={job} initial={a} settings={settings} actions={actions} onDone={() => setEditing(null)} />
             : <LineSummary key={a.id} a={a} job={job} settings={settings} onEdit={() => { setEditing(a.id); setAdding(false); }} />)}
@@ -188,7 +198,7 @@ export function JobDetail({ jobs, job, allocs, settings, actions, onClose }: { j
             : <button type="button" className="btn btn-add" onClick={() => { setAdding(true); setEditing(null); }}>
                 <Icon name="plus" size={16} /> {mine.length ? t.addAnother : t.addVehicle}
               </button>}
-        </div>
+        </div>}
       </div>}
       {job.tours.length > 0 && (
         <div className="detail-sec">
@@ -215,9 +225,9 @@ export function JobDetail({ jobs, job, allocs, settings, actions, onClose }: { j
 }
 
 /** The run between Karbala and the airport on the desk's drive estimates, with the vehicles where they should be by now. */
-function RunLine({ job }: { job: Job }) {
-  const { t } = useT();
-  const run = airportRun(job);
+function RunLine({ job, line }: { job: Job; line?: Allocation }) {
+  const { t, lang } = useT();
+  const run = airportRun(job,line);
   if (!run) return null;
   const now = Date.now() / 60000 + 180; // Iraq time
   const gone = Math.max(0, Math.min(1, (now - run.from) / run.drive));
@@ -225,6 +235,7 @@ function RunLine({ job }: { job: Job }) {
   const airport = t.ports[job.port!], dep = job.type === 'departure';
   const late = run.spare != null && run.spare < 120;
   return <div className={cx('run', late && 'late')} style={{ ['--gone' as string]: gone }}>
+    {line && <b>{vName(line.vehicle,lang)} · {line.snap?.groups || job.groups}</b>}
     <div className="run-ends"><span><b>{dep ? t.karbala : airport}</b><small>{at(run.from)}</small></span><span><b>{dep ? airport : t.karbala}</b><small>{t.about} {at(run.to)}</small></span></div>
     <div className="run-road" aria-hidden="true"><i /><span><Icon name="bus" size={16} /></span></div>
     <p>{span(run.drive, t)}{run.spare != null && <> · {run.spare >= 0 ? <b>{t.beforeFlight(span(run.spare, t))}</b> : null}</>}{late && <em className="warn"><Icon name="alert" size={14} /> {t.tooLate}</em>}</p>
@@ -256,13 +267,13 @@ function LineSummary({ a, job, settings, onEdit }: { a: Allocation; job: Job; se
       <span className="line-veh"><Icon name="bus" size={16} /> <b>{a.qty} × {vName(a.vehicle, lang)}</b></span>
       <span className="line-drv">{dName(a.driver)}{lang === 'en' && <small> {dNameEn(a.driver)}</small>}</span>
       <span className="line-prog">{pName(a.program, lang)}{!!a.returnQty && (job.type==='departure' ? <> · مرجع {a.returnQty}/{a.qty} · {pName(returnProgram(job),lang)}</> : <> · {lang==='ar'?'مشمول بالمغادرة':'Included in departure'} {a.returnQty}/{a.qty}</>)}</span>
-      {a.tours?.length ? <span className="line-tours">{v.codes} · {v.pax} {t.pax}</span> : null}
+      {a.tours?.length ? <span className="line-tours">{v.groups} · {v.codes} · {v.pax} {t.pax}</span> : null}
       <span className="line-money">
         {v.price == null ? <em className="warn">{t.priceMissing}</em> : <>{fmt(v.amount)}</>}
         {a.nida && v.nidaAmount > 0 && <small> + {t.nida} {fmt(v.nidaAmount)}</small>}
         {v.amirAmount > 0 && <small> + <span lang="ar">{AMIR_AR}</span> ${fmt(v.amirAmount)}</small>}
       </span>
-      {job.type === 'departure' && a.time && <span className="line-note">{t.leaves} <bdi>{ampm(a.time)}</bdi></span>}
+      {job.type === 'departure' && v.time && <span className="line-note">{t.leaves} <bdi>{ampm(v.time)}</bdi></span>}
       {odd && <span className="line-note"><em className="warn"><Icon name="alert" size={14} /> {t.oddTime(ampm(v.time), flightTimes(job), odd === 'early')} {t.oddHelp}</em></span>}
       {a.note && <span className="line-note">{a.note}</span>}
       {a.accountExclusion && <span className="line-note">{lang === 'ar' ? 'خارج الحسابات' : 'Excluded from Accounts'} · {a.accountExclusion}</span>}
@@ -304,10 +315,9 @@ export function LineEditor({ job, initial, settings, actions, onDone, extra, rem
     nida: initial.nida, nidaRate: initial.nidaRate ?? null, amir: !!initial.amir, amirRate: initial.amirRate ?? null,
   }] : null);
   const [prog, setProg] = useState<ProgramId>(initial?.program ?? job.program);
+  const left = !initial && (airport || job.type === 'kn') && allocs?.some(a=>a.job === job.key) ? openTours(job,allocs) : undefined;
   const [tours, setTours] = useState<string[] | null>(() => {
     if (initial) return initial.tours?.length ? initial.tours : null;
-    // a Najaf vehicle added by hand starts with the tours nobody carries yet
-    const left = job.type === 'kn' && allocs?.some(a => a.job === job.key) ? openTours(job, allocs) : undefined;
     return left?.length ? left.map(x => x.code) : null;
   });
   const [pax, setPax] = useState(initial?.autoLoad ? '' : initial?.pax?.toString() ?? '');
@@ -322,15 +332,18 @@ export function LineEditor({ job, initial, settings, actions, onDone, extra, rem
   const [route, setRoute] = useState(initial?.route ?? (isPrivate ? job.route : ''));
   const [timeBad, setTimeBad] = useState(false);
   const codes = [...new Set(job.tours.map(x => x.code).filter(Boolean))];
-  const pickedPax = tours ? carried(initial ?? {}, job.tours.filter(x => tours.includes(x.code))) : (initial?.autoLoad ? initial.pax : remaining) ?? job.pax;
+  const split = initial?.split ?? (left && Object.fromEntries(left.filter(t=>tours?.includes(t.code) && t.pax !== job.tours.find(x=>x.code===t.code)?.pax).map(t=>[t.code,t.pax])));
+  const pickedPax = tours ? carried({split}, job.tours.filter(x => tours.includes(x.code))) : (initial?.autoLoad ? initial.pax : remaining) ?? job.pax;
   const count = typedPax || pax !== '' ? Number(pax) : pickedPax;
   const lines = editedLines ?? (airport && count > 0
     ? fleet(count).map(({vehicle,qty}) => ({...choice(vehicle),qty}))
     : [choice(job.vehicle)]);
+  const hiredCoaster = job.type === 'kn' && lines.length === 1 && canMuraja(lines[0].driver, lines[0].vehicle);
   const lighter = count === 6 ? 'staria' : count >= 10 && count <= 13 ? 'coaster' : null;
   const capacity = lines.reduce((sum,l) => sum + seats(job,l.vehicle) * l.qty, 0);
   const update = (i: number, patch: Partial<Choice>) => setLines(lines.map((l,n) => n === i ? {...l,...patch} : l));
   const toggle = (v: VehicleId) => {
+    if (hiredCoaster && prog === 'najafCityReturn' && (!initial || !canMuraja(lines[0].driver, v))) setProg(job.program);
     const next = choice(v, lines[0]?.driver);
     if (initial) setLines([{...next, noReturn:lines[0].noReturn, qty: lines[0].qty, amir: lines[0].amir}]);
     else if (lines.some(l => l.vehicle === v)) setLines(lines.filter(l => l.vehicle !== v));
@@ -338,7 +351,7 @@ export function LineEditor({ job, initial, settings, actions, onDone, extra, rem
   };
   const preview = lines.map((line,i): Allocation => ({
     ...line, id: initial?.id ?? 'draft-'+i, job: job.key, date: job.date, program: prog,
-    returnFare, createdAt: 0, updatedAt: 0,
+    time: parseClock(time) ?? undefined, returnFare, createdAt: 0, updatedAt: 0,
   }));
   if (airport && returnFare && jobs && allocs) {
     const pending = initial ? allocs.map(a=>a.id===initial.id ? preview[0] : a) : [...allocs,...preview];
@@ -361,7 +374,8 @@ export function LineEditor({ job, initial, settings, actions, onDone, extra, rem
         ...(job.type === 'departure' ? { time: clockTime } : {}),
         ...(isPrivate ? { group: name.trim(), tourText: tourText.trim(), time: clockTime, route: route.trim().toUpperCase() } : {}),
         job: initial?.job ?? job.key, date: initial?.date ?? job.date, ...line, program: prog, ...(airport ? {returnFare} : {}),
-        tours: tours && tours.length < codes.length ? tours : [],
+        tours: tours ?? [], ...(split ? { split } : {}),
+        ...(job.type === 'kn' && initial?.route === 'K-N-K' && prog === 'najafCity' ? { route: job.route } : {}),
         autoLoad: !typedPax && !tours && pax === '',
         pax: typedPax || lines.length > 1 || pax !== '' ? load : null, note: note.trim(),
       };
@@ -383,6 +397,9 @@ export function LineEditor({ job, initial, settings, actions, onDone, extra, rem
         </div>
       )}
       {airport && <strong>{ar ? 'عدد الركاب مع السامان' : 'Passenger limits with full luggage'}</strong>}
+      {job.type === 'departure' && <label className="field"><span>{t.ownTime}</span>
+        <input value={time} onChange={e => { setTime(e.target.value); setTimeBad(false); }} placeholder={t.ownTimePh(ampm(jobTime(job)))} aria-invalid={timeBad} />
+      </label>}
       <fieldset className="f-veh">
         <legend>{initial ? (ar ? 'استبدال السيارة' : 'Replace vehicle') : (ar ? 'اختر سيارة أو أكثر' : 'Select one or more vehicles')}</legend>
         <div className="chips">
@@ -407,6 +424,10 @@ export function LineEditor({ job, initial, settings, actions, onDone, extra, rem
       {airport && !editedLines && lighter && <small>{ar
         ? `استُخدم ${vName(lighter,lang)} سابقاً لهذا العدد. الحد مع السامان ${seats(job,lighter)} ركاب.`
         : `Past orders also used a ${vName(lighter,lang)} for this group size. Its full-luggage limit is ${seats(job,lighter)}.`}</small>}
+      {hiredCoaster && ['najafCity','najafCityReturn'].includes(prog) && <Muraja on={prog === 'najafCityReturn'} change={on => {
+        setProg(on ? 'najafCityReturn' : 'najafCity');
+        update(0, { price: null });
+      }} />}
       {lines.map((l,i) => {
         const listed = listPrice(settings.prices,l.driver,prog,l.vehicle,job.date);
         return <fieldset className="vehicle-choice" key={l.vehicle}>
@@ -416,7 +437,10 @@ export function LineEditor({ job, initial, settings, actions, onDone, extra, rem
               <input type="number" min="1" required value={l.qty || ''} onChange={e=>update(i,{qty:Number(e.target.value)})} />
             </label>
             <label className="field f-drv"><span>{t.driver}</span>
-              <select value={l.driver} onChange={e=>update(i,{...choice(l.vehicle,e.target.value as DriverId),noReturn:l.noReturn,qty:l.qty,amir:l.amir,amirRate:l.amirRate})}>
+              <select value={l.driver} onChange={e=>{
+                if (hiredCoaster && prog === 'najafCityReturn') setProg(job.program);
+                update(i,{...choice(l.vehicle,e.target.value as DriverId),noReturn:l.noReturn,qty:l.qty,amir:l.amir,amirRate:l.amirRate});
+              }}>
                 {DRIVERS.map(d => <option key={d.id} value={d.id}>{d[lang]}</option>)}
               </select>
             </label>
@@ -491,9 +515,6 @@ export function LineEditor({ job, initial, settings, actions, onDone, extra, rem
         </fieldset>
       )}
 
-      {job.type === 'departure' && <label className="field"><span>{t.ownTime}</span>
-        <input value={time} onChange={(e) => { setTime(e.target.value); setTimeBad(false); }} placeholder={t.ownTimePh(ampm(jobTime(job)))} aria-invalid={timeBad} />
-      </label>}
       <label className="field f-note">
         <span>{t.note}</span>
         <input value={note} placeholder={t.notePh} onChange={(e) => setNote(e.target.value)} maxLength={140} />
@@ -541,43 +562,50 @@ function Pickup({ job, actions }: { job: Job; actions: Actions }) {
   );
 }
 
-/* ---------------- a flight time that needs resolving ---------------- */
+type Leg = ReturnType<typeof flightLegs>[number];
 
-export function TimeFix({ job, actions, compact }: { job: Job; actions: Actions; compact?: boolean }) {
-  const { t } = useT();
-  const [val, setVal] = useState(job.timeTyped && job.flightTime ? ampm(job.flightTime) : '');
-  const [bad, setBad] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const when = job.flightDate ?? job.date;
-  const set = async () => {
-    const tm = parseClock(val);
-    if (!tm) { setBad(true); return; }
-    setBusy(true); await actions.setTime(job.key, tm); setBusy(false);
-  };
-  if (compact) {
-    return (
-      <div className="timefix compact">
-        <Icon name="clock" size={15} /> {t.flightAt} {(job.flightTimes ?? [job.flightTime]).map(ampm).join(" / ")} <small>({t.typedTime})</small>
-        <button type="button" className="btn btn-ghost btn-sm" onClick={() => actions.setTime(job.key, null)}>{t.clearTime}</button>
-      </div>
-    );
-  }
-  return (
-    <div className="timefix">
-      <p>
-        <Icon name="alert" size={16} /> {t.needsTimeHelp}
-        {job.nkerpTimes && <> <span className="nk">{t.nkerpTimes}: {job.nkerpTimes.map(ampm).join(' · ')}</span></>}
-      </p>
-      <div className="timefix-act">
-        <a className="btn" href={googleFlightUrl(job.flight ?? '', when)} target="_blank" rel="noreferrer">
-          <Icon name="search" size={16} /> {t.searchGoogle} <span className="dim">{job.flight}</span>
-        </a>
-        <form onSubmit={(e) => { e.preventDefault(); void set(); }} className="timefix-in">
-          <input value={val} onChange={(e) => { setVal(e.target.value); setBad(false); }} placeholder={t.timePh} aria-invalid={bad} aria-label={t.flightAt} />
-          <button type="submit" className="btn btn-primary" disabled={busy || !val}>{t.setTime}</button>
-        </form>
-      </div>
-    </div>
-  );
+export function statusLabel(l: Leg, ar: boolean) {
+  const c = l.check;
+  const state = c?.status && (ar ? { cancelled: 'ملغاة', delayed: 'تأخير', diverted: 'تغيير المسار' }[c.status] : c.status);
+  const label = c?.actual ? (ar ? 'الفعلي' : 'Actual') : c?.estimate ? (ar ? 'المتوقع' : 'Estimated') : (ar ? 'المجدول' : 'Scheduled');
+  return [state, label, ampm(l.latest), c?.day && c.day !== l.date && dayMonth(c.day, ar ? 'ar' : 'en')].filter(Boolean).join(' ');
 }
 
+export function FlightAlerts({ job }: { job: Job }) {
+  const { lang } = useT();
+  return <>{flightLegs(job).filter(l => l.changed).map(l =>
+    <span className="flight-alert" key={l.key}><Icon name="alert" size={13} /> <bdi>{l.flight} · {statusLabel(l, lang === 'ar')}</bdi></span>)}</>;
+}
+
+function FlightTime({ job, leg: l, actions }: { job: Job; leg: Leg; actions: Actions }) {
+  const { t, lang } = useT(), ar = lang === 'ar';
+  const [value, setValue] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  const check = l.check, typed = job.typedLegs?.includes(l.key);
+  const stale = check && !check.actual && Date.now() - check.checked > (check.source.includes('planemapper') ? 65 : 20) * 60000;
+  async function save(time: string | null) {
+    setBusy(true);
+    if (await actions.setTime(l.key, time)) setValue(undefined);
+    setBusy(false);
+  }
+  const lookup = googleFlightUrl(l.flight, l.date);
+  return <div className={cx('timefix flight-check', !l.changed && !job.needsTime && 'compact')}>
+    <strong><bdi>{l.flight}</bdi> · {dayMonth(l.date,lang)} · {t.flightAt} {ampm(l.time) || '—'} {typed && '('+t.typedTime+')'}</strong>
+    {job.needsTime && <span>{t.needsTimeHelp} {job.nkerpTimes?.map(ampm).join(' / ')}</span>}
+    {check ? <>
+      <b>{statusLabel(l,ar)}{(check.actual || check.estimate) && check.scheduled !== l.latest && ' · ' + (ar ? 'المجدول ' : 'Scheduled ') + ampm(check.scheduled)}</b>
+      <small><a href={check.source} target="_blank" rel="noreferrer">{check.source.includes('planemapper') ? 'PlaneMapper' : 'Flight-Status'}</a>
+        {' · '}{stale ? ar ? 'آخر نتيجة قديمة' : 'Stale result' : ar ? 'آخر فحص' : 'Checked'} {new Date(check.checked + 10800000).toISOString().slice(5,16).replace('T',' ')} {ar ? 'بغداد' : 'Iraq'}</small>
+    </> : <small>{ar ? 'لم يتم التحقق من الموعد بعد' : 'No verified update yet'} · <a href={lookup} target="_blank" rel="noreferrer">{t.searchGoogle}</a></small>}
+    <details open={!!job.needsTime}>
+      <summary>{ar ? 'تعديل وقت الرحلة' : 'Edit flight time'}</summary>
+      <form className="timefix-act" onSubmit={e => { e.preventDefault(); if (value) void save(value); }}>
+        <label className="timefix-in"><input type="time" required value={value ?? l.time ?? ''} aria-label={t.flightAt + ' ' + l.flight} onChange={e => setValue(e.target.value)} /></label>
+        <button className="btn btn-sm btn-primary" disabled={busy || !value || value === l.time}>{t.setTime}</button>
+        {typed && <button type="button" className="btn btn-sm" disabled={busy} onClick={() => save(null)}>{t.clearTime}</button>}
+      </form>
+      {check && !stale && check.scheduled !== l.time && !check.status && <button className="btn btn-sm" disabled={busy} onClick={() => setValue(check.scheduled)}>{ar ? 'تعبئة الموعد' : 'Fill schedule'} · {ampm(check.scheduled)}</button>}
+      <small>{ar ? 'تتغير الأوقات التلقائية بعد الحفظ. تبقى أوقات السيارات المكتوبة كما هي.' : 'Saving recalculates automatic pickups. Typed vehicle times stay fixed.'}</small>
+    </details>
+  </div>;
+}

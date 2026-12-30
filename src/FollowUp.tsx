@@ -9,7 +9,7 @@ import { Icon } from './icons.tsx';
 import { clock, cx, span } from './util.ts';
 
 type Row = ReturnType<typeof followUp>['rows'][number];
-type Complete = (key: string, done: boolean) => Promise<boolean>;
+type Complete = (key: string, done: boolean, at: string) => Promise<boolean>;
 
 export function FollowUp({ board, date, sel, select, complete }: { board: BoardState; date: string; sel: string | null; select: (key: string | null) => void; complete: Complete }) {
   const { t, lang } = useT();
@@ -27,7 +27,7 @@ export function FollowUp({ board, date, sel, select, complete }: { board: BoardS
       </header>
       {!rows.length && <p className="lane-empty">{t.nothingSection}</p>}
       {!!rows.length && <i className="follow-bar" aria-hidden="true"><i style={{ transform: `scaleX(${done / rows.length})` }} /></i>}
-      {rows.map(row => <Movement key={row.job.key} row={row} next={row === next} on={sel === row.job.key} now={board.now} select={select} complete={complete} />)}
+      {rows.map(row => <Movement key={row.job.key + row.at} row={row} next={row === next} on={sel === row.job.key} now={board.now} select={select} complete={complete} />)}
     </div>
   </motion.div>;
 }
@@ -38,6 +38,9 @@ function Movement({ row, next, on, now, select, complete }: { row: Row; next: bo
   const ar = lang === 'ar';
   const [busy, setBusy] = useState(false);
   const c = clock(time);
+  const named = lines.length && lines.every(a=>a.tours?.length);
+  const groups = named ? [...new Set(lines.map(a=>a.snap?.groups || a.tours!.join('/')))].join('/') : job.groups;
+  const pax = named ? lines.reduce((n,a)=>n + (a.snap?.pax ?? a.pax ?? 0),0) : job.pax;
   const kind = job.type === 'arrival' ? t.arrival : t.departure;
   const action = done ? (ar ? 'تراجع' : 'Undo') : (ar ? 'تأكيد الإنجاز' : 'Mark done');
   const wait = at ? Math.round((Date.parse(at + ':00Z') - now) / 60000) - 180 : 0; // minutes, on Iraq's clock
@@ -53,7 +56,7 @@ function Movement({ row, next, on, now, select, complete }: { row: Row; next: bo
     <div className="follow-flight">
       <b><Icon name={ICON[job.type]} size={17} /> {kind}</b>
       <button type="button" className="follow-open" onClick={e => { e.stopPropagation(); open(); }}>{jobTitle(job, t)}</button>
-      <small>{job.groups} · {job.pax} {t.pax}</small>
+      <small>{groups} · {pax} {t.pax}</small>
     </div>
     <div className="follow-cars">
       {!lines.length && <span>{t.open}</span>}
@@ -67,7 +70,7 @@ function Movement({ row, next, on, now, select, complete }: { row: Row; next: bo
       onClick={async e => {
         e.stopPropagation();
         setBusy(true);
-        await complete(job.key, !done);
+        await complete(job.key, !done, at);
         setBusy(false);
       }}>
       {done ? <Tick /> : <Icon name="check" size={24} />}

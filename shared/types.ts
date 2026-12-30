@@ -25,6 +25,8 @@ export type Section = 'airport' | 'atraf' | 'subvenue' | 'private';
 
 /** Something that needs vehicles on a day: a consolidated flight, an Atraf, a sub-venue run, a private booking. */
 export interface Job {
+  checks?: Record<string, import("./flights.ts").FlightCheck>;
+  typedLegs?: string[];
   daily?: import('./daily.ts').DailyFields;
   flightTimes?: string[];
   key: string;

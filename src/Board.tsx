@@ -18,7 +18,7 @@ import { cx, fmt } from './util.ts';
 export type Tab = 'today' | 'followup' | 'program' | 'airport' | 'departures' | 'atraf' | 'subvenue' | 'private' | 'accounts' | 'faiz';
 export const NEW_PRIVATE = 'new:private';
 export const NEW_MUSAYYAB = 'new:musayyab';
-export const NEW_FLIGHT = { arrival: 'new:arrival', departure: 'new:departure' };
+export const NEW_FLIGHT = { arrival: 'new:arrival', departure: 'new:departure', transfer: 'new:transfer' };
 
 const byTime = (a: Job, b: Job) => Number(!!a.cancelled) - Number(!!b.cancelled) || inOrder(a, b);
 export const dayJobs = (b: BoardState, date: string) => b.jobs.filter((j) => j.date === date);
@@ -88,7 +88,7 @@ function ToursTable({ job }: { job: Job }) {
 }
 
 export function BoardView({ tab, b, date, sel, onSelect, actions }: { actions: Actions; tab: Tab; b: BoardState; date: string; sel: string | null; onSelect: (k: string | null) => void }) {
-  const { t } = useT();
+  const { t, lang } = useT();
   const jobs = dayJobs(b, date).sort(byTime);
   const of = (...types: string[]) => jobs.filter((j) => types.includes(j.type));
   const upcoming = (type: string) => b.jobs.filter((j) => j.type === type && j.date > date).sort((x, y) => x.date.localeCompare(y.date) || byTime(x, y)).slice(0, 12);
@@ -112,7 +112,9 @@ export function BoardView({ tab, b, date, sel, onSelect, actions }: { actions: A
   } else if (tab === 'subvenue') {
     const kn = of('kn');
     lanes = [
-      { id: 'kn', title: t.kn, icon: 'swap', tone: 'sub', list: 'transfer', jobs: kn, extra: <p className="inbound">{t.nk} <b>{b.nkerp?.[date]?.transfer?.inboundTransport ?? '—'}</b> {t.withTransport}</p>, after: kn[0] && <SubvenuePlan job={kn[0]} b={b} actions={actions} onEdit={() => onSelect(kn[0].key)} /> },
+      { id: 'kn', title: t.kn, icon: 'swap', tone: 'sub', list: 'transfer', jobs: kn, extra: <>
+        <button className="btn btn-add" type="button" onClick={() => onSelect(NEW_FLIGHT.transfer)}><Icon name="plus" size={16} /> {lang === 'ar' ? 'إضافة أو نقل مجموعة' : 'Add or move a tour'}</button>
+        <p className="inbound">{t.nk} <b>{b.nkerp?.[date]?.transfer?.inboundTransport ?? '—'}</b> {t.withTransport}</p></>, after: kn[0] && <SubvenuePlan job={kn[0]} b={b} actions={actions} onEdit={() => onSelect(kn[0].key)} /> },
       { id: 'next', title: `${t.kn} · ${t.comingDays}`, icon: 'day', tone: 'sub', jobs: upcoming('kn'), wide: true, dated: true, empty: t.nothingComing },
     ];
   } else if (tab === 'private') {
@@ -148,8 +150,8 @@ export function Inspector({ tab, b, date, sel, onSelect, actions, flash }: {
       </button>}
     </div>;
   }
-  if (sel === NEW_FLIGHT.arrival || sel === NEW_FLIGHT.departure) {
-    return <div className="insp-in" key={`${sel}-${date}`}><AddFlight type={sel === NEW_FLIGHT.arrival ? 'arrival' : 'departure'} b={b} date={date} actions={actions} onClose={() => onSelect(null)} /></div>;
+  if (sel === NEW_FLIGHT.arrival || sel === NEW_FLIGHT.departure || sel === NEW_FLIGHT.transfer) {
+    return <div className="insp-in" key={`${sel}-${date}`}><AddFlight type={sel === NEW_FLIGHT.transfer ? 'transfer' : sel === NEW_FLIGHT.arrival ? 'arrival' : 'departure'} b={b} date={date} actions={actions} onClose={() => onSelect(null)} /></div>;
   }
   if (sel === NEW_MUSAYYAB || sel === NEW_PRIVATE || (tab === 'private' && !sel)) {
     const musayyab = sel === NEW_MUSAYYAB;

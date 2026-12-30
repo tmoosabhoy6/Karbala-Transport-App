@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { DailyFields } from '../shared/daily.ts';
 import { departureCards, LOCATIONS, type DepartureCard } from '../shared/departures.ts';
 import type { BoardState } from '../shared/types.ts';
@@ -33,7 +33,9 @@ function AirportImages({ board, date, select, save, flash }: Props) {
   const { t, lang } = useT();
   const ar = lang === 'ar';
   const { cards, left, odd } = departureCards(date, board.jobs, board.allocations, board.settings, board.today);
-  const content = JSON.stringify(cards); // the board reloads every 20 seconds: redraw only when a card changed
+  const [picked, setPicked] = useState<string[]>([]);
+  const stale = picked.some(k => !cards.some(c => c.key === k));
+  const content = JSON.stringify(stale ? [] : picked.length ? cards.filter(c => picked.includes(c.key)) : cards);
   const [images, setImages] = useState<{ content: string; list: { file: File; url: string }[] }>();
   useEffect(() => {
     let current = true, urls: string[] = [];
@@ -54,7 +56,7 @@ function AirportImages({ board, date, select, save, flash }: Props) {
   // an image of older bookings is never offered while the new one is drawn
   const list = images?.content === content ? images.list : [];
   const files = list.map(x => x.file);
-  const canShare = useMemo(() => files.length > 0 && Boolean(navigator.canShare?.({ files })), [images]);
+  const canShare = files.length > 0 && Boolean(navigator.canShare?.({ files }));
   const share = () => navigator.share({ files }).catch((e: Error) => { if (e.name !== 'AbortError') flash(e.message, true); });
   const copy = async (file: File) => { // one at a time: the clipboard holds a single picture
     try { await navigator.clipboard.write([new ClipboardItem({ [file.type]: file })]); flash(t.copied); }
@@ -71,6 +73,14 @@ function AirportImages({ board, date, select, save, flash }: Props) {
       {list.map((x, i) => <button className="btn btn-primary" key={x.url} onClick={() => copy(x.file)}>
         <Icon name="copy" size={16} /> {ar ? 'نسخ الصورة' : 'Copy image'}{list.length > 1 && ` ${i + 1}`}</button>)}
     </div>
+    {cards.length > 1 || picked.length ? <div className="chips card-filter" role="group" aria-label={t.tabs.departures}>
+      <button className={cx('chip', !picked.length && 'on')} aria-pressed={!picked.length} onClick={() => setPicked([])}>{ar ? 'الكل' : 'All departures'}</button>
+      {cards.map(c => <button key={c.key} className={cx('chip', picked.includes(c.key) && 'on')} aria-pressed={picked.includes(c.key)}
+        onClick={() => setPicked(p => p.includes(c.key) ? p.filter(k => k !== c.key) : [...p, c.key])}>
+        <bdi>{c.flight || t.noFlight} · {c.time} · {c.vehicle} · {names(c.groups)}</bdi>
+      </button>)}
+      {stale && <strong className="warn">{ar ? 'تغيّرت المغادرات. أعد الاختيار.' : 'Departures changed. Check your selection.'}</strong>}
+    </div> : null}
     <OddTimes odd={odd} title={ar ? 'الوقت يبدو خاطئاً، وليست في الصورة:' : 'The time looks wrong, so not in the image:'} select={select} />
     {left.length > 0 && <div className="notice warn" role="status">
       <Icon name="alert" />

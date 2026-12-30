@@ -961,3 +961,37 @@ body { background: var(--ground); }
 .add-tour > label:first-child:not(.field) { display: flex; gap: 10px; align-items: center; align-self: center; cursor: pointer; }
 .add-tour small { display: block; color: var(--ink-3); }
 .add-tour input:not([type=checkbox]) { width: 100%; }
+
+/* Airport checks and the day's vehicle order */
+.desk-tools { display:flex; flex:none; gap:12px; align-items:center; padding:8px 20px; overflow:auto; background:var(--surface); border-bottom:1px solid var(--line); }
+.desk-tools > button { flex:none; white-space:nowrap; }
+.desk-tools small, .flight-check small, .book-row small { color:var(--ink-2); }
+.flight-alert { display:flex; align-items:center; gap:6px; padding:5px 9px; border-radius:9px; background:var(--warn-soft); color:#784500; font-size:13px; font-weight:600; }
+.card .flight-alert { margin-block-start:6px; }
+.timefix.flight-check { display:grid; gap:6px; padding:12px; font-size:13px; }
+.flight-check summary, .flight-check a { color:var(--maroon); font-weight:600; cursor:pointer; }
+.flight-check form { margin:8px 0; }
+.flight-check small, .daily-car { display:block; }
+.book-row, .book-row label, .split-tour, .split-tour label, .muraja, .change-copy { display:flex; gap:9px; align-items:center; }
+.book-row, .split-tour, .change-copy { justify-content:space-between; }
+.book-row { padding-block-end:14px; border-bottom:1px solid var(--line); font-size:14px; }
+.book-row label, .split-tour label { min-width:0; flex:1; cursor:pointer; overflow-wrap:anywhere; }
+.book-row label span { display:grid; gap:4px; }
+.book-row input, .split-tour input[type=checkbox] { flex:none; width:19px; height:19px; accent-color:var(--maroon); }
+.split-tour { font-size:13px; }
+.split-tour input[type=number] { width:65px; padding:8px 6px; border:1px solid var(--line-2); border-radius:8px; }
+.split-form .vehicle-choice .warn { color:var(--warn); }
+.muraja { cursor:pointer; padding:8px; font-size:13px; font-weight:600; color:var(--maroon); background:var(--maroon-tint); border-radius:8px; }
+.muraja input { appearance:none; width:36px; height:21px; border-radius:16px; background:var(--ink-3); padding:3px; margin:0; cursor:pointer; }
+.muraja input::before { content:''; display:block; width:15px; height:15px; border-radius:50%; background:#fff; }
+.muraja input:checked { background:var(--maroon); }
+.muraja input:checked::before { margin-inline-start:auto; }
+.card-filter { margin:0 0 16px; }
+.card-filter .chip { height:auto; white-space:normal; text-align:start; }
+.change-copy { margin-top:8px; }
+@media print { .desk-tools, .flight-alert, .card-filter { display:none; } }
+
+.flight-row { display:grid; gap:5px; padding:13px; border:1px solid var(--line); background:var(--surface); border-radius:var(--r-md); text-align:start; cursor:pointer; }
+.flight-row.diff { background:var(--warn-soft); border-color:#ebd0a4; }
+.flight-row:hover { border-color:var(--maroon); }
+.flight-row small { color:var(--ink-2); }

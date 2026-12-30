@@ -2,8 +2,10 @@ import { AnimatePresence, motion, MotionConfig } from 'motion/react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { orderChanges, whatsapp } from '../shared/accounts.ts';
 import { addDays, ampm } from '../shared/barnamaj.ts';
-import { byTime, dispatchPax, jobTime, overnight } from '../shared/daily.ts';
+import { byTime, dispatchPax, firstPickup, jobTime, overnight } from '../shared/daily.ts';
 import type { Allocation, BoardState, Job, SyncEvent } from '../shared/types.ts';
+import { BookAll } from './BookAll.tsx';
+import { flightAlert, flightLegs } from '../shared/flights.ts';
 import { Accounts } from './Accounts.tsx';
 import { api, onNewBuild } from './api.ts';
 import logoWhite from './assets/logo-white.png';
@@ -15,9 +17,9 @@ import { FollowUp } from './FollowUp.tsx';
 import { petals, Ticker } from './fx.tsx';
 import { LangCtx, STRINGS, useT, type Lang, type T } from './i18n.ts';
 import { Icon, type IconName } from './icons.tsx';
-import { TONE, type Actions } from './Job.tsx';
+import { statusLabel, TONE, type Actions } from './Job.tsx';
 import { transition, useIndicator } from './motion.ts';
-import { Band, LogPanel, PricesPanel, WhatsAppPanel } from './Panels.tsx';
+import { Band, LogPanel, PricesPanel, Sheet, WhatsAppPanel } from './Panels.tsx';
 import { Program } from './Program.tsx';
 import { Search } from './Search.tsx';
 import { cx, dayMonth, relDay, store, weekday } from './util.ts';
@@ -55,7 +57,7 @@ export default function App() {
   }, []);
   const [{ tab, date, sel }, setPlace] = useState(readHash);
   const [dir, setDir] = useState('none'); // which way the day last moved
-  const [panel, setPanel] = useState<'wa' | 'prices' | 'log' | 'search' | null>(null);
+  const [panel, setPanel] = useState<'wa' | 'book' | 'prices' | 'log' | 'search' | null>(null);
   const [toast, setToast] = useState<{ text: string; bad?: boolean; n: number; act?: { label: string; run: () => void } } | null>(null);
   const latest = useRef(board);
   latest.current = board;
@@ -142,23 +144,27 @@ export default function App() {
   }, [lang, flash, showBoard, load]);
 
   const actions: Actions = useMemo(() => ({
-    save: (a: Partial<Allocation>[]) => run(api.save(a)),
+    save: (a, review) => run(api.save(a, review)),
     remove: async (id: string) => {
       let was = latest.current?.allocations.find(a => a.id === id);
       const ok = await run(api.remove(id).then(({ removed, ...next }) => { was = removed ?? was; return next; }));
       if (ok && was) flash(STRINGS[lang].removed, false, { label: STRINGS[lang].undo, run: () => { setToast(null); void run(api.save([{ ...was, id: undefined }])); } });
       return ok;
     },
-    setTime: (key: string, time: string | null) => run(api.time(key, time)),
+    setTime: (key, time) => run(api.time(key, time).then(next => {
+      const job = next.jobs.find(j => j.key === key || j.daily?.joined?.includes(key));
+      if (job) setPlace(p => p.sel ? { ...p, date: job.date === next.today ? undefined : job.date, sel: job.key } : p);
+      return next;
+    })),
     cancelFlight: (key: string, cancelled: boolean) => run(api.cancelFlight(key, cancelled)),
     addFlight: (f) => run(api.flight(f).then((next) => {
-      const is = (key: string) => key.startsWith(`${f.type}|${f.date}|${f.port}|`) && key.replace(/\s/g, '').endsWith(`|${f.flight.replace(/\s/g, '').toUpperCase()}`);
+      const is = (key: string) => f.type === 'transfer' ? key === 'kn|' + f.date : key.startsWith(`${f.type}|${f.date}|${f.port}|`) && key.replace(/\s/g, '').endsWith(`|${f.flight.replace(/\s/g, '').toUpperCase()}`);
       const job = next.jobs.find((j) => is(j.key) || j.daily?.joined?.some(is));
       if (job) setPlace((p) => ({ ...p, date: job.date === next.today ? undefined : job.date, sel: job.key }));
       return next;
     })),
     undoFlight: (move) => run(api.undoFlight(move)),
-    sent: (o) => { api.sent(o).then(showBoard, () => { /* the order itself is not affected */ }); },
+    sent: (o) => { api.sent(o).then(showBoard, e => flash(STRINGS[lang].errorSave + e.message, true)); },
     setPickup: (key: string, time: string) => run(api.daily(key, { pickup: time })),
   }), [run, flash, lang, showBoard]);
 
@@ -194,10 +200,11 @@ export default function App() {
           {board && day && !dayless && (
             <>
               <Hero tracking={tab === 'followup'} board={board} date={day} dir={dir} onPick={setDate} onOrder={() => setPanel('wa')} sel={sel} onSelect={setSel} />
+              {(tab === 'today' || tab === 'airport') && <DeskTools board={board} date={day} book={() => setPanel('book')} open={openJob} />}
               {(tab === 'today' || tab === 'atraf') && <SheetCheck board={board} date={day} />}
               <div className={cx('work', plain && 'daily-work', `dir-${dir}`)}>
                 <div className="board-wrap" key={tab}>
-                  {tab === 'followup' ? <FollowUp key={day} board={board} date={day} sel={sel} select={setSel} complete={(key, done) => run(api.complete(key, day, done))} /> :
+                  {tab === 'followup' ? <FollowUp key={day} board={board} date={day} sel={sel} select={setSel} complete={(key, done, at) => run(api.complete(key, day, done, at))} /> :
                     tab === 'airport' ? <Daily key={day} board={board} date={day} sel={sel} select={setSel} save={(key, patch) => run(api.daily(key, patch))} /> :
                     tab === 'departures' ? <Departures key={day} board={board} date={day} select={setSel} flash={flash} save={(key, patch) => run(api.daily(key, patch))} /> :
                     <BoardView tab={tab} b={board} date={day} sel={sel} onSelect={setSel} actions={actions} />}
@@ -218,6 +225,8 @@ export default function App() {
         </div>
 
         <AnimatePresence>
+          {board && day && panel === 'book' && <BookAll key={'book'+day} board={board} date={day} save={actions.save}
+            close={()=>setPanel(null)} open={j=>{ setPanel(null); openJob(j); }} />}
           {board && day && panel === 'wa' && <WhatsAppPanel key="wa" board={board} date={day} onClose={() => setPanel(null)} flash={flash} save={(o) => run(api.order(o))}
             sent={actions.sent} />}
           {board && panel === 'prices' && <PricesPanel key="prices" board={board} onClose={() => setPanel(null)} save={(s) => run(api.settings(s))} />}
@@ -385,7 +394,7 @@ function Hero({ tracking, board, date, dir, onPick, onOrder, sel, onSelect }: {
         <div className="strip" aria-label={t.tabs.today} role="group" ref={strip} key={date}>
           {jobs.map((j, i) => {
             const st = j.needsTime ? 'time' : isOpen(j, board) ? 'open' : 'done';
-            const label = `${ampm(jobTime(j)) || '—'} · ${j.flight ?? t[j.type as 'atrafK'] ?? j.groups} · ${j.pax} ${t.pax} · ${st === 'time' ? t.needsTime : st === 'open' ? t.open : t.booked}`;
+            const label = `${ampm(firstPickup(j,board.allocations)) || '—'} · ${j.flight ?? t[j.type as 'atrafK'] ?? j.groups} · ${j.pax} ${t.pax} · ${st === 'time' ? t.needsTime : st === 'open' ? t.open : t.booked}`;
             return (
               <button key={j.key} type="button" className={cx('seg-j', st, `tone-${TONE[j.type]}`, sel === j.key && 'sel', i === next && 'now')}
                 style={{ ['--i' as string]: i, flexGrow: Math.max(1, Math.sqrt(j.pax)) }} onClick={() => onSelect(sel === j.key ? null : j.key)} title={label} aria-label={label}>
@@ -454,4 +463,31 @@ function Skeleton() {
       <div className="sk-lanes">{Array.from({ length: 3 }, (_, i) => <div key={i} className="sk sk-lane" style={{ animationDelay: `${i * 120}ms` }} />)}</div>
     </div>
   );
+}
+
+function DeskTools({ board, date, book, open }: { board: BoardState; date: string; book: () => void; open: (j: Job) => void }) {
+  const { lang } = useT(), ar = lang === 'ar';
+  const [show, setShow] = useState(false);
+  const flights = dayJobs(board,date).filter(j=>j.section === 'airport' && !j.cancelled);
+  const alerts = board.jobs.filter(j=>flightAlert(j) && (j.date === date || (date === board.today && j.date === addDays(date,1))));
+  const legs = flights.flatMap(job=>flightLegs(job).map(l=>({...l,job})));
+  const title = ar ? 'مواعيد الرحلات' : 'Flight checks';
+  if (!flights.length && !alerts.length) return null;
+  return <div className="desk-tools">
+    {date >= board.today && !!flights.length && <button className="btn btn-primary btn-sm" onClick={book}>
+      <Icon name="check" size={15} /> {ar ? 'حجز الكل' : 'Book all'}</button>}
+    {legs.length > 0 && <button className="btn btn-sm" onClick={()=>setShow(true)}><Icon name="plane" size={15} /> {title} · {legs.filter(l=>l.check).length}/{legs.length}</button>}
+    {show && <Sheet title={title + ' · ' + dayMonth(date,lang)} onClose={()=>setShow(false)}>
+      <p className="help">{ar ? 'الوقت المحلي للعراق. راجع التغييرات قبل إرسال الطلب. مواعيد السيارات تبقى كما هي.' :
+        'Iraq time. Review differences before sending the order. Flight checks leave your bookings in place.'}</p>
+      {legs.map(l=><button key={l.key} className={cx('flight-row', l.changed && 'diff')} onClick={()=>{setShow(false);open(l.job);}}>
+        <strong><bdi>{l.flight}</bdi> · {l.type === 'arrival' ? ar ? 'وصول' : 'Arrival' : ar ? 'مغادرة' : 'Departure'} · {dayMonth(l.date,lang)}</strong>
+        <span>{ar?'المكتب':'Desk'} {ampm(l.time) || '—'} · {l.check ? statusLabel(l,ar) : ar?'غير مؤكد':'Unverified'}</span>
+        {l.check && <small>{l.check.source.includes('planemapper')?'PlaneMapper':'Flight-Status'} · {ar?'آخر فحص':'Checked'} {new Date(l.check.checked + 10800000).toISOString().slice(5,16).replace('T',' ')}</small>}
+      </button>)}
+    </Sheet>}
+    {alerts.map(j => <button className="btn btn-sm flight-alert" key={j.key} onClick={()=>open(j)}>
+      <Icon name="alert" size={14} /> {flightLegs(j).filter(l=>l.changed).map(l=>l.flight+' · '+dayMonth(l.date,lang)+' · '+statusLabel(l,ar)).join(' / ')}
+    </button>)}
+  </div>;
 }

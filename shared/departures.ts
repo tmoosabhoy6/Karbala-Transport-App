@@ -1,3 +1,4 @@
+import { openTours } from './daily.ts';
 import { orderClock } from './accounts.ts';
 import { airportPlan, oddTimes } from './airport.ts';
 import { addDays, isNoFlight, lineView } from './barnamaj.ts';
@@ -61,10 +62,10 @@ export function departureCards(date: string, jobs: Job[], allocs: Allocation[], 
     const tonight = date === today && Boolean(v.time) && (next || v.time! >= '18:00');
     const day = next ? addDays(date, 1) : '';
     const time = v.time ? orderClock(v.time, 'en', exact) + (tonight ? ' TONIGHT' : day && ` (${day.slice(8)}/${day.slice(5, 7)})`) : 'TO CONFIRM';
-    const key = [a.job, time, ...[...a.tours ?? []].sort()].join('|');
+    const key = [a.job, time, ...[...a.tours ?? []].sort(), ...(Object.keys(a.split ?? {}).length ? [a.id] : [])].join('|');
     let c = cards.get(key);
     if (!c) {
-      const tours = job?.tours.filter(t => !a.tours?.length || a.tours.includes(t.code));
+      const tours = job?.tours.filter(t => !a.tours?.length || a.tours.includes(t.code)).map(t => ({ ...t, pax: a.split?.[t.code] ?? t.pax }));
       c = { at: v.time ? (next ? 1 : 0) + v.time : '9', vehicles: new Map(), card: {
         key, flight: flightLabel(job?.flight ?? number), port: port as Port, vehicle: '', time, ...flight(job),
         location: job?.daily?.location ?? '',
@@ -76,7 +77,7 @@ export function departureCards(date: string, jobs: Job[], allocs: Allocation[], 
   }
   const left = jobs.filter(j => j.type === 'departure' && j.date === date && !j.cancelled).flatMap(j => {
     const lines = hired.filter(a => a.job === j.key);
-    const tours = j.tours.filter(t => !lines.some(a => !a.tours?.length || a.tours.includes(t.code)));
+    const tours = openTours(j, lines) ?? [];
     return tours.length ? [{ key: j.key, flight: flightLabel(j.flight), groups: sumGroups(tours) }] : [];
   });
   return {

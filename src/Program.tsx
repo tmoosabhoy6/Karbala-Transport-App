@@ -1,3 +1,4 @@
+import { jobTime } from '../shared/daily.ts';
 import { useEffect, useState } from 'react';
 import { ampm, isNoFlight, tourCode } from '../shared/barnamaj.ts';
 import { tourProgram, type FoundTour, type Step, type ZiyaratRow } from '../shared/program.ts';
@@ -62,13 +63,13 @@ function Row({ s, board, open }: { s: Step; board: BoardState; open: (j: Job) =>
     <div className="follow-flight">
       <b><Icon name={ICON[s.type]} size={17} /> {t[s.type]}</b>
       {s.port && <span><bdi>{isNoFlight(s.flight!) ? t.noFlight : s.flight}</bdi> · {t.ports[s.port]}</span>}
-      {s.leaves && <small>{t.leaves} {s.leaves.date !== s.date && day(s.leaves.date)} <bdi dir="ltr">{ampm(s.leaves.time)}</bdi></small>}
+      {s.leaves && s.lines.length <= 1 && <small>{t.leaves} {s.leaves.date !== s.date && day(s.leaves.date)} <bdi dir="ltr">{ampm(s.leaves.time)}</bdi></small>}
       <small>{s.pax} {t.pax}{!s.transport && ` · ${t.noTransport}`}{job?.needsTime && ` · ${t.needsTime}`}</small>
     </div>
     <div className="follow-cars">
       {s.cancelled ? <span>{t.cancelled}</span> : job && !s.lines.length && job.date >= board.today && <span>{t.open}</span>}
       {s.lines.map(a => <div key={a.id}>
-        <b>{a.qty > 1 && `${a.qty} × `}{vName(a.vehicle, lang)}</b>
+        <b>{a.qty > 1 && `${a.qty} × `}{vName(a.vehicle, lang)}{s.leaves && s.lines.length > 1 && job && ' · '+ampm(a.time || jobTime(job))}</b>
         <span>{dName(a.driver)}{lang === 'en' && ` · ${dNameEn(a.driver)}`}</span>
       </div>)}
     </div>

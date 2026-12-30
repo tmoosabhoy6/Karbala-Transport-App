@@ -6,6 +6,7 @@ import { LUGGAGE, vehicle } from './catalog.ts';
 
 export interface DailyFields {
   cancelled?: boolean; // the flight is cancelled
+  completedPickups?: string[];
   completedOn?: string; // dispatch day, so a departure moved to another day reopens
   accommodation?: string;
   tags?: string;
@@ -26,6 +27,13 @@ export const jobTime = (j: Job) => j.type === 'arrival' ? j.time : j.daily?.pick
 /** A 23:10 departure with a typed 00:00 pickup leaves after midnight. */
 export const overnight = (j: Job, time = jobTime(j)) =>
   Boolean(j.type === 'departure' && time && time < '06:00' && j.time && j.time >= '18:00');
+export function firstPickup(job: Job, lines: Allocation[]) {
+  const fallback = jobTime(job);
+  if (job.type !== 'departure') return fallback;
+  const times = lines.filter(a => a.job === job.key).map(a=>a.time || fallback).filter((t): t is string => !!t);
+  return times.sort((a,b)=>Number(overnight(job,a))-Number(overnight(job,b)) || a.localeCompare(b))[0] ?? fallback;
+}
+
 /** The other way round: a 00:10 departure with a typed 23:30 pickup leaves the evening before, and dailyJobs puts it on that day. */
 const eveningBefore = (j: Job) =>
   Boolean(j.type === 'departure' && j.daily?.pickup && j.daily.pickup >= '18:00' && j.time && j.time < '06:00');
@@ -103,7 +111,7 @@ export const seats = (job: Job, id: VehicleId) =>
   job.type === 'arrival' || job.type === 'departure' ? (job.date < '2026-12-31' && OLD_LUGGAGE[id]) || LUGGAGE[id] :
   job.type === 'kn' && id === 'bus' && job.date >= '2026-12-29' ? BUS : vehicle(id).seats;
 
-/** The people of each Karbala → Najaf tour that no vehicle carries yet, or nothing when a booking does not name its tours. */
+/** The people of each tour that no vehicle carries yet, or nothing when a booking does not name its tours. */
 export function openTours(job: Job, lines: Allocation[]): TourRow[] | undefined {
   const mine = lines.filter(a => a.job === job.key);
   if (mine.some(a => !a.tours?.length)) return;
@@ -115,7 +123,7 @@ export function openTours(job: Job, lines: Allocation[]): TourRow[] | undefined 
 
 export function remainingSeats(job: Job, lines: Allocation[]) {
   if (job.cancelled) return 0;
-  const open = job.type === 'kn' && openTours(job, lines);
+  const open = (job.type === 'kn' || job.section === 'airport') && openTours(job, lines);
   if (open) {
     const most = lines.filter(l=>l.job===job.key).reduce((n,l)=>n+seats(job,l.vehicle)*l.qty,0);
     return Math.max(open.reduce((n,t)=>n+t.pax,0), job.pax-most);

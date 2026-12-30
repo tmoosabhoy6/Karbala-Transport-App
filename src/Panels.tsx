@@ -35,7 +35,7 @@ export function Band({ className, height = 22, dark, drift }: { className?: stri
 
 /* ---------------- a side sheet ---------------- */
 
-function Sheet({ title, onClose, children, wide }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
+export function Sheet({ title, onClose, children, wide }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
   const { t, lang } = useT();
   const ref = useRef<HTMLDivElement>(null);
   const drag = useDragControls();
@@ -118,14 +118,15 @@ export function WhatsAppPanel({ board, date, onClose, flash, save, sent }: { boa
         </div>
       </div>
       {messages.map(({ to, light, generated, edit, last }) => <OrderText key={`${date}|${msgLang}|${to}`} title={light ? t.orderLight : undefined}
-        generated={generated} edit={edit} last={last} sent={(text) => sent({ date, lang: msgLang, only: to, text })}
+        date={date} generated={generated} edit={edit} last={last} sent={(text) => sent({ date, lang: msgLang, only: to, text })}
         rtl={msgLang === 'ar'} flash={flash} save={(text) => save({ date, lang: msgLang, only: to, text, base: generated })} />)}
     </Sheet>
   );
 }
 
 /** The message, editable. What the desk types is saved for that day, language and driver until it is rebuilt from the bookings. */
-function OrderText({ title, generated, edit, last, rtl, flash, save, sent }: {
+function OrderText({ date, title, generated, edit, last, rtl, flash, save, sent }: {
+  date: string;
   title?: string; generated: string; edit?: OrderEdit; last?: OrderSent; rtl: boolean; flash: (s: string, bad?: boolean) => void; sent: (text: string) => void; save: (text: string | null) => Promise<boolean>;
 }) {
   const { t } = useT();
@@ -149,6 +150,9 @@ function OrderText({ title, generated, edit, last, rtl, flash, save, sent }: {
   const reset = async () => { if (!edit || await save(null)) { setDirty(false); setText(generated); } };
   const edited = dirty ? text !== generated : !!edit;
   const since = last && orderChanges(last.text, text), changed = !!since && since.added.length + since.removed.length > 0;
+  const changes = since && [`*${rtl ? 'تعديل' : 'Changes'}*    ${date.split('-').reverse().join('/')}`,
+    ...(since.removed.length ? [rtl ? '*إلغاء*' : '*Cancel*', ...since.removed] : []),
+    ...(since.added.length ? [rtl ? '*إضافة*' : '*Add*', ...since.added] : [])].join('\n\n');
   return (
     <section className="wa-msg">
       {title && <h3>{title}</h3>}
@@ -156,6 +160,7 @@ function OrderText({ title, generated, edit, last, rtl, flash, save, sent }: {
         <p><Icon name={changed ? 'alert' : 'check'} size={16} /> {changed ? <b>{t.orderChanged}</b> : t.orderSentAt(new Date(last.at + 3 * 3600_000).toISOString().slice(11, 16))}</p>
         {changed && ([['added', t.orderAdded], ['removed', t.orderGone]] as const).map(([k, title]) => since[k].length > 0 && <div key={k} className={k}>
           <small>{title}</small><ul>{since[k].map((line, i) => <li key={i} dir={rtl ? 'rtl' : 'ltr'}>{line}</li>)}</ul></div>)}
+        {changed && changes && <div className="change-copy">{rtl ? 'التعديلات فقط' : 'Changes only'} <CopyButton text={changes} flash={flash} /></div>}
       </div>}
       <div className="wa-bubble" dir={rtl ? 'rtl' : 'ltr'}>
         <textarea className="wa-text" aria-label={title ?? t.whatsapp} value={text} rows={Math.min(28, text.split('\n').length + 1)}
@@ -168,6 +173,7 @@ function OrderText({ title, generated, edit, last, rtl, flash, save, sent }: {
         </p>
       ) : <p className="help">{t.orderHelp}</p>}
       <div className="sheet-foot">
+        {(!last || changed) && <button className="btn" disabled={!text.trim()} onClick={() => sent(text)}><Icon name="check" size={16} />{rtl ? 'تسجيل كمرسل' : 'Mark as sent'}</button>}
         <CopyButton text={text} flash={flash} onDone={() => sent(text)} />
         <a className="btn btn-wa" onClick={() => sent(text)} href={`https://wa.me/?text=${encodeURIComponent(text)}`} target="_blank" rel="noreferrer">
           <Icon name="whatsapp" size={18} /> {t.openWhatsApp}

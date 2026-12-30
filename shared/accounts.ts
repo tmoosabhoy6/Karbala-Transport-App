@@ -134,7 +134,7 @@ export function returnTag({out, back, vehicle: id, qty}: Pair) {
 
 /** What a driver holding an older copy of the order does not know: the lines added since, and the lines no longer on it. */
 export function orderChanges(sent: string, now: string) {
-  const lines = (text: string) => text.split(/\n+/).map(l => l.trim()).filter(l => l && !l.startsWith('*'));
+  const lines = (text: string) => text.split(/\n+/).map(l => l.trim()).filter(l => l && !l.startsWith('*') && l !== W.en.none && l !== W.ar.none);
   const was = lines(sent), added: string[] = [];
   for (const line of lines(now)) {
     const i = was.indexOf(line);
@@ -189,7 +189,10 @@ export function whatsapp(date: string, jobs: Job[], allocs: Allocation[], s: Set
         const more = [pair.qty !== a.qty && `${pair.qty}/${a.qty}`, amir(back.a), back.a.note].filter(Boolean).join(' · ');
         text += `${w.back} ${orderClock(back.time!, lang, back.typed)}${next}${more && ` (${more})`}`;
       }
-    } else if (type === 'kn') text += `${w.knRun}${clock}`;
+    } else if (type === 'kn') {
+      text += `${w.knRun}${clock}`;
+      if (a.program === 'najafCityReturn' && !/مرجع|\breturn\b/i.test(a.note ?? '')) text += lang === 'ar' ? ' ومرجع' : ' · Return';
+    }
     else if (type === 'private') { const v = lineView(a, byKey.get(a.job), s); text += `${[v.groups, v.route].filter(Boolean).join(' · ') || head}${clock}`; }
     else text += `${head}${clock}`;
     if (amir(a)) text += ` · ${w.amir}`;

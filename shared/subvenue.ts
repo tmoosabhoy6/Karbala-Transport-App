@@ -5,7 +5,9 @@ import type { TourRow } from './types.ts';
 export const COASTERS = 4, BUS = 45;
 export type Part = Pick<TourRow, 'code' | 'group' | 'pax'>;
 export interface Load { vehicle: 'bus' | 'coaster'; faiz: boolean; tours: Part[] }
-export type Ride = Load & { driver: DriverId };
+export type Ride = Load & { driver: DriverId; muraja?: boolean };
+export const canMuraja = (driver: string, vehicle: string) =>
+  driver === 'ammar' && (vehicle === 'coaster' || vehicle === 'coaster28');
 export const sum = (parts: { pax: number }[]) => parts.reduce((n, p) => n + p.pax, 0);
 const COASTER = vehicle('coaster').seats;
 

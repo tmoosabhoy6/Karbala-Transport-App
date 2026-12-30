@@ -13,7 +13,10 @@ import { accountRows, isBooking, orderKey } from '../shared/accounts.ts';
 import { addDays, buildJobs, DEFAULT_SETTINGS, lineView, normFlight, type Lists } from '../shared/barnamaj.ts';
 import { driver, DRIVERS, PROGRAMS, vehicle, VEHICLES } from '../shared/catalog.ts';
 import type { Allocation, BoardState, DeskFlight, Job, KrbDay, OrderEdit, OrderSent, Settings, SyncEvent, SyncStatus, TourRow, TourSplit } from '../shared/types.ts';
+import { followUp } from '../shared/followup.ts';
+import { reviewKey } from '../shared/booking.ts';
 import { Sheets } from './google.ts';
+import { refreshFlights, type FlightCache } from './flights.ts';
 import { headingRows, KRB_TAB, parseKrb } from './krb.ts';
 import { LIST_NAMES, Nkerp, type ListName } from './nkerp.ts';
 import { addFlight, listChanges, readList, reconcile, splitTours, undoMove, type ListCache } from './transport.ts';
@@ -175,6 +178,13 @@ export class Transport extends DurableObject<Env> {
     const f = from ?? addDays(t, -PAST_DAYS), e = to ?? addDays(t, s.daysAhead);
     const lists = this.flights();
     const schedule = this.schedule(f, e, lists);
+    const times = this.get<Record<string, string>>('times', {});
+    const { checks } = this.get<FlightCache>('flightWatch', { attempts: {}, checks: {} });
+    for (const j of schedule) if (j.section === 'airport') {
+      const keys = [j.key, ...j.daily?.joined ?? []];
+      if (keys.some(k => checks[k])) j.checks = Object.fromEntries(keys.filter(k => checks[k]).map(k => [k, checks[k]]));
+      if (keys.some(k => times[k])) j.typedLegs = keys.filter(k => times[k]);
+    }
     const sync = { ...this.get<SyncStatus>('sync', {}) };
     let nkerp: BoardState['nkerp'] = {};
     try { nkerp = reconcile(range(f, e), lists, schedule); }
@@ -191,7 +201,7 @@ export class Transport extends DurableObject<Env> {
       orders: Object.fromEntries(Object.entries(this.get<Record<string, OrderEdit>>('orders', {})).filter(([k]) => k.slice(0, 10) >= f && k.slice(0, 10) <= e)),
       sent: Object.fromEntries(Object.entries(this.get<Record<string, OrderSent>>('sent', {})).filter(([k]) => k.slice(0, 10) >= f && k.slice(0, 10) <= e)),
       allocations: this.allocs().filter((a) => a.date >= f && a.date <= e && !a.job.startsWith('voucher|')),
-      times: this.get('times', {}), krb, settings: s,
+      times, krb, settings: s,
       sync: { ...sync, running: Boolean(this.running), sheetUrl: this.env.SHEET_ID ? `https://docs.google.com/spreadsheets/d/${this.env.SHEET_ID}/edit` : undefined },
       log: this.get<SyncEvent[]>('log', []).slice(0, 60),
     };
@@ -217,6 +227,7 @@ export class Transport extends DurableObject<Env> {
       this.pullKrb().then(() => { status.krbOk = Date.now(); }, (e) => problems.push(`KRB - 25: ${(e as Error).message}`)),
     ]);
     try { this.snapshot(); } catch (e) { problems.push(`Labels: ${(e as Error).message}`); }
+    this.ctx.waitUntil(this.watchFlights().catch(e => console.warn('Flight check failed', e)));
     try { await this.syncSheet(force); status.sheetOk = Date.now(); } catch (e) { problems.push(`Sheet: ${(e as Error).message}`); }
     status.error = problems.join(' · ') || undefined;
     if (!problems.length) status.lastOk = Date.now();
@@ -343,6 +354,12 @@ export class Transport extends DurableObject<Env> {
     if (reset || !(await this.ctx.storage.getAlarm())) await this.ctx.storage.setAlarm(Date.now() + 60_000);
   }
 
+  private async watchFlights() {
+    const t = today(), old = this.get<FlightCache>('flightWatch', { attempts: {}, checks: {} });
+    const next = await refreshFlights(this.jobs(addDays(t,-1), addDays(t,1)), t, Date.now(), old);
+    if (JSON.stringify(next) !== JSON.stringify(old)) this.put('flightWatch', next);
+  }
+
   async alarm() {
     try { await this.tick(); } finally { await this.ensureAlarm(true); }
   }
@@ -387,7 +404,12 @@ export class Transport extends DurableObject<Env> {
       if (path === 'complete') {
         if (job.section !== 'airport' || typeof body.done !== 'boolean') return json({ error: 'Invalid completion' }, 400);
         if (body.date !== job.date) return json({ error: 'Movement changed. Refresh the board.' }, 409);
-        fields.completedOn = body.done ? job.date : undefined;
+        const rows = followUp(board, job.date).rows.filter(r=>r.job.key === job.key);
+        if ((body.at != null || rows.length > 1) && !rows.some(r=>r.at === body.at))
+          return json({ error: 'Pickup changed. Refresh the board.' },409);
+        const done = rows.filter(r => r.at === body.at || rows.length === 1 ? body.done : r.done);
+        fields.completedOn = done.length === rows.length ? job.date : undefined;
+        fields.completedPickups = done.length && !fields.completedOn ? done.map(r=>r.at) : undefined;
         this.put('daily', { ...records, [job.key]: fields });
         return reply();
       }
@@ -434,7 +456,15 @@ export class Transport extends DurableObject<Env> {
     if (path === 'alloc' && req.method === 'POST') {
       // Validate the entire selection before changing any persisted or cached line.
       const lines: Partial<Allocation>[] = body.lines ?? [body];
-      if (!Array.isArray(lines) || !lines.length || lines.length > 30) return json({ error: 'Invalid selection' }, 400);
+      if (!Array.isArray(lines) || !lines.length || lines.length > (body.review ? 100 : 30)) return json({ error: 'Invalid selection' }, 400);
+      if (body.review) {
+        const board = this.board();
+        for (const key of new Set(lines.map(l=>l?.job))) {
+          const job = board.jobs.find(j=>j.key === key);
+          if (!job || job.cancelled || body.review[job.key] !== reviewKey(job, board.allocations, board.settings))
+            return json({ error: 'The movement or booking changed. Review it again.' },409);
+        }
+      }
       const allocs = [...this.allocs()];
       const now = Date.now();
       const newJob = crypto.randomUUID();
@@ -453,7 +483,8 @@ export class Transport extends DurableObject<Env> {
         if (!VEHICLES.some(v => v.id === line.vehicle) || !DRIVERS.some(d => d.id === line.driver)
           || !PROGRAMS.some(p => p.id === line.program) || !Number.isSafeInteger(line.qty) || line.qty < 1
           || ![line.price,line.pax,line.nidaRate,line.amirRate].every(x => x == null || (Number.isSafeInteger(x) && x >= 0))
-          || (line.split != null && (typeof line.split !== 'object' || !Object.values(line.split).every(x => Number.isSafeInteger(x) && x > 0)))
+          || (line.tours != null && (!Array.isArray(line.tours) || !line.tours.every(x=>typeof x === 'string' && x.length > 0)))
+          || (line.split != null && (typeof line.split !== 'object' || Array.isArray(line.split) || !Object.values(line.split).every(x => Number.isSafeInteger(x) && x > 0)))
           || (line.time && !CLOCK.test(line.time))
           || (line.faiz != null && !validFaiz(line.faiz))) return json({ error: 'Invalid booking' }, 400);
         if (line.voucher != null && (typeof line.voucher !== 'string' || line.voucher.length > 40))
@@ -543,8 +574,11 @@ export class Transport extends DurableObject<Env> {
     }
     if (path === 'time' && req.method === 'POST') {
       const times = this.get<Record<string, string>>('times', {});
-      if (typeof body.key !== 'string') return json({ error: 'Movement unavailable' }, 400);
-      if (typeof body.time === 'string' && CLOCK.test(body.time)) times[body.key] = body.time; else delete times[body.key];
+      if (!this.board().jobs.some(j => j.section === 'airport' && (j.key === body.key || j.daily?.joined?.includes(body.key))))
+        return json({ error: 'Flight changed. Refresh the board.' }, 409);
+      if (body.time === null) delete times[body.key];
+      else if (typeof body.time === 'string' && CLOCK.test(body.time)) times[body.key] = body.time;
+      else return json({ error: 'Invalid flight time' }, 400);
       this.put('times', times);
       this.snapshot();
       after();

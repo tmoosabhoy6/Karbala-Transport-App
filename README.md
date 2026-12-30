@@ -19,6 +19,16 @@ BARNAMAJ sheet for this work.
 
 Nothing is ever written to NKERP or to the ziyarat sheet.
 
+## Flight checks and dispatch
+
+- Open **Flight checks** on the Day or Airport tab to compare each flight against the desk time, including flights sharing a bus. The number counts matched legs. Open any row to see its source and last successful check, edit the flight time, or clear an override. A difference on tomorrow’s board is also flagged today.
+- The existing Worker checks today’s and tomorrow’s dispatches, including flights after midnight. It looks up only the public flight number. PlaneMapper supplies the upcoming timetable. Flight-Status supplies scheduled, estimated or actual times on the flight day for supported airlines. The queue checks up to four pages per minute across all users, normally every eight minutes for same-day status and every 30 minutes for schedules. Loading the board never waits for these pages.
+- Public listings can be missing, stale or incorrect. Confirm a discrepancy with the airline. A report alone never moves a booking or cancels a flight. Saving a corrected time recalculates automatic pickups. Review any typed times and driver messages separately.
+- **Book all** previews the day’s open airport suggestions and Nida. Untick any exceptions before confirming. It skips past or unresolved trips, partial bookings, missing prices and arrivals with an existing return option. A changed booking stops the whole save. The desk still sends the order separately.
+- **Separate vehicles & times** assigns whole tour IDs or part of an ID to another vehicle. Set the pickup and Ziyarat al-Amir per group. The two groups save together, with independent follow-up checks when times differ. Use individual edits for custom fares, returns and billed lines.
+- **Najaf** includes **Add or move a tour** and a **Muraja · مرجع** switch for hired Haji Ammar coasters. The return uses the Najaf city return price. A blank price stays flagged until the desk enters a fare.
+- **Changes only** copies additions and cancellations relative to the last driver order. **Mark as sent** records a message sent outside the app. Under **Images**, select just the departures that changed to redraw an update.
+
 ## Reading the totals
 
 The day plan and the printed Daily sheet lead with passengers needing dispatch. When the **NKERP**
@@ -61,7 +71,7 @@ KRB - 25 keeps explicit totals, including zero. The desk flags differences from 
 - **Pickup time**: every job (arrival, departure, Atraf, Karbala → Najaf, Musayyab) has a pickup time field
   in its panel, and arrivals and departures also have one on the Daily sheet. A typed pickup replaces the
   worked-out time on the board, in the accounts and on the WhatsApp order, where it is written exactly as typed.
-  One vehicle of a departure can leave at another time: **This vehicle leaves at**, under More options on the vehicle, comes before the pickup.
+  One vehicle of a departure can leave at another time: **This vehicle leaves at** in the vehicle editor takes priority over the shared pickup.
 - **Wrong leaving times**: a booked departure that leaves over 2 hours before its usual time, with no Ziyarat al-Amir and no note
   on the vehicle, or reaches the airport less than 2 hours before the flight with no note, is kept off the departure images and
   named in red there, on the WhatsApp order screen and on the booking (`oddTime` in `shared/airport.ts`).

@@ -1,9 +1,10 @@
+import { FlightAlerts } from './Job.tsx';
 import { InlineField } from './InlineField.tsx';
 import { returnTag } from '../shared/accounts.ts';
 import { airportPlan } from '../shared/airport.ts';
 import { useState } from 'react';
 import { ampm } from '../shared/barnamaj.ts';
-import { remainingSeats, canJoin, movementTime, type DailyFields } from '../shared/daily.ts';
+import { jobTime, remainingSeats, canJoin, movementTime, type DailyFields } from '../shared/daily.ts';
 import type { BoardState, Job } from '../shared/types.ts';
 import { useT, vName } from './i18n.ts';
 import { Icon } from './icons.tsx';
@@ -80,7 +81,8 @@ export function Daily({ board, date, sel, select, save }: {
                   </td>
                   <td data-l="Tour ID">{j.codes}</td><td className="d-grp">{j.groups}</td><td className="d-pax"><b>{j.pax}</b></td><td data-l="Route">{j.port}</td><td className="d-fl">{j.flight}</td>
                   <td className="d-veh"><button className="vehicle-cell" onClick={e=>{e.stopPropagation();open();}}>
-                    {j.cancelled ? <b className="warn">{t.cancelled}</b> : lines.length ? lines.map(a=>(a.driver==='faiz'?'FZ ':'')+vName(a.vehicle,lang)).join(', ') : <span className="no-print">{suggested.length ? <>
+                    {j.cancelled ? <b className="warn">{t.cancelled}</b> : lines.length ? lines.map(a=><span className="daily-car" key={a.id}>{a.driver==='faiz'?'FZ ':''}{vName(a.vehicle,lang)}
+                      {a.tours?.length ? ' · '+a.tours.join('/') : ''}{dep && lines.some(l=>l.time) ? ' · '+ampm(a.time || jobTime(j)) : ''}</span>) : <span className="no-print">{suggested.length ? <>
                       <small>{ar?'مقترح':'Suggested'} </small>{suggested.map(l=>l.qty+' × '+vName(l.vehicle,lang)).join(', ')}
                     </> : '+ '+t.vehicle}</span>}
                     {returns.map((p,i)=><small key={i} className={p.out.booking && p.back.booking ? '' : 'no-print'}>
@@ -89,11 +91,11 @@ export function Daily({ board, date, sel, select, save }: {
                     </small>)}
                     {!!lines.length && remainingSeats(j,lines)>0 && <small className="warn"> +{remainingSeats(j,lines)} {ar?'مقعد':'seats'}</small>}</button></td>
                   <td data-l="Time">{j.needsTime ? t.needsTime : (j.flightTimes ?? [j.flightTime]).map(ampm).join(' / ')}
-                    {flightDay(j,lang) && <small><br/>{flightDay(j,lang)}</small>}</td>
+                    {flightDay(j,lang) && <small><br/>{flightDay(j,lang)}</small>}<FlightAlerts job={j} /></td>
                   {cell('pickup','Pickup')}
                   <td data-l="Qty">{lines.map(a=>a.qty).join(', ')}</td>
                   {cell('accommodation','Accommodation')}
-                  {dep ? <td data-l="Out timing">{ampm(j.time)}</td> : cell('tags','Tags')}
+                  {dep ? <td data-l="Out timing">{lines.length ? [...new Set(lines.map(l=>ampm(l.time || jobTime(j))))].join(' / ') : ampm(jobTime(j))}</td> : cell('tags','Tags')}
                 </tr>;
               })}
               {!rows.length && <tr><td colSpan={headers.length+1}>{total ? t.nothingDay : t.loading}</td></tr>}

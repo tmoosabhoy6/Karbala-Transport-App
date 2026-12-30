@@ -277,7 +277,7 @@ export function lineView(a: Allocation, job: Job | undefined, s: Settings): Line
     if (job.section === 'atraf' || job.type === 'private') { groups = job.type === 'private' ? (a.group || job.groups) : job.groups; codes = job.type === 'private' ? (a.tourText ?? '') : a.tours?.length ? uniq(picked.map((t) => t.code)).join('/') : ''; }
     else { groups = uniq(picked.map((t) => t.group)).join('/'); codes = uniq(picked.map((t) => t.code)).join('/'); }
     pax = a.tours?.length ? carried(a, picked) : job.pax;
-    route = a.route || job.route;
+    route = a.route || (job.type === 'kn' && a.program === 'najafCityReturn' && a.vehicle.startsWith('coaster') ? 'K-N-K' : job.route);
     time = a.time || job.daily?.pickup || job.time; // a vehicle's own time, else the one typed for the whole flight
   }
   if (a.pax != null) pax = a.pax;
