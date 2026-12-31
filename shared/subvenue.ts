@@ -90,15 +90,180 @@ function fill(groups: Part[][], vehicle: Stop, count: number, free: number): Loa
     .map((tours, i) => ({ vehicle, faiz: vehicle === 'coaster' && i < free, tours }));
 }
 
-export function planTransfer(tours: Part[], free: number, booked = new Map<string, Stop>(), pdfBuses?: number): Load[] {
-  const grouped = new Map<string, Part[]>();
-  for (const p of tours) if (p.pax > 0) {
-    const key = groupKey(p.group);
-    grouped.set(key, [...grouped.get(key) ?? [], p]);
+const byGroup = (tours: Part[]) => {
+  const groups = new Map<string, Part[]>();
+  for (const p of tours) if (p.pax > 0) groups.set(groupKey(p.group), [...groups.get(groupKey(p.group)) ?? [], p]);
+  return [...groups.values()].sort((a, b) => sum(b) - sum(a));
+};
+
+/** The same "random" numbers every time, so a list always gives the same vehicles. */
+const dice = (seed: number) => () => {
+  seed = seed + 0x6d2b79f5 | 0;
+  let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
+  t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+  return ((t ^ t >>> 14) >>> 0) / 2 ** 32;
+};
+/** The tightest vehicle with room for everybody, or -1. */
+const tightest = (free: number[], pax: number) => free.reduce((best, n, i) => n >= pax && (best < 0 || n < free[best]) ? i : best, -1);
+/** The first vehicle with room for everybody, else the one with the most room. */
+const roomiest = (free: number[], pax: number) => {
+  const fits = free.findIndex(n => n >= pax);
+  return fits < 0 ? free.indexOf(Math.max(...free)) : fits;
+};
+
+/** Who rides in each vehicle, by the engine of the desk's Pax Grouper (pax-grouper-1.ai.studio): the same list gives the same split.
+ * A group is divided only when it is bigger than a vehicle or the seats leave no other way, and its tour IDs stay whole where they can.
+ * Two things the Pax Grouper does not have: vehicles of different sizes, and people in every vehicle when one more than needed is booked. */
+export function pack(tours: Part[], seats: number[]): Part[][] {
+  const groups = byGroup(tours), people = sum(groups.flat()), all = seats.reduce((n, s) => n + s, 0);
+  const over = Math.max(0, Math.ceil((people - all) / seats.length)); // too few seats: the same extra in each vehicle
+  const order = seats.map((_, i) => i).sort((a, b) => seats[b] - seats[a]);
+  const limit = order.map(i => seats[i] + over), spare = all - people >= Math.min(...seats);
+  /** Pax of each group in each vehicle. */
+  const share = groups.map(() => limit.map(() => 0));
+
+  // A group bigger than a vehicle fills whole ones; what is left of it rides like any other group.
+  let full = 0;
+  const parts: { group: number; pax: number }[] = [];
+  groups.forEach((g, group) => {
+    let pax = sum(g);
+    for (; full < limit.length && pax >= limit[full]; full++) { share[group][full] = limit[full]; pax -= limit[full]; }
+    if (pax) parts.push({ group, pax });
+  });
+  if (parts.length) {
+    const open = limit.slice(full), random = dice(42197), pick = (n: number) => Math.floor(random() * n);
+    const rate = (at: number[]) => {
+      const load = open.map(() => 0);
+      at.forEach((v, i) => { load[v] += parts[i].pax; });
+      let excess = 0, used = 0, empty = 0;
+      open.forEach((n, v) => {
+        if (load[v]) used++;
+        if (load[v] > n) excess += load[v] - n;
+        else if (load[v] || spare) empty += (n - load[v]) ** 2;
+      });
+      return { cost: excess * 1e6 + (spare ? empty * 0.1 : used * 100 - empty * 0.1), excess, load };
+    };
+    let best: number[] = [], bestCost = Infinity;
+    const keep = (at: number[], cost = rate(at).cost) => { if (cost < bestCost) { bestCost = cost; best = [...at]; } };
+    const place = (size: number[]) => {
+      const at: number[] = [], free = [...open];
+      for (const i of parts.map((_, i) => i).sort((a, b) => size[b] - size[a])) {
+        const fits = tightest(free, parts[i].pax);
+        at[i] = fits < 0 ? free.indexOf(Math.max(...free)) : fits;
+        free[at[i]] -= parts[i].pax;
+      }
+      keep(at);
+    };
+    place(parts.map(p => p.pax));
+    for (let i = 0; i < 40; i++) place(parts.map(p => p.pax + (random() - 0.5) * 4));
+
+    // Then move and swap groups between vehicles, taking a worse step now and then, to get out of a poor first split.
+    if (parts.length > 1 && open.length > 1) {
+      const at = [...best], riding: number[][] = open.map(() => []), steps = Math.min(4000, Math.max(1500, parts.length * 150));
+      at.forEach((v, i) => riding[v].push(i));
+      let now = rate(at);
+      for (let step = 0; step < steps; step++) {
+        const heat = 200 * 0.005 ** (step / steps), from = pick(open.length);
+        if (!riding[from].length) continue;
+        let to = pick(open.length);
+        if (to === from) to = (from + 1) % open.length;
+        const swap = random() >= 0.5;
+        if (swap && !riding[to].length) continue;
+        const i = pick(riding[from].length), a = riding[from][i];
+        const k = swap ? pick(riding[to].length) : -1, b = swap ? riding[to][k] : -1;
+        const more = parts[a].pax - (swap ? parts[b].pax : 0);
+        if (swap && !more || !now.excess && (now.load[to] + more > open[to] || now.load[from] - more > open[from])) continue;
+        at[a] = to;
+        if (swap) at[b] = from;
+        const next = rate(at), worse = next.cost - now.cost;
+        if (worse <= 0 || worse < 500 && random() < Math.exp(-worse / heat)) {
+          now = next;
+          if (swap) { riding[from][i] = b; riding[to][k] = a; }
+          else { riding[from][i] = riding[from].at(-1)!; riding[from].pop(); riding[to].push(a); }
+          if (now.cost < bestCost - 1e-6) keep(at, now.cost);
+        } else {
+          at[a] = from;
+          if (swap) at[b] = to;
+        }
+      }
+    }
+
+    // Whoever is still over the seats moves to the free ones: the smallest group that is enough, or part of it.
+    const riding = open.map((_, v) => parts.filter((_, i) => best[i] === v).map(p => ({ ...p })));
+    const left: typeof parts = [];
+    riding.forEach((on, v) => {
+      on.sort((a, b) => a.pax - b.pax);
+      for (let excess = sum(on) - open[v]; excess > 0;) {
+        const i = Math.max(0, on.findIndex(p => p.pax >= excess)), pax = Math.min(on[i].pax, excess);
+        left.push({ ...on[i], pax });
+        excess -= pax;
+        if (!(on[i].pax -= pax)) on.splice(i, 1);
+      }
+    });
+    const free = open.map((n, v) => n - sum(riding[v]));
+    for (const p of left.sort((a, b) => b.pax - a.pax)) while (p.pax) {
+      const v = roomiest(free, p.pax), pax = Math.min(p.pax, free[v]);
+      riding[v].push({ ...p, pax });
+      free[v] -= pax;
+      p.pax -= pax;
+    }
+    riding.forEach((on, v) => on.forEach(p => { share[p.group][full + v] += p.pax; }));
   }
-  const groups = [...grouped.values()].sort((a, b) => sum(b) - sum(a));
+
+  const loads: Part[][] = seats.map(() => []);
+  groups.forEach((g, n) => divide(g, share[n], dice(9187 + n)).forEach((on, v) => loads[order[v]].push(...on)));
+  return loads.map(on => {
+    const total = new Map(byGroup(on).map(g => [groupKey(g[0].group), sum(g)]));
+    return on.sort((a, b) => total.get(groupKey(b.group))! - total.get(groupKey(a.group))!
+      || groupKey(a.group).localeCompare(groupKey(b.group)) || b.pax - a.pax);
+  });
+}
+
+/** Which tour IDs of a group ride in each of its vehicles, whole where they can. */
+function divide(tours: Part[], share: number[], random: () => number): Part[][] {
+  const most = Math.max(...share), whole = share.filter(Boolean).length < 2;
+  const slots = share.map((_, v) => v).filter(v => share[v]).sort((a, b) => share[b] - share[a]);
+  const pieces = [...tours].sort((a, b) => b.pax - a.pax).flatMap(t => {
+    const cuts = whole ? 0 : Math.ceil(t.pax / most) - 1;
+    return [...Array.from({ length: cuts }, () => ({ ...t, pax: most, cut: true })), { ...t, pax: t.pax - cuts * most, cut: cuts > 0 }];
+  });
+  let best: number[] = [], bestCost = Infinity;
+  const place = (order: number[]) => {
+    const at = pieces.map(() => -1), free = slots.map(v => share[v]);
+    for (const i of order) if ((at[i] = tightest(free, pieces[i].pax)) >= 0) free[at[i]] -= pieces[i].pax;
+    const cost = pieces.reduce((n, p, i) => at[i] < 0 ? n + 100 + p.pax + (p.cut ? 0 : 1000) : n, 0);
+    if (cost < bestCost) { bestCost = cost; best = at; }
+  };
+  const order = pieces.map((_, i) => i);
+  place([...order].sort((a, b) => pieces[b].pax - pieces[a].pax));
+  place([...order].sort((a, b) => pieces[a].pax - pieces[b].pax));
+  for (let n = 0; n < 40 && bestCost; n++) {
+    const mixed = [...order];
+    for (let i = mixed.length - 1; i > 0; i--) { const k = Math.floor(random() * (i + 1)); [mixed[i], mixed[k]] = [mixed[k], mixed[i]]; }
+    place(mixed);
+  }
+  const rides: Part[][] = share.map(() => []), free = [...share];
+  const ride = ({ cut, ...p }: typeof pieces[number], v: number, pax: number) => {
+    const same = rides[v].find(t => t.code === p.code);
+    if (same) same.pax += pax; else rides[v].push({ ...p, pax });
+    free[v] -= pax;
+  };
+  pieces.forEach((p, i) => { if (best[i] >= 0) ride(p, slots[best[i]], p.pax); });
+  for (const p of pieces.filter((_, i) => best[i] < 0).sort((a, b) => a.pax - b.pax)) for (let left = p.pax; left > 0;) {
+    const v = slots[roomiest(slots.map(v => free[v]), left)], pax = Math.min(left, free[v]);
+    ride(p, v, pax);
+    left -= pax;
+  }
+  return rides;
+}
+
+export function planTransfer(tours: Part[], free: number, booked = new Map<string, Stop>(), pdfBuses?: number): Load[] {
+  const groups = byGroup(tours);
   const { on, buses, coasters } = stops(groups, free, booked, pdfBuses);
-  return [...fill([...on], 'coaster', coasters, free), ...fill(groups.filter(g => !on.has(g)), 'bus', buses, 0)];
+  // The PDF is filled by the Pax Grouper, the desk's plan by whole tour IDs.
+  const load = pdfBuses == null ? fill : (groups: Part[][], vehicle: Stop, count: number): Load[] => pack(groups.flat(), Array(count).fill(room(vehicle)))
+    .sort((a, b) => sum(b) - sum(a)).map(tours => ({ vehicle, faiz: vehicle === 'coaster', tours }));
+  return [...load([...on], 'coaster', coasters, free), ...load(groups.filter(g => !on.has(g)), 'bus', buses, 0)];
 }
 
 export function suggest(tours: Part[], free: number, booked: Map<string, Stop>): Ride[] {

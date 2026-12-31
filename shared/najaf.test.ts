@@ -115,6 +115,20 @@ test('the PDF of the bookings has a page per booked vehicle and leaves out peopl
   assert.deepEqual(['#HIACE-1', '#COASTER 28-1', '#COASTER-1', 'باص', '#7'].map(seatsOf), [14, 28, 21, 45, 21]);
 });
 
+test('booked coasters without tour IDs are filled as the Pax Grouper does, every group together', () => {
+  // 1/1/2027, booked as 3 Faiz and 2 hired coasters. Mumbai has 22 people for 21 seats, so one of them rides elsewhere.
+  const day = job('2027-01-01', [['Babji', 2, '4389'], ['Babji', 5, '4390'], ['Burhani', 4, '2406'], ['FH KUWAIT', 9, '4362'], ['FH KUWAIT', 3, '4827'],
+    ['FH KUWAIT', 3, '4871'], ['FH MUMBAI', 11, '3765'], ['FH MUMBAI', 3, '4689'], ['FH MUMBAI', 4, '4765'], ['FH MUMBAI', 4, '4769'], ['Golden', 8, '4456'],
+    ['Hakimi', 6, '4211'], ['Hakimi', 8, '4530'], ['Hakimi', 2, '4767'], ['Huseni', 3, '4441'], ['Najmi', 7, '3859'], ['Qafla-e-hussaini53', 2, '4224'],
+    ['Qafla-e-hussaini53', 4, '4225'], ['Saif', 2, '4795'], ['Sns', 4, '3548'], ['Zavvare', 4, '4188']]);
+  const line = (vehicle: string, qty: number) => ({ job: day.key, vehicle, driver: 'faiz', tours: [], qty }) as unknown as Allocation;
+  const show = (...lines: Allocation[]) => bookedPages(day, lines).map(p => p.lines.map(l => `${l.name} ${l.pax}`).join(', '));
+  assert.deepEqual(show(line('coaster', 2), line('coaster', 3)), ['FH MUMBAI 21', 'HAKIMI 16, BURHANI 4, FH MUMBAI 1', 'FH KUWAIT 15, QAFLA-E-HUSSAINI53 6',
+    'GOLDEN 8, BABJI 7, SNS 4, SAIF 2', 'NAJMI 7, ZAVVARE 4, HUSENI 3']);
+  assert.ok(show(line('coaster', 3), line('bus', 1)).some(p => p.includes('FH MUMBAI 22')), 'the bus takes the group that no coaster can');
+  assert.ok(show(line('coaster', 7)).every(Boolean), 'no booked vehicle is left empty when there is one more than needed');
+});
+
 test('the PDF points at each of its objects', () => {
   assert.equal(pdfName('2026-12-23'), 'SUBVENUE_NAJAF_2026_DEC023.pdf');
   const jpeg = new Uint8Array([255, 216, 200, 255, 217]);
