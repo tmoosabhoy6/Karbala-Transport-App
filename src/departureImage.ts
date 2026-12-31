@@ -1,12 +1,13 @@
 /** Draws the "Transport Barnamaj" departure image, drawn at double size. The page widens, and takes two columns,
  *  until it is no taller than TALL: a WhatsApp chat cuts the top and bottom off a taller picture. */
-import { dayLabel, type DepartureCard } from '../shared/departures.ts';
+import { drop, type Notice } from '../shared/notices.ts';
+import type { DepartureCard } from '../shared/departures.ts';
 import bold from './assets/dejavu-Bold.woff2';
 import regular from './assets/dejavu.woff2';
 import art from './assets/karbala-moalla.png';
 
 const TALL = 1.25, WIDTHS = [704, 880]; // the narrowest page for one and for two columns
-const L = 28, PAD = 20, SCALE = 2, HEAD = 198, GAP = 16, ROW = 47, UNDER = 36;
+const L = 28, PAD = 20, SCALE = 2, HEAD = 120, GAP = 16, ROW = 47, UNDER = 36;
 const MAROON = '#5a080e', CREAM = '#ffe096', GOLD = '#d4a646';
 const PORT: Record<string, string> = { NA: 'NAJAF AIRPORT', BA: 'BAGHDAD AIRPORT' };
 
@@ -19,7 +20,7 @@ const load = () => assets ??= (async () => {
   return img;
 })().catch(e => { assets = undefined; throw e; });
 
-export async function drawDepartures(date: string, cards: DepartureCard[]): Promise<Blob> {
+export async function drawNotice({ title, audience, cards = [], rows: steps, note }: Notice): Promise<Blob> {
   const calligraphy = await load();
   const canvas = document.createElement('canvas');
   const g = canvas.getContext('2d')!;
@@ -30,16 +31,19 @@ export async function drawDepartures(date: string, cards: DepartureCard[]): Prom
     const inner = w - 2 * PAD, port = PORT[c.port] ?? '';
     const portUnder = Boolean(c.flight) && measure(c.flight, 40) + 20 + measure(port, 27) > inner;
     const rows = [
-      { label: 'Leaves ', from: c.location.replace(/ Hotel$/i, ''), value: c.time, pill: '' },
+      { label: 'Bags out by', from: '', value: c.bags, pill: '' },
+      { label: 'Leaves ', from: c.location, value: c.time, pill: '' },
       { label: 'Vehicle', from: '', value: c.vehicle, pill: '' },
-      ...c.flies ? [{ label: 'Flight', from: '', value: c.flies, pill: c.fliesOn }] : [], // the other day stands out in its own pill
+      ...c.flies ? [{ label: 'Takeoff', from: '', value: c.flies, pill: c.fliesOn }] : [], // the other day stands out in its own pill
     ].map(r => {
       const width = measure(r.value, 32), room = r.pill ? 172 : 0;
-      return { ...r, width, room, under: measure(r.label, 25, 400) + measure(r.from, 25) + 12 + width + room > inner };
+      return { ...r, width, room, under: measure(r.label, 25, r.label === 'Bags out by' ? 700 : 400) + measure(r.from, 25) + 12 + width + room > inner };
     });
     const band = 80 + 50 * c.groups.length + (portUnder ? UNDER : 0);
     return { c, port, portUnder, rows, band, height: band + 17 + rows.reduce((h, r) => h + ROW + (r.under ? UNDER : 0), 0) };
   };
+  const stepHeight = (value: string) => 110 + (value.split('\n').length - 1) * 48;
+  const intro = cards.length ? 126 : 66 + steps.reduce((h, [, v]) => h + stepHeight(v) + GAP, 0);
   const layout = (columns: number) => {
     for (let W = WIDTHS[columns - 1]; ; W += 8) {
       const lines = [];
@@ -48,7 +52,7 @@ export async function drawDepartures(date: string, cards: DepartureCard[]): Prom
         const plans = some.map(c => plan(c, w));
         lines.push({ w, plans, height: Math.max(...plans.map(p => p.height)) });
       }
-      const H = HEAD + GAP + lines.reduce((h, l) => h + l.height + GAP, 0) + 12;
+      const H = HEAD + intro + GAP + lines.reduce((h, l) => h + l.height + GAP, 0) + 12;
       if (H <= W * TALL) return { W, H, lines };
     }
   };
@@ -81,15 +85,29 @@ export async function drawDepartures(date: string, cards: DepartureCard[]): Prom
   for (const [x, y] of [[10, 10], [W - 10, 10], [10, H - 10], [W - 10, H - 10], [W / 2, HEAD]]) {
     g.save(); g.translate(x, y); g.rotate(Math.PI / 4); rect(-5, -5, 10, 10, GOLD); g.restore();
   }
-  text(L, 50, 'Transport Barnamaj', 41, CREAM);
-  text(L, 94, 'Karbala Moalla', 28, CREAM, { weight: 400 });
-  const pill = `Departure ${dayLabel(date)}`;
-  const pillWidth = measure(pill, 38) + 36;
-  round(L, 122, pillWidth, 58, 29); g.fillStyle = CREAM; g.fill();
-  text(L + 18, 151, pill, 38, MAROON);
-  g.drawImage(calligraphy, R - 156, 40, 160, 160 * calligraphy.height / calligraphy.width);
+  const available = R - L;
+  text(L, 44, title, 44, CREAM, { width: available - 112 });
+  text(L, 90, audience, 30, '#fff', { width: available });
+  g.drawImage(calligraphy, R - 94, 19, 94, 94 * calligraphy.height / calligraphy.width);
 
   let y = HEAD + GAP;
+  if (cards.length) {
+    text(L, y + 12, note, 30, MAROON, { width: available });
+    drop.forEach((s, i) => text(L, y + 52 + i * 36, s, 30, MAROON));
+    y += intro;
+  } else {
+    steps.forEach(([label, value], i) => {
+      const parts = value.split('\n'), h = stepHeight(value);
+      round(L, y, available, h, 14);
+      g.fillStyle = i ? '#fff4db' : MAROON;
+      g.fill();
+      const width = available - 2 * PAD;
+      text(L + PAD, y + 26, label, 29, i ? MAROON : CREAM, { width, weight: 400 });
+      parts.forEach((part, j) => text(L + PAD, y + 74 + j * 48, part, i ? 40 : 52, i ? MAROON : '#fff', { width }));
+      y += h + GAP;
+    });
+    text(L, y + 24, note, 28, MAROON, { width: available });
+  }
   for (const line of lines) {
     line.plans.forEach(({ c, port, portUnder, rows, band, height }, column) => {
       const left = L + column * (line.w + GAP), X0 = left + PAD, X1 = left + line.w - PAD, inner = X1 - X0;
@@ -108,15 +126,15 @@ export async function drawDepartures(date: string, cards: DepartureCard[]): Prom
       let at = y + band + 32 + spare / 2;
       rows.forEach((r, i) => {
         if (i) rect(X0, at - 24 - spare / 2, inner, 1, GOLD);
-        const label = text(X0, at, r.label, 25, MAROON, { weight: 400 });
-        text(X0 + label, at, r.from, 25, MAROON);
+        if (!i) rect(X0 - 6, at - 22, inner + 12, ROW + (r.under ? UNDER : 0) - 3, '#fff4db');
+        const label = text(X0, at, r.label, 25, MAROON, { weight: i ? 400 : 700 });
+        text(X0 + label, at, r.from, 25, MAROON, { width: inner - label });
         if (r.pill) {
           round(X1 - 160, at - 18, 160, 36, 18); g.fillStyle = MAROON; g.fill();
           text(X1 - 80 - measure(r.pill, 25) / 2, at, r.pill, 25, CREAM);
         }
         if (r.under) at += UNDER;
-        const end = X1 - (r.under ? 0 : r.room) - r.width; // half-width cards line their values up on the right
-        const x = Math.max(X0, line.plans.length > 1 ? end : Math.min(X0 + 256, end));
+        const x = Math.max(X0, X1 - (r.under ? 0 : r.room) - r.width);
         text(x, at, r.value, 32, MAROON, { width: X1 - x });
         at += ROW + spare;
       });

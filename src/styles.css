@@ -816,6 +816,10 @@ body { background: var(--ground); }
 .daily-grid input[type=checkbox] { accent-color: var(--maroon); width: 17px; height: 17px; }
 /* Departure images */
 .dep-page { display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start; }
+.notice-image { width: min(100%, 400px); }
+.notice-image .sheet-tools { margin-top: 10px; gap: 6px; }
+details.dep-page { display: block; margin-bottom: 16px; }
+details.dep-page summary { cursor: pointer; color: var(--maroon); margin-bottom: 12px; }
 .dep-page img { width: min(100%, 400px); border-radius: var(--r-md); box-shadow: 0 0 0 1px var(--line-2); }
 .dep-page .dep-list { flex: 1 1 260px; max-width: 420px; display: grid; gap: 14px; }
 .dep-list .seg button { flex: 1; padding-block: 9px; }

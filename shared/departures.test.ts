@@ -33,9 +33,9 @@ const lines = [
 test('the image has booked departures only, in the order they leave, at the times on the order', () => {
   const { cards, left } = departureCards(day, jobs, lines, DEFAULT_SETTINGS, '2026-12-24');
   assert.deepEqual(cards.map(({ key: _, ...c }) => c), [
-    { flight: 'FZ 222', port: 'NA', location: 'Faiz', vehicle: 'CARNIVAL', time: '5:10 AM', flies: '10:10 AM', fliesOn: '', groups: [['ZAVVARE', 4]] }, // exact: it returns with IA 442
-    { flight: 'IA 409', port: 'BA', location: 'Al Emarah Hotel', vehicle: 'BUS + 2 × STARIA', time: '3:30 PM', flies: '10:40 PM', fliesOn: '', groups: [['MAIMOON', 18]] },
-    { flight: 'TK 803', port: 'BA', location: 'Al Emarah Hotel', vehicle: 'TUCSON', time: '12:00 AM (26/12)', flies: '6:10 AM', fliesOn: 'SAT 26/12', groups: [['HAVRA', 2]] },
+    { flight: 'FZ 222', port: 'NA', location: 'Faiz', vehicle: 'CARNIVAL', time: '5:10 AM', bags: '4:10 AM', flies: '10:10 AM', fliesOn: '', groups: [['ZAVVARE', 4]] }, // exact: it returns with IA 442
+    { flight: 'IA 409', port: 'BA', location: 'Al Emarah Hotel', vehicle: 'BUS + 2 × STARIA', time: '3:30 PM', bags: '2:30 PM', flies: '10:40 PM', fliesOn: '', groups: [['MAIMOON', 18]] },
+    { flight: 'TK 803', port: 'BA', location: 'Al Emarah Hotel', vehicle: 'TUCSON', time: '12:00 AM (26/12)', bags: '11:00 PM', flies: '6:10 AM', fliesOn: 'SAT 26/12', groups: [['HAVRA', 2]] },
   ]);
   assert.deepEqual(left.map(l => [l.flight, l.groups]), [['FZ 222', [['HAVRA', 2]]], ['IA 441', [['OXFORD', 14]]]]);
 });
@@ -48,7 +48,7 @@ test('buses board at the hotel unless the desk picks Faiz', () => {
 
 test('TONIGHT is written only on the day itself, for the evening', () => {
   const { cards } = departureCards(day, jobs, lines, DEFAULT_SETTINGS, day);
-  assert.deepEqual(cards.map(c => c.time), ['5:10 AM', '3:30 PM', '12:00 AM TONIGHT']);
+  assert.deepEqual(cards.map(c => c.time), ['5:10 AM', '3:30 PM', '12:00 AM (26/12)']);
 });
 
 test('follow-up uses the order clock, including paired dispatch and midnight pickups, in Iraq time', () => {
@@ -117,4 +117,12 @@ test('a leaving time that cannot be right stays off the image until it is correc
   assert.equal(oddTime(ms, { ...bus, time: '11:36', amir: true }), 'late');
   ms.daily = {};
   assert.equal(oddTime(ms, bus), undefined, 'the worked-out time is never questioned');
+});
+
+test('bags follow the posted pickup across New Year and unknown times stay unknown', () => {
+  const date = '2027-01-01';
+  const a = book('late', 'departure|2027-01-01|NA|XX 1', 'coaster', { date, time: '00:25' });
+  const draw = (line: Allocation) => departureCards(date, [], [line], DEFAULT_SETTINGS, date).cards[0];
+  assert.equal(draw(a).bags, '11:25 PM (31/12)');
+  assert.equal(draw({ ...a, time: undefined }).bags, 'TO CONFIRM');
 });

@@ -106,9 +106,15 @@ KRB - 25 keeps explicit totals, including zero. The desk flags differences from 
   The message can be edited on the WhatsApp order screen before it is copied or sent. The edited wording is
   saved per message, day, language and driver, and stays until Rebuild from bookings is pressed; a note appears when
   the bookings have changed since the edit.
-- **Departure images** draws the day's booked airport departures as pictures to send to the groups: flight, groups and
-  pax, the time it leaves Faiz or Al Emarah, vehicle and flight time, at the times on the WhatsApp order, six departures
-  per picture at most. A picture is never taller than 5:4, with the cards in two columns when needed, so a WhatsApp chat shows all of it
+- **Announcements** (Images on mobile) uses the selected travel date. The tag window and Najaf luggage deadline are on
+  the previous date. Check the times and boarding points before sharing. A separate bus stop splits the Najaf instructions
+  by vehicle. These notice edits reset when leaving the view. Airport location edits still save to the booking.
+  Choose the relevant notices, then share the selected images together where supported or save the numbered PNGs.
+  Use **Copy summary** for the album or copy a caption for one image. For a correction, select only the affected flights, turn off unrelated notices
+  and enable **Label airport update**. Baghdad and Karbala Atraaf are optional. Choose after-zikr or a fixed coaster time.
+- **Airport** draws the day's booked airport departures as pictures to send to the groups: flight, groups and
+  pax, the time it leaves Faiz or Al Emarah, vehicle and flight time, at the times on the WhatsApp order, two departures
+  per picture at most. Bags are due one hour before the posted vehicle time, with a date if the deadline crosses midnight. A picture is never taller than 5:4, with the cards in two columns when needed, so a WhatsApp chat shows all of it
   without cutting the top and bottom. A flight on the next day has its date beside it; one without a settled time has no flight row. Arrivals,
   Atraf, sub-venue and private bookings are never on it. Departures without a vehicle are listed above the picture and
   left out. Buses leave from Al Emarah Hotel and other vehicles from Faiz, unless the desk picks the other one. TONIGHT is written from 18:00 on the day itself.
@@ -125,7 +131,7 @@ KRB - 25 keeps explicit totals, including zero. The desk flags differences from 
 - **Iraqi Airways arrivals into Najaf** (IA flights) are left out from 25/12/2026, all of them cancelled. NKERP's total still counts
   them as cancelled flights. One with vehicles booked stays on the board until those are cancelled. To bring them back, remove
   `grounded` in `shared/daily.ts`.
-- **Najaf PDF** (inside Departure images) makes the KARBALA TO NAJAF sheet. **From bookings** gives one page per vehicle booked for the
+- **Najaf PDF** (inside Announcements) makes the KARBALA TO NAJAF sheet. **From bookings** gives one page per vehicle booked for the
   open day; press it again after a booking changes. Or it takes the pasted نزول نجف list, matches each group to that day's sub-venue tour IDs
   and keeps each group at one boarding stop. It uses up to four Faiz coasters and adds buses as needed. Vehicles without booked tour IDs, and the pasted list,
   are filled by the engine of the desk's Pax Grouper (`pack` in `shared/subvenue.ts`): a group is divided only when it is bigger than the vehicle

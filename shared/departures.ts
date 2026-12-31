@@ -1,7 +1,7 @@
-import { openTours } from './daily.ts';
-import { orderClock } from './accounts.ts';
+import { openTours, overnight } from './daily.ts';
+import { orderClock, orderTime } from './accounts.ts';
 import { airportPlan, oddTimes } from './airport.ts';
-import { addDays, isNoFlight, lineView } from './barnamaj.ts';
+import { addDays, isNoFlight, lineView, shift } from './barnamaj.ts';
 import { vehicle } from './catalog.ts';
 import { flightDays } from './flights.ts';
 import type { Allocation, Job, Port, Settings } from './types.ts';
@@ -14,6 +14,7 @@ export interface DepartureCard {
   location: string;
   vehicle: string;
   time: string;
+  bags: string;
   flies: string;       // the flight's own time, empty when it is not known
   fliesOn: string;     // "SAT 26/12" when the flight is not on the day the vehicles leave
   groups: [name: string, pax: number][];
@@ -58,17 +59,19 @@ export function departureCards(date: string, jobs: Job[], allocs: Allocation[], 
     const job = byKey.get(a.job), v = lineView(a, job, s);
     // the same rounding as the order: typed and paired times stay exact
     const exact = Boolean(job?.daily?.pickup || a.time) || pairs.some(p => p.out.booking?.id === a.id);
-    // a 23:10 departure with a typed 00:00 pickup leaves after midnight
-    const next = Boolean(v.time && job?.time && v.time < '06:00' && job.time >= '18:00');
-    const tonight = date === today && Boolean(v.time) && (next || v.time! >= '18:00');
-    const day = next ? addDays(date, 1) : '';
-    const time = v.time ? orderClock(v.time, 'en', exact) + (tonight ? ' TONIGHT' : day && ` (${day.slice(8)}/${day.slice(5, 7)})`) : 'TO CONFIRM';
+    const next = job && overnight(job, v.time);
+    const day = next ? addDays(date, 1) : date;
+    const out = v.time && shift(day, orderTime(v.time, exact), -60);
+    const stamp = (d: string) => d === date ? '' : ' (' + d.slice(8) + '/' + d.slice(5, 7) + ')';
+    const tonight = date === today && v.time && v.time >= '18:00';
+    const time = v.time ? orderClock(v.time, 'en', exact) + (tonight ? ' TONIGHT' : stamp(day)) : 'TO CONFIRM';
+    const bags = out ? orderClock(out.time, 'en', true) + stamp(out.date) : 'TO CONFIRM';
     const key = [a.job, time, ...[...a.tours ?? []].sort(), ...(Object.keys(a.split ?? {}).length ? [a.id] : [])].join('|');
     let c = cards.get(key);
     if (!c) {
       const tours = job?.tours.filter(t => !a.tours?.length || a.tours.includes(t.code)).map(t => ({ ...t, pax: a.split?.[t.code] ?? t.pax }));
       c = { at: v.time ? (next ? 1 : 0) + v.time : '9', vehicles: new Map(), card: {
-        key, flight: flightLabel(job?.flight ?? number), port: port as Port, vehicle: '', time, ...flight(job),
+        key, flight: flightLabel(job?.flight ?? number), port: port as Port, vehicle: '', time, bags, ...flight(job),
         location: job?.daily?.location ?? '',
         groups: tours ? sumGroups(tours) : [[v.groups.toUpperCase(), v.pax]],
       } };

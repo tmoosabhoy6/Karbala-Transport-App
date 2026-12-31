@@ -5,7 +5,7 @@ export type Lang = 'en' | 'ar';
 
 const en = {
   app: 'Karbala Transport',
-  tabs: { today: 'Day plan', followup: 'Follow-up', program: 'Tour program', airport: 'Arrivals & departures', departures: 'Departure images', atraf: 'Atraf', subvenue: 'Sub-venue', private: 'Private', faiz: 'Faiz vehicles', accounts: 'Accounts' },
+  tabs: { today: 'Day plan', followup: 'Follow-up', program: 'Tour program', airport: 'Arrivals & departures', departures: 'Announcements', atraf: 'Atraf', subvenue: 'Sub-venue', private: 'Private', faiz: 'Faiz vehicles', accounts: 'Accounts' },
   short: { today: 'Day', followup: 'Track', program: 'Tour', airport: 'Airport', departures: 'Images', atraf: 'Atraf', subvenue: 'Najaf', private: 'Private', faiz: 'Faiz', accounts: 'Accounts' },
   arrivals: 'Arrivals', departures: 'Departures', arrival: 'Arrival', departure: 'Departure',
   atrafK: 'Karbala Atraf', atrafB: 'Baghdad Atraf', musayyab: 'Musayyab', kn: 'Karbala → Najaf', nk: 'Najaf → Karbala', withTransport: 'pax with transport',
@@ -73,7 +73,7 @@ type Strings = typeof en;
 
 const ar: Strings = {
   app: 'نقل كربلاء',
-  tabs: { today: 'برنامج اليوم', followup: 'المتابعة', program: 'برنامج المجموعة', airport: 'الاستلام والمغادرة', departures: 'صور المغادرة', atraf: 'اطراف', subvenue: 'كربلاء ← النجف', private: 'حجز خاص', faiz: 'سيارات الفيض', accounts: 'الحسابات' },
+  tabs: { today: 'برنامج اليوم', followup: 'المتابعة', program: 'برنامج المجموعة', airport: 'الاستلام والمغادرة', departures: 'الإعلانات', atraf: 'اطراف', subvenue: 'كربلاء ← النجف', private: 'حجز خاص', faiz: 'سيارات الفيض', accounts: 'الحسابات' },
   short: { today: 'اليوم', followup: 'متابعة', program: 'مجموعة', airport: 'المطار', departures: 'صور', atraf: 'اطراف', subvenue: 'نجف', private: 'خاص', faiz: 'الفيض', accounts: 'الحسابات' },
   arrivals: 'الاستلام', departures: 'المغادرة', arrival: 'استلام', departure: 'مغادرة',
   atrafK: 'اطراف كربلاء', atrafB: 'برنامج بغداد', musayyab: 'أولاد مسلم', kn: 'كربلاء ← النجف', nk: 'النجف ← كربلاء', withTransport: 'زائر مع النقل',
