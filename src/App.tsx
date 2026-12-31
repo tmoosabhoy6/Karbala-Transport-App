@@ -476,12 +476,12 @@ function DeskTools({ board, date, book, open }: { board: BoardState; date: strin
       <Icon name="check" size={15} /> {ar ? 'حجز الكل' : 'Book all'}</button>}
     {legs.length > 0 && <button className="btn btn-sm" onClick={()=>setShow(true)}><Icon name="plane" size={15} /> {title} · {legs.filter(l=>l.check).length}/{legs.length}</button>}
     {show && <Sheet title={title + ' · ' + dayMonth(date,lang)} onClose={()=>setShow(false)}>
-      <p className="help">{ar ? 'بتوقيت العراق. نعتمد الوقت الفعلي ثم المتوقع ثم المجدول تلقائياً. مواعيد السيارات المكتوبة تبقى ثابتة.' :
-        'Iraq time. The desk uses actual, then estimated, then scheduled times automatically. Fixed vehicle pickups stay in place.'}</p>
+      <p className="help">{ar ? 'بتوقيت العراق. نستخدم وقت الرحلة المجدول حتى حجز السيارة. بعد الحجز نعرض التغييرات دون تحريك السيارة.' :
+        'Iraq time. Pickups follow the published schedule until you book a vehicle. Later changes are alerts only.'}</p>
       {legs.map(l=><button key={l.key} className={cx('flight-row', l.changed && 'diff')} onClick={()=>{setShow(false);open(l.job);}}>
         <strong><bdi>{l.flight}</bdi> · {l.type === 'arrival' ? ar ? 'وصول' : 'Arrival' : ar ? 'مغادرة' : 'Departure'} · {dayMonth(l.day,lang)}</strong>
         {l.job.date !== l.day && <small>{ar?'موعد السيارة':'Pickup'} · {dayMonth(l.job.date,lang)} · {ampm(firstPickup(l.job,board.allocations)) || '—'}</small>}
-        <span>{ar?'المكتب':'Desk'} {ampm(l.desk) || '—'} · {l.check ? statusLabel(l,ar) : ar?'غير مؤكد':'Unverified'}</span>
+        <span>{ar?'المكتب':'Desk'} {ampm(l.desk) || '—'} · {l.check || l.deskChanged ? statusLabel(l,ar) : ar?'غير مؤكد':'Unverified'}</span>
         {l.check && <small>{l.check.source.includes('planemapper')?'PlaneMapper':'Flight-Status'} · {staleCheck(l.check,board.now) ? ar?'نتيجة قديمة':'Stale result' : ar?'آخر فحص':'Checked'} {new Date(l.check.checked + 10800000).toISOString().slice(5,16).replace('T',' ')}</small>}
       </button>)}
     </Sheet>}

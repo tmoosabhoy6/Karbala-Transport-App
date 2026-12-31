@@ -23,7 +23,13 @@ Nothing is ever written to NKERP or to the ziyarat sheet.
 
 - Open **Flight checks** on the Day or Airport tab to compare each flight against the desk time, including flights sharing a bus. Overnight flights appear on both the pickup day and flight day. The vehicle is booked only once. The number counts matched legs. Open any row to see its source and last successful check, edit the flight time, or clear an override. A difference on tomorrow’s board is also flagged today.
 - The existing Worker checks today’s and tomorrow’s dispatches, including flights after midnight. It looks up only the public flight number. PlaneMapper supplies the upcoming timetable and backup estimates. Flight-Status supplies scheduled, estimated or actual times on the flight day for supported airlines. The queue checks up to four pages per minute across all users, normally every eight minutes for same-day status and every 30 minutes for schedules. Loading the board never waits for these pages.
-- The desk automatically selects the **actual**, then **estimated**, then **scheduled** time from a matching report. Automatic pickups follow it. Shared departures use the earliest pickup. Fixed vehicle times and already dispatched departures stay in place. An unavailable source leaves the last accepted time in place. **Use fixed time** locks a flight to a manual correction until **Resume auto**.
+- Until a vehicle is booked, automatic airport pickups follow the published **scheduled** time. Estimates and actuals are
+  for flight checks only. With no verified schedule the desk uses its existing fallback. Manual pickup times still take priority.
+- The first vehicle saved for an arrival or departure holds the flight times for every leg sharing that ride. This happens
+  before **Mark as sent**. Later reports appear on the Day, Airport and Announcements screens. They do not change the
+  driver order, bag deadline, planned flight, dispatch day or follow-up time. Check the airline before changing a pickup.
+  A manual flight edit can recalculate the pickup. **Restore booked time** clears that edit. Removing the last vehicle
+  releases the booking lock. Pre-existing active bookings keep the plan visible when the lock was introduced.
 - Public listings can be missing, stale or incorrect. Confirm large changes with the airline and review driver messages separately. Cancellations and diversions are flagged for review without removing bookings.
 - **Book all** previews the day’s open airport suggestions and Nida. Untick any exceptions before confirming. It skips past or unresolved trips, partial bookings, missing prices and arrivals with an existing return option. A changed booking stops the whole save. The desk still sends the order separately.
 - **Separate vehicles & times** assigns whole tour IDs or part of an ID to another vehicle. Set the pickup and Ziyarat al-Amir per group. The two groups save together, with independent follow-up checks when times differ. Use individual edits for custom fares, returns and billed lines.
@@ -61,7 +67,7 @@ KRB - 25 keeps explicit totals, including zero. The desk flags differences from 
 - Departures leave Karbala **6 hours** before a Baghdad flight and **4 hours** before a Najaf flight (7 and 5 for
   flights before 28/12/2026, and 4.5 for Najaf until 30/12/2026, so past days stay as they were worked), and sit on the
   day they leave Karbala (a 04:20 flight on the 2nd is a 22:20 departure on the 1st). A flight that still needs its
-  time sits on the first day it could still leave. Booked vehicles move with their departure when its day changes.
+  time sits on the first day it could still leave. A manual correction that changes the dispatch day moves the vehicles with it.
 - Sub-venue: Karbala → Najaf pax only (Transport = Yes). Najaf → Karbala is not part of this app.
 - Safwan movements are handled externally and excluded from scheduling. Historical accounts remain intact.
 - Each arriving flight has its own transport. Unbooked departures to the same airport within 30 minutes

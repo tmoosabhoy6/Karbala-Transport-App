@@ -16,6 +16,7 @@ import type { Allocation, BoardState, DeskFlight, Job, KrbDay, OrderEdit, OrderS
 import { followUp } from '../shared/followup.ts';
 import { reviewKey } from '../shared/booking.ts';
 import { Sheets } from './google.ts';
+import { deskTime, pinFlights } from '../shared/flights.ts';
 import { refreshFlights, type FlightCache } from './flights.ts';
 import { headingRows, KRB_TAB, parseKrb } from './krb.ts';
 import { LIST_NAMES, Nkerp, type ListName } from './nkerp.ts';
@@ -128,10 +129,10 @@ export class Transport extends DurableObject<Env> {
     for (const [d, v] of Object.entries(krbAll)) if (d >= from && d <= to) krb[d] = v;
     const start = addDays(from, -1), end = addDays(to, 1);
     const daily = this.get<Record<string, DailyFields>>('daily', {});
-    const selected = { ...this.get<FlightCache>('flightWatch', { attempts: {}, checks: {} }).selected };
-    for (const key in daily) if (daily[key].fixedFlight) delete selected[key];
-    const jobs = buildJobs(this.lists(start, end, lists), krb, this.get('times', {}), this.allocs(), start, end, today(), selected);
-    return dailyJobs(jobs, daily, this.allocs());
+    const lines = this.allocs();
+    const { selected } = this.get<FlightCache>('flightWatch', { attempts: {}, checks: {} });
+    const jobs = buildJobs(this.lists(start, end, lists), krb, this.get('times', {}), lines, start, end, today(), selected, daily);
+    return dailyJobs(jobs, daily, lines);
   }
 
   /** What the desk sees. A grounded flight counts only in NKERP's totals, unless vehicles are still booked on it. */
@@ -187,14 +188,13 @@ export class Transport extends DurableObject<Env> {
     for (const j of schedule) if (j.section === 'airport') {
       const keys = [j.key, ...j.daily?.joined ?? []];
       for (const k of keys) {
-        const auto = selected?.[k] && !daily[k]?.fixedFlight;
+        const auto = (j.bookedFlights?.[k] || selected?.[k]) && !daily[k]?.fixedFlight;
         const typed = times[k];
         if (auto) delete times[k];
         else if (typed) (j.typedLegs ??= []).push(k);
         if (!checks[k]) continue;
         const [,day,,flight] = k.split('|');
-        const planned = new Set(j.tours.filter(t=>t.date === day && normFlight(t.flight) === flight).map(t=>t.time));
-        const desk = typed || (planned.size === 1 ? [...planned][0] : '');
+        const desk = (!j.bookedFlights?.[k] && typed) || deskTime(j, day, flight);
         (j.checks ??= {})[k] = { ...checks[k], desk };
       }
     }
@@ -231,6 +231,12 @@ export class Transport extends DurableObject<Env> {
   }
 
   private async sync(force: boolean) {
+    // Existing bookings predate the lock. Save their current plan before either background feed can change it.
+    const lines = this.allocs(), from = addDays(today(), -1);
+    if (lines.some(a => a.date >= from && !a.bookedFlights && /^(arrival|departure)\|/.test(a.job))) {
+      const jobs = this.jobs(from, addDays(today(), this.settings().daysAhead));
+      if (pinFlights(jobs, lines, this.get<FlightCache>('flightWatch', { attempts: {}, checks: {} }).selected)) this.put('allocs', lines);
+    }
     const started = Date.now();
     const status = this.get<SyncStatus>('sync', {});
     status.lastRun = started;
@@ -369,7 +375,7 @@ export class Transport extends DurableObject<Env> {
 
   private async watchFlights() {
     const t = today(), old = this.get<FlightCache>('flightWatch', { attempts: {}, checks: {} });
-    const next = await refreshFlights(this.jobs(addDays(t,-1), addDays(t,1)), t, Date.now(), old, fetch, new Set(this.allocs().map(a=>a.job)));
+    const next = await refreshFlights(this.jobs(addDays(t,-1), addDays(t,1)), t, Date.now(), old);
     if (JSON.stringify(next) !== JSON.stringify(old)) this.put('flightWatch', next);
   }
 
@@ -491,6 +497,7 @@ export class Transport extends DurableObject<Env> {
           vehicle: 'coaster', qty: 1, driver: 'ammar', program: 'internal', price: null, nida: false,
           ...prev, ...a, date: a.date, job: a.job === 'private|new' ? 'private|' + newJob : a.job === 'faiz|new' ? 'faiz|' + id :
             a.job === 'voucher|new' ? 'voucher|' + id : a.job,
+          bookedFlights: prev?.job === a.job ? prev?.bookedFlights : undefined,
           id, returnQty: prev?.returnQty, createdAt: prev?.createdAt ?? now, updatedAt: now,
         };
         if (!VEHICLES.some(v => v.id === line.vehicle) || !DRIVERS.some(d => d.id === line.driver)
@@ -531,15 +538,17 @@ export class Transport extends DurableObject<Env> {
         else allocs.push(line);
       }
       // Pin a suggested set only on confirmation, so the next sync cannot detach its passengers.
-      const departures = lines.filter(a => !a.id && a.job?.startsWith('departure|'));
-      if (departures.length) {
+      const airport = lines.filter(a => /^(arrival|departure)\|/.test(a.job ?? ''));
+      if (airport.length) {
         const records = this.get<Record<string, DailyFields>>('daily', {});
         const board = this.board();
-        for (const a of departures) {
+        for (const a of airport) {
+          if (a.id) continue;
           const job = board.jobs.find(j => j.key === a.job);
-          if (!job || job.date !== a.date) return json({ error: 'Departure changed. Refresh the board.' },409);
+          if (!job || job.cancelled || job.date !== a.date) return json({ error: 'Flight changed. Refresh the board.' },409);
           if (job.daily?.joined?.length) records[job.key] = job.daily;
         }
+        pinFlights(board.jobs, allocs, this.get<FlightCache>('flightWatch', { attempts: {}, checks: {} }).selected);
         this.put('daily', records);
       }
       this.put('allocs', allocs);
@@ -594,7 +603,7 @@ export class Transport extends DurableObject<Env> {
       else return json({ error: 'Invalid flight time' }, 400);
       const daily = this.get<Record<string, DailyFields>>('daily', {});
       const watch = this.get<FlightCache>('flightWatch', { attempts: {}, checks: {} });
-      const fixedFlight = !!body.time && !!(watch.checks[body.key] || watch.selected?.[body.key]);
+      const fixedFlight = !!body.time && !!(watch.checks[body.key] || watch.selected?.[body.key] || this.allocs().some(a => a.bookedFlights?.[body.key]));
       this.put('daily', { ...daily, [body.key]: { ...daily[body.key], fixedFlight } });
       this.put('times', times);
       this.snapshot();

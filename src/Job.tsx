@@ -1,4 +1,4 @@
-import { canSplit } from '../shared/booking.ts';
+import { canSplit, reviewKey } from '../shared/booking.ts';
 import { Split } from './Split.tsx';
 import { flightLegs, staleCheck } from '../shared/flights.ts';
 import { InlineField } from './InlineField.tsx';
@@ -138,10 +138,11 @@ export function JobDetail({ jobs, job, allocs, settings, actions, onClose }: { j
   useEffect(() => { setAdding(job.type !== 'kn' && !allocs.some((a) => a.job === job.key)); setEditing(null); setSplitting(false); }, [job.key]); // eslint-disable-line react-hooks/exhaustive-deps
   const c = clock(firstPickup(job,mine));
   // Both sides in one save: a vehicle booked on the arrival alone would be a second hire.
-  const collect = async ({ out: { booking }, back, vehicle, qty }: Pair) => {
+  const collect = async ({ out: { booking, job: out }, back, vehicle, qty }: Pair) => {
     const { key, date, program } = back.job;
     if (await actions.save([{ id: booking!.id, job: booking!.job, date: booking!.date, noReturn: false },
-      { job: key, date, program, vehicle, qty, driver: booking!.driver, nida: booking!.driver !== 'faiz' && defaultNida(back.job, vehicle), returnFare: true, autoLoad: true, tours: [] }])) setAdding(false);
+      { job: key, date, program, vehicle, qty, driver: booking!.driver, nida: booking!.driver !== 'faiz' && defaultNida(back.job, vehicle), returnFare: true, autoLoad: true, tours: [] }],
+      { [out.key]: reviewKey(out, allocs, settings), [key]: reviewKey(back.job, allocs, settings) })) setAdding(false);
   };
   return (
     <div className={cx('detail', `tone-${TONE[job.type]}`)}>
@@ -381,7 +382,7 @@ export function LineEditor({ job, initial, settings, actions, onDone, extra, rem
       };
     });
     setBusy(true);
-    const ok = await actions.save(batch);
+    const ok = await actions.save(batch, airport && allocs ? { [job.key]: reviewKey(job, allocs, settings) } : undefined);
     setBusy(false);
     if (ok) onDone();
   };
@@ -568,7 +569,12 @@ export function statusLabel(l: Leg, ar: boolean) {
   const c = l.check;
   const state = c?.status && (ar ? { cancelled: 'ملغاة', delayed: 'تأخير', diverted: 'تغيير المسار' }[c.status] : c.status);
   const label = c?.actual ? (ar ? 'الفعلي' : 'Actual') : c?.estimate ? (ar ? 'المتوقع' : 'Estimated') : (ar ? 'المجدول' : 'Scheduled');
-  return [state, label, ampm(l.latest), c?.day && c.day !== l.date && dayMonth(c.day, ar ? 'ar' : 'en')].filter(Boolean).join(' ');
+  const latest = c && [state, label, ampm(l.latest), c.day && c.day !== l.date && dayMonth(c.day, ar ? 'ar' : 'en')].filter(Boolean).join(' ');
+  if (!l.booked || !l.changed) return latest || '';
+  const schedule = c && c.scheduled !== l.latest && c.scheduled !== l.booked.time && (ar ? 'المجدول ' : 'Scheduled ') + ampm(c.scheduled);
+  const desk = l.deskChanged && l.desk !== l.latest && l.desk !== c?.scheduled && 'NKERP ' + ampm(l.desk);
+  return [(ar ? 'الرحلة عند الحجز ' : 'Flight at booking ') + ampm(l.booked.time), schedule, latest, desk,
+    ar ? 'لا يتغير موعد السيارة تلقائياً' : 'Pickup stays fixed'].filter(Boolean).join(' · ');
 }
 
 export function FlightAlerts({ job }: { job: Job }) {
@@ -583,7 +589,7 @@ function FlightTime({ job, leg: l, actions }: { job: Job; leg: Leg; actions: Act
   const [busy, setBusy] = useState(false);
   const check = l.check, typed = job.typedLegs?.includes(l.key);
   const stale = check && staleCheck(check);
-  const automatic = check && !typed && l.time === l.latest && check.status !== 'cancelled' && check.status !== 'diverted';
+  const automatic = check && !typed && !l.booked && l.time === check.scheduled && check.status !== 'cancelled' && check.status !== 'diverted';
   async function save(time: string | null) {
     setBusy(true);
     if (await actions.setTime(l.key, time)) setValue(undefined);
@@ -591,11 +597,12 @@ function FlightTime({ job, leg: l, actions }: { job: Job; leg: Leg; actions: Act
   }
   const lookup = googleFlightUrl(l.flight, l.date);
   return <div className={cx('timefix flight-check', !l.changed && !job.needsTime && 'compact')}>
-    <strong><bdi>{l.flight}</bdi> · {dayMonth(l.day,lang)} · {t.flightAt} {ampm(l.time) || '—'} {typed && '('+t.typedTime+')'} {automatic && (ar ? '· تلقائي' : '· Auto')}</strong>
+    <strong><bdi>{l.flight}</bdi> · {dayMonth(l.day,lang)} · {t.flightAt} {ampm(l.time) || '—'} {typed && '('+t.typedTime+')'} {automatic && (ar ? '· تلقائي' : '· Auto')}{l.booked && (ar ? ' · موعد السيارة ثابت' : ' · Pickup locked')}</strong>
     {job.needsTime && <span>{t.needsTimeHelp} {job.nkerpTimes?.map(ampm).join(' / ')}</span>}
+    {l.deskChanged && !check && <b className="warn">{statusLabel(l,ar)}</b>}
     {check ? <>
-      <b>{statusLabel(l,ar)}{(check.actual || check.estimate) && check.scheduled !== l.latest && ' · ' + (ar ? 'المجدول ' : 'Scheduled ') + ampm(check.scheduled)}</b>
-      {l.changed && l.desk && <span>{ar?'وقت المكتب':'Desk time'} · {ampm(l.desk)}</span>}
+      <b>{statusLabel(l,ar)}{!l.booked && (check.actual || check.estimate) && check.scheduled !== l.latest && ' · ' + (ar ? 'المجدول ' : 'Scheduled ') + ampm(check.scheduled)}</b>
+      {l.changed && !l.booked && l.desk && <span>{ar?'وقت المكتب':'Desk time'} · {ampm(l.desk)}</span>}
       {l.review && <b className="warn">{ar?'تحقق من شركة الطيران قبل إرسال السيارة':'Confirm with the airline before dispatch'}</b>}
       <small><a href={check.source} target="_blank" rel="noreferrer">{check.source.includes('planemapper') ? 'PlaneMapper' : 'Flight-Status'}</a>
         {' · '}{stale ? ar ? 'آخر نتيجة قديمة' : 'Stale result' : ar ? 'آخر فحص' : 'Checked'} {new Date(check.checked + 10800000).toISOString().slice(5,16).replace('T',' ')} {ar ? 'بغداد' : 'Iraq'}</small>
@@ -605,9 +612,10 @@ function FlightTime({ job, leg: l, actions }: { job: Job; leg: Leg; actions: Act
       <form className="timefix-act" onSubmit={e => { e.preventDefault(); if (value) void save(value); }}>
         <label className="timefix-in"><input type="time" required value={value ?? l.time ?? ''} aria-label={t.flightAt + ' ' + l.flight} onChange={e => setValue(e.target.value)} /></label>
         <button className="btn btn-sm btn-primary" disabled={busy || !value || value === l.time}>{check ? ar?'تثبيت يدوي':'Use fixed time' : t.setTime}</button>
-        {typed && <button type="button" className="btn btn-sm" disabled={busy} onClick={() => save(null)}>{check ? ar?'العودة للتلقائي':'Resume auto' : t.clearTime}</button>}
+        {typed && <button type="button" className="btn btn-sm" disabled={busy} onClick={() => save(null)}>{l.booked ? ar?'استعادة وقت الحجز':'Restore booked time' : check ? ar?'العودة للتلقائي':'Resume auto' : t.clearTime}</button>}
       </form>
-      <small>{check ? ar ? 'التثبيت اليدوي يوقف التحديث التلقائي لهذه الرحلة فقط.' : 'A fixed time pauses automatic updates for this flight only.' :
+      <small>{l.booked ? ar ? 'تعديل وقت الرحلة يدوياً قد يغيّر موعد السيارة المحجوزة.' : 'Manually editing the flight can move the booked pickup.' :
+        check ? ar ? 'التثبيت اليدوي يوقف التحديث التلقائي لهذه الرحلة فقط.' : 'A fixed time pauses automatic updates for this flight only.' :
         ar ? 'يُستخدم الوقت المكتوب حتى يصل موعد مؤكد.' : 'This time applies until a matching flight report arrives.'}</small>
     </details>
   </div>;

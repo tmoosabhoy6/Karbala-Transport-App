@@ -1,5 +1,5 @@
 import { addDays } from '../shared/barnamaj.ts';
-import { flightLegs, latestTime, staleCheck, type FlightCheck, type SelectedFlight } from '../shared/flights.ts';
+import { flightLegs, staleCheck, type FlightCheck, type SelectedFlight } from '../shared/flights.ts';
 import type { Job } from '../shared/types.ts';
 
 const carriers: Record<string, string> = {
@@ -72,7 +72,7 @@ export interface FlightCache {
 }
 
 // One shared queue per desk. Only flight numbers go off-site, never tours, names, dates or bookings.
-export async function refreshFlights(jobs: Job[], today: string, now: number, old: FlightCache, get = fetch, booked = new Set<string>()) {
+export async function refreshFlights(jobs: Job[], today: string, now: number, old: FlightCache, get = fetch) {
   const cache: FlightCache = { attempts: {}, checks: {} };
   const due = new Map<string, { legs: Leg[]; last: number; live: boolean }>();
   const queue = (url: string, l: Leg, live: boolean, minutes: number) => {
@@ -117,18 +117,15 @@ export async function refreshFlights(jobs: Job[], today: string, now: number, ol
     } catch (e) { console.warn('Flight lookup unavailable', new URL(source).hostname, (e as Error).name); }
   }));
   // Keep the last accepted time with the desk's 120-day history, even if the next lookup fails.
-  const cutoff = addDays(today,-120), local = new Date(now + 10800000).toISOString().slice(0,16);
+  const cutoff = addDays(today,-120);
   const selected = Object.fromEntries(Object.entries(old.selected ?? {}).filter(([key])=>key.split('|')[1] >= cutoff));
-  for (const job of jobs) for (const { key, date } of flightLegs(job)) {
+  for (const job of jobs) for (const { key } of flightLegs(job)) {
     const check = cache.checks[key];
-    if (!check || staleCheck(check,now) || check.status === 'cancelled' || check.status === 'diverted') continue;
-    const time = latestTime(check);
-    const next: SelectedFlight = { time };
-    if (check.day && check.day !== date) next.day = check.day;
-    // Updating a flight after dispatch must not rewrite the time a vehicle already left.
-    if (job.time && (job.daily?.completedOn === job.date || (job.type === 'departure' && booked.has(job.key)
-      && job.date + 'T' + (job.daily?.pickup || job.time) <= local))) next.dispatched = { date: job.date, time: job.time };
-    selected[key] = next;
+    if (!check || job.daily?.completedOn === job.date || check.status === 'cancelled' || check.status === 'diverted') continue;
+    // Older caches selected estimates. Keep their matched schedule even if the next lookup is offline.
+    const prior = selected[key];
+    if (staleCheck(check,now) && (!prior || prior.time !== (check.actual || check.estimate))) continue;
+    selected[key] = { time: check.scheduled };
   }
   return { ...cache, selected };
 }

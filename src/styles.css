@@ -970,7 +970,7 @@ details.dep-page summary { cursor: pointer; color: var(--maroon); margin-bottom:
 .desk-tools { display:flex; flex:none; gap:12px; align-items:center; padding:8px 20px; overflow:auto; background:var(--surface); border-bottom:1px solid var(--line); }
 .desk-tools > button { flex:none; white-space:nowrap; }
 .desk-tools small, .flight-check small, .book-row small { color:var(--ink-2); }
-.flight-alert { display:flex; align-items:center; gap:6px; padding:5px 9px; border-radius:9px; background:var(--warn-soft); color:#784500; font-size:13px; font-weight:600; }
+.flight-alert { white-space:normal; height:auto; text-align:start; display:flex; align-items:center; gap:6px; padding:5px 9px; border-radius:9px; background:var(--warn-soft); color:#784500; font-size:13px; font-weight:600; }
 .card .flight-alert { margin-block-start:6px; }
 .timefix.flight-check { display:grid; gap:6px; padding:12px; font-size:13px; }
 .flight-check summary, .flight-check a { color:var(--maroon); font-weight:600; cursor:pointer; }

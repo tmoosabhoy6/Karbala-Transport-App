@@ -6,7 +6,9 @@ import { buildJobs, DEFAULT_SETTINGS, lineView } from './barnamaj.ts';
 import { LUGGAGE, VEHICLES } from './catalog.ts';
 import { dailyJobs, remainingSeats, seats } from './daily.ts';
 import { seatsOf } from './najaf.ts';
-import { flightList } from './flights.ts';
+import { departureCards } from './departures.ts';
+import { followUp } from './followup.ts';
+import { flightList, pinFlights } from './flights.ts';
 import type { Allocation, Job, TourRow } from './types.ts';
 
 const day = '2026-12-17', next = '2026-12-18';
@@ -38,7 +40,7 @@ test('unresolved times and unknown airports do not produce joins or returns',()=
   assert.equal(airportPlan(raw,[]).pairs.length,0);
 });
 
-test('a live correction on a booked second flight leads the shared departure and keeps typed pickups',()=>{
+test('a correction before booking leads the shared departure and keeps typed pickups',()=>{
   const d = '2026-12-31', prev = '2026-12-30';
   const a = 'departure|'+d+'|BA|MS 628', b = 'departure|'+d+'|BA|RJ 819';
   const lists = {arrival:[], departure:[row('MS 628','06:10',5,'BA',d),row('RJ 819','06:20',2,'BA',d)],transfer:[]};
@@ -261,4 +263,50 @@ test('مع زيارة الامير adds USD per vehicle beside the dinar fare an
   const noted = whatsapp(day,raw,[{...bus,note:'مع زيارة الامير'}],DEFAULT_SETTINGS,'ar','ammar');
   assert.equal(noted.match(/زيارة الامير/g)?.length,1);
   assert.match(whatsapp(day,raw,[bus],DEFAULT_SETTINGS,'en','ammar'),/with Ziyarat al-Amir/);
+});
+
+test('an online change after booking cannot move the order, announcement, bags or follow-up', () => {
+  const d = '2027-01-02', key = 'departure|' + d + '|NA|XX 101';
+  const schedule = (lines: Allocation[], time: string) => buildJobs({
+    arrival: [], departure: [row('XX 101','09:00',7,'NA',d)], transfer: [],
+  }, {}, {}, lines, d, d, d, { [key]: { time } });
+  const jobs = schedule([], '09:30'), line = book(jobs[0]), lines = [line];
+  assert.equal(jobs[0].time, '05:30');
+  assert.ok(pinFlights(jobs,lines));
+  const later = schedule(lines, '10:30');
+  later[0].checks = { [key]: { scheduled:'10:30', estimate:'11:15', checked:1, source:'test' } };
+  assert.deepEqual(flightList(later,d,d).alerts.map(l => [l.booked?.time,l.latest]), [['09:30','11:15']]);
+  assert.equal(whatsapp(d,later,lines,DEFAULT_SETTINGS,'en'),whatsapp(d,jobs,lines,DEFAULT_SETTINGS,'en'));
+  assert.match(whatsapp(d,later,lines,DEFAULT_SETTINGS,'en'), /5:30 AM/);
+  const [card] = departureCards(d,later,lines,DEFAULT_SETTINGS,d).cards;
+  assert.deepEqual([card.time,card.bags,card.flies],['5:30 AM','4:30 AM','9:30 AM']);
+  assert.equal(followUp({jobs:later, allocations:lines, now:0},d).rows[0].time,'05:30');
+  const second = book(later[0]);
+  pinFlights(later,[line,second]);
+  assert.equal(schedule([second],'11:00')[0].time,'05:30');
+  assert.equal(schedule([],'10:30')[0].time,'06:30');
+});
+
+test('a joined leg cannot pull the booked vehicle across midnight and a changed NKERP time alerts offline', () => {
+  const d = '2027-01-02', prev = '2027-01-01';
+  const lists = {arrival:[], departure:[row('XX 1','06:10',3,'BA',d),row('XX 2','06:20',2,'BA',d)],transfer:[]};
+  const [j] = dailyJobs(buildJobs(lists,{},{},[],prev,d),{});
+  const lines = [book(j)], second = j.daily!.joined![0];
+  pinFlights([j],lines);
+  lists.departure[1].time = '04:20';
+  const [after] = dailyJobs(buildJobs(lists,{},{},lines,prev,d,d,{[second]:{time:'04:20'}}),{[j.key]:j.daily!},lines);
+  assert.deepEqual([after.date,after.time,after.flightTimes],[d,'00:10',['06:10','06:20']]);
+  assert.deepEqual(flightList([after],d,d).alerts.map(l=>[l.key,l.desk]),[[second,'04:20']]);
+});
+
+test('an arrival delayed to tomorrow keeps its original car, including when a lookup finishes during booking', () => {
+  const lists = {departure:[], transfer:[], arrival:[row('XX 3','23:50')]};
+  const [j] = buildJobs(lists,{},{},[],day,next);
+  const lines = [book(j)];
+  pinFlights([j], lines);
+  const [after] = buildJobs(lists,{},{},lines,day,next,day,{[j.key]:{time:'00:40', day:next}});
+  after.checks = { [j.key]: {scheduled:'23:50', estimate:'00:40', day:next, checked:1, source:'test'} };
+  assert.deepEqual([after.date,after.time],[day,'23:50']);
+  assert.equal(flightList([after],day,day).alerts.length,1);
+  assert.equal(flightList([after],next,next).alerts.length,1);
 });

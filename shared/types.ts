@@ -23,8 +23,11 @@ export interface TourRow {
 export type JobType = 'arrival' | 'departure' | 'atrafK' | 'atrafB' | 'musayyab' | 'kn' | 'private';
 export type Section = 'airport' | 'atraf' | 'subvenue' | 'private';
 
+export type BookedFlights = Record<string, import('./flights.ts').SelectedFlight & { originalDesk?: string }>;
+
 /** Something that needs vehicles on a day: a consolidated flight, an Atraf, a sub-venue run, a private booking. */
 export interface Job {
+  bookedFlights?: BookedFlights;
   checks?: Record<string, import("./flights.ts").FlightCheck>;
   typedLegs?: string[];
   daily?: import('./daily.ts').DailyFields;
@@ -55,6 +58,7 @@ export interface Job {
 
 /** A line of vehicles booked for a job. Price null = list price (Haji Ammar) or still to be typed. */
 export interface Allocation {
+  bookedFlights?: BookedFlights; // server snapshot, shared by vehicles on the same movement
   noReturn?: boolean;
   returnFare?: boolean; // use one list fare when both sides opt in
   returnQty?: number;   // calculated for confirmed vehicles only

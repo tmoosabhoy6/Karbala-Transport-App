@@ -6,6 +6,7 @@ import { caption, notices, summary, usual, type Notice } from '../shared/notices
 import { drawNotice } from './departureImage.ts';
 import { useT } from './i18n.ts';
 import { Icon } from './icons.tsx';
+import { FlightAlerts } from './Job.tsx';
 import { OddTimes } from './Panels.tsx';
 import { Najaf } from './Najaf.tsx';
 import { cx, store } from './util.ts';
@@ -130,6 +131,7 @@ function Announcements({ board, date, select, save, flash }: Props) {
         </button>)}
         {stale && <strong className="warn">{ar ? 'تغيّرت المغادرات. أعد الاختيار.' : 'Departures changed. Check your selection.'}</strong>}
       </div> : null}
+      <div aria-live="polite">{jobs.map(job => <FlightAlerts key={job.key} job={job} />)}</div>
       <OddTimes odd={odd} title={ar ? 'الوقت يبدو خاطئاً، وليست في الصورة:' : 'The time looks wrong, so not in the image:'} select={select} />
       {left.length > 0 && <div className="notice warn" role="status">
         <Icon name="alert" />

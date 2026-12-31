@@ -5,7 +5,8 @@
  * Safwan is handled externally, and a departure sits on the day it leaves Karbala.
  */
 import { airportVehicle, AMIR, AMMAR_PRICES, NIDA, isBigVehicle, listPrice, type ProgramId, type VehicleId } from './catalog.ts';
-import type { Allocation, Job, JobType, KrbDay, Port, Settings, TourRow } from './types.ts';
+import type { Allocation, BookedFlights, Job, JobType, KrbDay, Port, Settings, TourRow } from './types.ts';
+import type { DailyFields } from './daily.ts';
 import type { SelectedFlight } from './flights.ts';
 
 export const DEFAULT_SETTINGS: Settings = { prices: AMMAR_PRICES, nida: NIDA, amir: AMIR, daysAhead: 10 };
@@ -241,7 +242,16 @@ function manual(allocs: Allocation[]): Job[] {
   return [...out.values()];
 }
 
-export function buildJobs(lists: Lists, krb: Record<string, KrbDay>, times: Record<string, string>, allocs: Allocation[], from: string, to: string, today = '', selected: Record<string, SelectedFlight> = {}): Job[] {
+export function buildJobs(lists: Lists, krb: Record<string, KrbDay>, times: Record<string, string>, allocs: Allocation[], from: string, to: string, today = '',
+  online: Record<string, SelectedFlight> = {}, daily: Record<string, DailyFields> = {}): Job[] {
+  // Resolve every leg before computing dispatch dates, shared pickups and return trips.
+  const selected = { ...online };
+  const booked = new Map<string, BookedFlights>();
+  for (const a of allocs) if (a.bookedFlights) {
+    booked.set(a.job, a.bookedFlights);
+    Object.assign(selected, a.bookedFlights);
+  }
+  for (const key in daily) if (daily[key].fixedFlight) delete selected[key];
   const all = [
     ...consolidate('arrival', lists.arrival, times, allocs, today, selected),
     ...consolidate('departure', lists.departure, times, allocs, today, selected),
@@ -249,6 +259,7 @@ export function buildJobs(lists: Lists, krb: Record<string, KrbDay>, times: Reco
     ...atraf(krb),
     ...manual(allocs),
   ];
+  for (const j of all) if (booked.has(j.key)) j.bookedFlights = booked.get(j.key);
   const keep = all.filter((j) => j.date >= from && j.date <= to);
   return keep.sort((a, b) => a.date.localeCompare(b.date) || (a.time ?? '99').localeCompare(b.time ?? '99') || a.key.localeCompare(b.key));
 }

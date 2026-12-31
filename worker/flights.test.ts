@@ -60,14 +60,16 @@ test('joined leg matched independently, duplicate requests coalesced and failure
   assert.equal(job.flightTime,'04:55');
 });
 
-test('same-day estimates apply automatically, actual supersedes them and dispatched vehicles stay put',async()=>{
+test('only scheduled times drive planning, even when estimates and actuals change',async()=>{
   const day = '2026-12-31', now = Date.parse(day+'T00:00Z');
   const get = (html:string) => async () => new Response(html,{headers:{'Content-Type':'text/html'}});
   const bus = {...job,type:'departure' as const,time:'22:20'};
-  const estimate = await refreshFlights([bus],day,now,{checks:{},attempts:{}},get(live),new Set([key]));
-  assert.deepEqual(estimate.selected?.[key],{time:'05:10',dispatched:{date:today,time:'22:20'}});
-  const actual = await refreshFlights([bus],day,now+9*60000,estimate,get(live.replace('Estimated','Actual').replace('05:10','05:18')),new Set([key]));
-  assert.equal(actual.selected?.[key]?.time,'05:18');
+  const estimate = await refreshFlights([bus],day,now,{checks:{},attempts:{}},get(live));
+  assert.deepEqual(estimate.selected?.[key],{time:'04:20'});
+  assert.equal(estimate.checks[key].estimate,'05:10');
+  const actual = await refreshFlights([bus],day,now+9*60000,estimate,get(live.replace('Estimated','Actual').replace('05:10','05:18')));
+  assert.equal(actual.selected?.[key]?.time,'04:20');
+  assert.equal(actual.checks[key].actual,'05:18');
   const cancelled = await refreshFlights([bus],day,now+9*60000,estimate,get(live.replace('Delayed','Cancelled')));
   assert.equal(cancelled.checks[key].status,'cancelled');
   assert.deepEqual(cancelled.selected,estimate.selected);
@@ -81,10 +83,13 @@ test('same-day backup supplies a dated estimate only if primary status is unavai
   assert.equal(miss.checks[key],undefined);
   const recovered = await refreshFlights([job],day,now+60000,miss,get);
   assert.equal(recovered.checks[key].estimate,'05:55');
-  assert.equal(recovered.selected?.[key]?.time,'05:55');
+  assert.equal(recovered.selected?.[key]?.time,'04:20');
   const status = await refreshFlights([job],day,now+10*60000,recovered,async u=>
     new Response(String(u).includes('flight-status') ? live : table,{headers:{'Content-Type':'text/html'}}));
-  assert.equal(status.selected?.[key]?.time,'05:10');
+  assert.equal(status.selected?.[key]?.time,'04:20');
+  const offline = await refreshFlights([job],day,now+90*60000,
+    { ...recovered, selected: { [key]: { time:'05:55' } } },async () => new Response('', {status:503}));
+  assert.deepEqual(offline.selected?.[key],{time:'04:20'});
   assert.deepEqual(timetable(table.replace('05:55','23:55'),leg),{scheduled:'04:20'});
 });
 

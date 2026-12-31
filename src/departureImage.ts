@@ -34,7 +34,7 @@ export async function drawNotice({ title, audience, cards = [], rows: steps, not
       { label: 'Bags out by', from: '', value: c.bags, pill: '' },
       { label: 'Leaves ', from: c.location, value: c.time, pill: '' },
       { label: 'Vehicle', from: '', value: c.vehicle, pill: '' },
-      ...c.flies ? [{ label: 'Takeoff', from: '', value: c.flies, pill: c.fliesOn }] : [], // the other day stands out in its own pill
+      ...c.flies ? [{ label: 'Planned flight', from: '', value: c.flies, pill: c.fliesOn }] : [], // the other day stands out in its own pill
     ].map(r => {
       const width = measure(r.value, 32), room = r.pill ? 172 : 0;
       return { ...r, width, room, under: measure(r.label, 25, r.label === 'Bags out by' ? 700 : 400) + measure(r.from, 25) + 12 + width + room > inner };
