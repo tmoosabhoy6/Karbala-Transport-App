@@ -127,7 +127,9 @@ KRB - 25 keeps explicit totals, including zero. The desk flags differences from 
   `grounded` in `shared/daily.ts`.
 - **Najaf PDF** (inside Departure images) makes the KARBALA TO NAJAF sheet. **From bookings** gives one page per vehicle booked for the
   open day; press it again after a booking changes. Or it takes the pasted نزول نجف list, matches each group to that day's sub-venue tour IDs
-  and keeps each group at one boarding stop. It uses up to four Faiz coasters and adds buses as needed. A divided group is split by tour ID where it can be. Choose a coaster driver
+  and keeps each group at one boarding stop. It uses up to four Faiz coasters and adds buses as needed. Vehicles without booked tour IDs, and the pasted list,
+  are filled by the engine of the desk's Pax Grouper (`pack` in `shared/subvenue.ts`): a group is divided only when it is bigger than the vehicle
+  or the seats leave no other way, and then by tour ID where it can be. Choose a coaster driver
   from the dropdown (remembered for the next list) or type a bus driver's name. **Split again** restores the automatic plan.
   Edit any page before downloading. The list and edits stay on the device, and nothing here changes bookings.
 - **مع زيارة الامير** is a switch on each vehicle of an arrival or departure. It adds 30 USD per coaster and

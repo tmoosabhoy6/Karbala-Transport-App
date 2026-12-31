@@ -6,7 +6,7 @@ import { carried } from './barnamaj.ts';
 import { vehicle, VEHICLES } from './catalog.ts';
 import { openTours, seats } from './daily.ts';
 import type { Allocation, Job } from './types.ts';
-import { BUS, COASTERS, planTransfer, sum, type Part } from './subvenue.ts';
+import { BUS, COASTERS, groupKey, pack, planTransfer, type Part } from './subvenue.ts';
 export { COASTERS } from './subvenue.ts';
 
 /** Arabic spellings the desk may write for each Barnamaj group name. A name missing here is picked by hand once. */
@@ -115,16 +115,10 @@ export function bookedPages(job: Job, allocations: Allocation[], drivers = DRIVE
   const mine = allocations.filter(a => a.job === job.key)
     .sort((a, b) => a.vehicle.localeCompare(b.vehicle) || Number(b.driver === 'faiz') - Number(a.driver === 'faiz'));
   const cars = mine.flatMap(a => Array.from({ length: a.qty }, () => ({ a, tours: [] as Part[] })));
-  /** A line of several vehicles, or without tour IDs, does not say who rides where: fill the emptiest vehicle first. */
-  const seat = (parts: Part[], into: typeof cars) => {
-    const room = (c: typeof cars[number]) => seats(job, c.a.vehicle) - sum(c.tours);
-    for (const p of parts) for (let left = p.pax; left > 0;) {
-      const car = into.reduce((best, c) => room(c) > room(best) ? c : best);
-      const pax = room(car) > 0 ? Math.min(left, room(car)) : left;
-      car.tours.push({ code: p.code, group: SHEET_NAME[p.group.toUpperCase()] ?? p.group.toUpperCase(), pax });
-      left -= pax;
-    }
-  };
+  /** A line of several vehicles, or without tour IDs, does not say who rides where: the Pax Grouper's engine does. */
+  const seat = (parts: Part[], into: typeof cars) => pack(parts, into.map(c => seats(job, c.a.vehicle))).forEach((tours, i) => {
+    into[i].tours = tours.map(t => ({ ...t, group: SHEET_NAME[groupKey(t.group)] ?? groupKey(t.group) }));
+  });
   const named = mine.filter(a => a.tours?.length);
   for (const a of named) seat(job.tours.filter(t => a.tours!.includes(t.code)).map(t => ({ ...t, pax: carried(a, [t]) })), cars.filter(c => c.a === a));
   const unnamed = cars.filter(c => !c.a.tours?.length);
